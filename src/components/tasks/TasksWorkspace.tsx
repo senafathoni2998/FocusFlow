@@ -324,7 +324,7 @@ export default function TasksWorkspace({
    * and the server respaces the whole column in one transaction.
    */
   const handleRenumber = useCallback(
-    (status: string, orderedIds: string[]) => {
+    (status: string, orderedIds: string[], movedId: string) => {
       const positionById = new Map(orderedIds.map((id, i) => [id, i * 10]))
       setLocalTasks((prev) =>
         prev.map((t) =>
@@ -338,8 +338,10 @@ export default function TasksWorkspace({
             : t
         )
       )
-      renumberTasks(status, orderedIds).then((res) => {
-        if (res && "error" in res && res.error) router.refresh()
+      renumberTasks(status, orderedIds, movedId).then((res) => {
+        // Completing may have rolled a recurring task forward, and only the
+        // server knows to which date.
+        if (status === "completed" || (res && "error" in res && res.error)) router.refresh()
       })
     },
     [router]
@@ -445,7 +447,7 @@ export default function TasksWorkspace({
 
       {showCreate && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6">
+          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
             <h2 className="text-2xl font-bold text-gray-900 mb-4">Create New Task</h2>
             <CreateTaskForm
               onClose={() => setShowCreate(false)}

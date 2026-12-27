@@ -28,7 +28,7 @@ mkdir -p "$BACKUP_DIR"
 # Check if container is running
 if ! docker ps | grep -q "$CONTAINER_NAME"; then
     echo -e "${RED}Error: Container '$CONTAINER_NAME' is not running${NC}"
-    echo "Please start the application first with: docker-compose -f docker-compose.prod.yml up -d"
+    echo "Please start the application first with: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d"
     exit 1
 fi
 
@@ -53,4 +53,4 @@ echo -e "\n${YELLOW}Recent backups:${NC}"
 ls -lh "$BACKUP_DIR"/*.sql.gz 2>/dev/null | tail -5 || echo "  No previous backups found"
 
 echo -e "\n${YELLOW}To restore from backup:${NC}"
-echo "  gunzip -c $BACKUP_FILE | docker exec -i $CONTAINER_NAME psql -U $POSTGRES_USER $POSTGRES_DB"
+echo "  ./restore.sh $BACKUP_FILE"

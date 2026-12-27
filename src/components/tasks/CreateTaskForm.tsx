@@ -5,7 +5,7 @@ import { createTask } from "@/app/actions/tasks"
 import type { ListSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
 import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
-import TaskReminderFields from "./TaskReminderFields"
+import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 
 // Helper function to insert markdown around selected text
 const insertMarkdown = (
@@ -55,6 +55,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
   const [tags, setTags] = useState("")
   const [recurrence, setRecurrence] = useState("")
   const [reminders, setReminders] = useState<string[]>([])
+  const [reminderDraft, setReminderDraft] = useState("")
   const [timeEstimateMin, setTimeEstimateMin] = useState("")
   const [estimatedPomos, setEstimatedPomos] = useState("")
   const [error, setError] = useState("")
@@ -90,7 +91,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       listId: listId || undefined,
       goalId: goalId || undefined,
       tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
-      reminders,
+      reminders: withDraft(reminders, reminderDraft),
       recurrence: recurrence || null,
       timeEstimateMin: timeEstimateMin ? parseInt(timeEstimateMin, 10) : undefined,
       estimatedPomos: estimatedPomos ? parseInt(estimatedPomos, 10) : undefined,
@@ -109,6 +110,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       setTags("")
       setRecurrence("")
       setReminders([])
+      setReminderDraft("")
       setTimeEstimateMin("")
       setEstimatedPomos("")
       setLoading(false)
@@ -292,7 +294,12 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
         </select>
       </div>
 
-      <TaskReminderFields reminders={reminders} onChange={setReminders} />
+      <TaskReminderFields
+        reminders={reminders}
+        onChange={setReminders}
+        draft={reminderDraft}
+        onDraftChange={setReminderDraft}
+      />
 
       <div className="flex gap-3 pt-4">
         <button

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { closeDb, readColumn, seed } from "./support/db"
+import { closeDb, readColumn, readSeries, seed } from "./support/db"
 import { dragBelow, signIn, titlesOnScreen } from "./support/board"
 
 /**
@@ -77,4 +77,24 @@ test("survives repeated drops into the same slot without ever colliding", async 
     // And the dropped card really moved into the middle.
     expect(onScreen[1], `round ${round}: dropped card should sit second`).toBe(before[2])
   }
+})
+
+test("a repeating task dropped into a full Completed column comes back with its next date", async ({ page }) => {
+  // No integer between the two finished cards, so this drop takes the respacing
+  // path. It used to relabel the task "completed" and end the series there.
+  await seed([
+    { title: "ALPHA", order: 10, status: "completed" },
+    { title: "BRAVO", order: 11, status: "completed" },
+    { title: "WATER PLANTS", order: 10, due: "2026-12-30", repeats: "daily" },
+  ])
+
+  await signIn(page)
+  await page.goto("/tasks")
+  await expect(page.locator("h3", { hasText: "WATER PLANTS" })).toBeVisible()
+
+  await dragBelow(page, "WATER PLANTS", "ALPHA")
+
+  expect(await readSeries("WATER PLANTS")).toEqual({ status: "todo", due: "2026-12-31", done: 1 })
+  // To Do is the first column, so the card is listed first when the board shows it there.
+  await expect.poll(() => titlesOnScreen(page)).toEqual(["WATER PLANTS", "ALPHA", "BRAVO"])
 })

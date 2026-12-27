@@ -114,12 +114,32 @@ docker-compose -f docker-compose.prod.yml start postgres
 ./restore.sh ./backups/focusflow_backup_20241201_120000.sql.gz
 ```
 
-### Manual Restore
+The restore script:
+- Checks that the backup file is complete before touching the database
+- Replaces everything in the database, or changes nothing if any part fails
+
+A backup taken before an upgrade brings back that version's tables. Start the
+stack again afterwards to migrate them:
 
 ```bash
-# Decompress and restore
-gunzip -c ./backups/focusflow_backup_20241201_120000.sql.gz | \
-  docker exec -i focusflow-postgres psql -U focusflow focusflow
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+```
+
+### Manual Restore
+
+Check the backup first. This must print `PostgreSQL database dump complete`. If it
+prints nothing the file is cut short, and restoring it would replace your data
+with part of it:
+
+```bash
+gunzip -c ./backups/focusflow_backup_20241201_120000.sql.gz | tail -n 20 | grep 'dump complete'
+```
+
+```bash
+# Empty the database and load the backup, as one transaction
+{ echo 'BEGIN; DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;'
+  gunzip -c ./backups/focusflow_backup_20241201_120000.sql.gz && echo 'COMMIT;'
+} | docker exec -i focusflow-postgres psql -v ON_ERROR_STOP=1 -U focusflow focusflow
 ```
 
 ## Maintenance

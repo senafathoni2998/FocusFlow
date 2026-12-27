@@ -103,6 +103,18 @@ export function peekRateLimit(
   return { allowed: true, retryAfter: 0, remaining: limit - existing.count }
 }
 
+/**
+ * Give back one charge — for an attempt that turned out to be legitimate.
+ *
+ * Charging first and refunding, rather than charging failures afterwards, keeps
+ * the limit true for attempts that run at the same time: none of them has failed
+ * yet when the next is let in.
+ */
+export function refundRateLimit(key: string) {
+  const existing = buckets.get(key)
+  if (existing && existing.count > 0) existing.count -= 1
+}
+
 /** Forget a bucket — e.g. a successful login clearing its own failure count. */
 export function clearRateLimit(key: string) {
   buckets.delete(key)

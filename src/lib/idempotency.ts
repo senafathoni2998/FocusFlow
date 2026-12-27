@@ -33,6 +33,23 @@ const HEADER = "idempotency-key"
  */
 const RETENTION_DAYS = 30
 
+/**
+ * How long a claim may stay `pending` before it counts as abandoned.
+ *
+ * A server stopped between claiming a key and storing the answer leaves a claim
+ * nobody will ever finish. Every handler here is a handful of row writes, so one
+ * that is still "running" after two minutes is not running.
+ *
+ * Running it again is a choice, not a free win: if the server died in the moment
+ * AFTER the handler committed, the write happens twice. Refusing forever is
+ * worse. A duplicate can be seen and deleted; a change that can never be sent
+ * cannot be recovered at all.
+ */
+const ABANDONED_AFTER_MS = 2 * 60 * 1000
+
+/** A claim younger than this is most likely a request that is about to finish. */
+const PROBABLY_RUNNING_MS = 3 * 1000
+
 /** At most one prune per hour per process. */
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000
 let lastPruneMs = 0
@@ -68,6 +85,39 @@ export function idempotencyKeyFrom(req: Request): string | null {
     throw new ApiError(400, "Idempotency-Key must be between 8 and 200 characters")
   }
   return key
+}
+
+/**
+ * Take over an abandoned claim. True for exactly one caller.
+ *
+ * The age is checked again inside the UPDATE, so of two retries that both saw an
+ * abandoned claim, the second finds it renewed and matches nothing.
+ */
+async function takeOver(userId: string, key: string): Promise<boolean> {
+  const now = Date.now()
+  const { count } = await prisma.idempotencyKey.updateMany({
+    where: {
+      userId,
+      key,
+      status: "pending",
+      createdAt: { lt: new Date(now - ABANDONED_AFTER_MS) },
+    },
+    data: { createdAt: new Date(now) },
+  })
+  return count === 1
+}
+
+/**
+ * Seconds until it is worth asking again.
+ *
+ * The phone gives up after six 409s, so "try again in a second" for a claim
+ * nobody is finishing used up its patience long before the claim could be taken
+ * over.
+ */
+function secondsUntilWorthRetrying(claimedAt: Date): number {
+  const age = Date.now() - claimedAt.getTime()
+  if (age < PROBABLY_RUNNING_MS || age >= ABANDONED_AFTER_MS) return 1
+  return Math.ceil((ABANDONED_AFTER_MS - age) / 1000)
 }
 
 function hashBody(body: unknown): string {
@@ -114,20 +164,22 @@ export async function withIdempotency(
       throw new ApiError(422, "Idempotency-Key was already used with a different request body")
     }
 
-    if (existing.status === "pending") {
+    if (existing.status !== "pending") {
+      return NextResponse.json(existing.responseBody as Record<string, unknown>, {
+        status: existing.responseStatus ?? 200,
+        // Lets a client tell a replay from a fresh execution, which matters when
+        // debugging a queue that is retrying more than it should.
+        headers: { "Idempotent-Replay": "true" },
+      })
+    }
+
+    if (!(await takeOver(userId, key))) {
       // The original is still in flight. Telling the client to wait is the only
       // honest answer: the outcome genuinely is not known yet.
       const err = new ApiError(409, "A request with this Idempotency-Key is still in progress")
-      err.retryAfter = 1
+      err.retryAfter = secondsUntilWorthRetrying(existing.createdAt)
       throw err
     }
-
-    return NextResponse.json(existing.responseBody as Record<string, unknown>, {
-      status: existing.responseStatus ?? 200,
-      // Lets a client tell a replay from a fresh execution, which matters when
-      // debugging a queue that is retrying more than it should.
-      headers: { "Idempotent-Replay": "true" },
-    })
   }
 
   let response: NextResponse

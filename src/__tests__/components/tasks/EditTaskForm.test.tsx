@@ -12,7 +12,7 @@
  * - onClose and onUpdate callbacks
  */
 
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import EditTaskForm from "@/components/tasks/EditTaskForm"
 
@@ -285,6 +285,37 @@ describe("EditTaskForm Component", () => {
       // Let the async handler finish (onUpdate -> onClose) so its trailing calls
       // don't leak into a later test under parallel load.
       await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+    })
+
+    it("hands an untouched reminder back as the exact moment it was loaded with", async () => {
+      // It used to go back as zone-less text, so every save moved it by the
+      // server's offset: 09:00, then 16:00, then 23:00.
+      mockUpdateTask.mockResolvedValue({ success: true })
+      const task = {
+        ...mockTask,
+        reminders: [{ id: "r1", triggerAt: new Date("2026-12-30T02:00:30.000Z") }],
+      }
+      render(<EditTaskForm task={task as any} onClose={mockOnClose} />)
+
+      await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+
+      await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+      expect(mockUpdateTask.mock.calls[0][1].reminders).toEqual(["2026-12-30T02:00:30.000Z"])
+    })
+
+    it("keeps a reminder that was typed but never added", async () => {
+      mockUpdateTask.mockResolvedValue({ success: true })
+      render(<EditTaskForm task={mockTask} onClose={mockOnClose} />)
+
+      fireEvent.change(screen.getByLabelText("Reminder time"), {
+        target: { value: "2026-12-30T09:00" },
+      })
+      await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+
+      await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+      expect(mockUpdateTask.mock.calls[0][1].reminders).toEqual([
+        new Date(2026, 11, 30, 9, 0).toISOString(),
+      ])
     })
 
     it("should call onUpdate after successful submission", async () => {
@@ -818,7 +849,10 @@ describe("EditTaskForm Component", () => {
       await waitFor(() =>
         expect(mockUpdateTask).toHaveBeenCalledWith(
           "task-1",
-          expect.objectContaining({ priority: "low", reminders: ["2026-08-01T09:00"] }),
+          expect.objectContaining({
+            priority: "low",
+            reminders: [new Date(2026, 7, 1, 9, 0).toISOString()],
+          }),
         ),
       )
     })

@@ -7,13 +7,18 @@
  * columns and reporting reorders up via onReorder.
  */
 
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import TaskBoard from "@/components/tasks/TaskBoard"
 
-// dnd-kit mocked to pass-through wrappers (drag isn't exercised in jsdom).
+// dnd-kit mocked to pass-through wrappers: jsdom has no layout to drag over, so
+// a drop is delivered by calling the handler the board registered.
+let mockDrop: (event: any) => void
 jest.mock("@dnd-kit/core", () => ({
-  DndContext: ({ children }: any) => <div data-testid="dnd-context">{children}</div>,
+  DndContext: ({ children, onDragEnd }: any) => {
+    mockDrop = onDragEnd
+    return <div data-testid="dnd-context">{children}</div>
+  },
   DragOverlay: ({ children }: any) => <div data-testid="drag-overlay">{children}</div>,
   DragEndEvent: jest.fn(),
   DragStartEvent: jest.fn(),
@@ -167,5 +172,30 @@ describe("TaskBoard (controlled)", () => {
       expect(screen.getByTestId("task-card-task-1")).toHaveAttribute("data-status", "todo")
       expect(screen.getByTestId("task-card-task-3")).toHaveAttribute("data-status", "completed")
     })
+  })
+
+  it("names the dropped card when it asks for a column to be respaced", () => {
+    // No whole number fits between 10 and 11, so the board hands over the full
+    // order. Only the dropped card changes status, so the server has to be told
+    // which one that is.
+    const onRenumber = jest.fn()
+    const done = (id: string, order: number) => ({
+      id, title: id, status: "completed", priority: "low", dueDate: null, order,
+    })
+    renderBoard({
+      onRenumber,
+      tasks: [
+        done("first", 10),
+        done("second", 11),
+        { id: "moved", title: "moved", status: "todo", priority: "low", dueDate: null, order: 10 },
+      ],
+    })
+
+    act(() => mockDrop({
+      active: { id: "moved", rect: { current: { translated: { top: 90, height: 20 } } } },
+      over: { id: "first", rect: { top: 0, height: 100 } },
+    }))
+
+    expect(onRenumber).toHaveBeenCalledWith("completed", ["first", "moved", "second"], "moved")
   })
 })

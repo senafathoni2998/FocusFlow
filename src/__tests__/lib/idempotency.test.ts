@@ -43,6 +43,7 @@ beforeEach(() => {
     create: jest.fn().mockResolvedValue({}),
     findUnique: jest.fn(),
     update: jest.fn().mockResolvedValue({}),
+    updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
   }
 })
@@ -140,6 +141,7 @@ describe("withIdempotency", () => {
         .createHash("sha256")
         .update(JSON.stringify({ title: "a" }))
         .digest("hex"),
+      createdAt: new Date(),
     })
     const handler = jest.fn()
 
@@ -181,6 +183,76 @@ describe("withIdempotency", () => {
     expect(prisma.idempotencyKey.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ userId: "u2", key: KEY }) }),
     )
+  })
+})
+
+describe("a claim whose request never finished", () => {
+  // The server was restarted between claiming the key and storing the answer, so
+  // nothing is ever going to finish it. The retry used to be told "still in
+  // progress" for as long as the row lived.
+  const NOW = new Date("2026-08-05T12:00:00.000Z")
+  /** Leaves such a row behind. It weighs the conditional UPDATE as Postgres would. */
+  const claimedSecondsAgo = (seconds: number) => {
+    const row = {
+      status: "pending",
+      requestHash: require("crypto")
+        .createHash("sha256")
+        .update(JSON.stringify({ title: "a" }))
+        .digest("hex"),
+      createdAt: new Date(NOW.getTime() - seconds * 1000),
+    }
+    prisma.idempotencyKey.findUnique.mockImplementation(async () => ({ ...row }))
+    prisma.idempotencyKey.updateMany.mockImplementation(
+      async ({ where, data }: { where: { status: string; createdAt: { lt: Date } }; data: object }) => {
+        const hit = row.status === where.status && row.createdAt < where.createdAt.lt
+        if (hit) Object.assign(row, data)
+        return { count: hit ? 1 : 0 }
+      },
+    )
+  }
+  const retry = (handler: jest.Mock) =>
+    withIdempotency(req(KEY), "u1", "tasks", { title: "a" }, handler)
+
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(NOW)
+    prisma.idempotencyKey.create.mockRejectedValue(conflict())
+  })
+  afterEach(() => jest.useRealTimers())
+
+  it("is taken over by the retry once it is two minutes old", async () => {
+    claimedSecondsAgo(121)
+    const handler = jest.fn().mockResolvedValue(okResponse())
+
+    const res = await retry(handler)
+
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(res.status).toBe(201)
+    // Stored like any first run, so the NEXT retry replays it.
+    expect(prisma.idempotencyKey.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "done", responseStatus: 201 }),
+      }),
+    )
+  })
+
+  it("is taken over by only one of two retries arriving together", async () => {
+    claimedSecondsAgo(121)
+    const handler = jest.fn().mockResolvedValue(okResponse())
+
+    const [, second] = await Promise.allSettled([retry(handler), retry(handler)])
+
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(second).toMatchObject({ status: "rejected", reason: { status: 409, retryAfter: 1 } })
+  })
+
+  it("tells the client when to come back, so it does not give up first", async () => {
+    // The phone stops after six 409s. Told "1 second" each time, it was done in
+    // six seconds and reported the change as unconfirmed.
+    claimedSecondsAgo(30)
+    const handler = jest.fn()
+
+    await expect(retry(handler)).rejects.toMatchObject({ status: 409, retryAfter: 90 })
+    expect(handler).not.toHaveBeenCalled()
   })
 })
 

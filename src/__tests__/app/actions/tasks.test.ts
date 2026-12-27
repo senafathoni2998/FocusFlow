@@ -1070,12 +1070,18 @@ describe("Task Actions", () => {
 
   describe("renumberTasks", () => {
     const ids = ["a", "b", "c"]
-    const owned = ids.map((id) => ({ id }))
+    const owned = ids.map((id) => ({ id, status: "todo", completedAt: null }))
+    /** The data of every write made to one task, in order. */
+    const writesTo = (id: string) =>
+      (mockPrisma.task.update as jest.Mock).mock.calls
+        .map(([arg]) => arg)
+        .filter((arg) => arg.where.id === id)
+        .map((arg) => arg.data)
 
     it("returns unauthorized without a session", async () => {
       mockAuth.mockResolvedValue(null)
 
-      expect(await renumberTasks("todo", ids)).toEqual({ error: "Unauthorized" })
+      expect(await renumberTasks("todo", ids, "b")).toEqual({ error: "Unauthorized" })
       expect(mockPrisma.$transaction).not.toHaveBeenCalled()
     })
 
@@ -1086,22 +1092,128 @@ describe("Task Actions", () => {
       ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue(owned)
       ;(mockPrisma.$transaction as jest.Mock).mockResolvedValue([])
 
-      const res = await renumberTasks("todo", ids)
+      const res = await renumberTasks("todo", ids, "b")
 
       expect(res).toEqual({ success: true, count: 3 })
       expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1)
       expect(mockPrisma.task.update).toHaveBeenNthCalledWith(1, {
         where: { id: "a" },
-        data: { status: "todo", order: 0 },
+        data: { order: 0 },
       })
       expect(mockPrisma.task.update).toHaveBeenNthCalledWith(2, {
         where: { id: "b" },
-        data: { status: "todo", order: 10 },
+        data: { order: 10 },
       })
       expect(mockPrisma.task.update).toHaveBeenNthCalledWith(3, {
         where: { id: "c" },
-        data: { status: "todo", order: 20 },
+        data: { order: 20 },
       })
+    })
+
+    describe("when the dropped card came from another column", () => {
+      const doneAt = new Date(2026, 6, 1)
+
+      beforeEach(() => {
+        mockAuth.mockResolvedValue(mockSession)
+        ;(mockPrisma.$transaction as jest.Mock).mockResolvedValue([])
+      })
+
+      it("rolls a recurring task forward instead of ending its series", async () => {
+        // It used to be relabelled "completed" with no completion time and no
+        // next date, so the task never came back.
+        ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([
+          { id: "a", status: "completed", completedAt: doneAt },
+          { id: "b", status: "todo", completedAt: null },
+          { id: "c", status: "completed", completedAt: doneAt },
+        ])
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
+          id: "b",
+          dueDate: new Date(2026, 6, 15),
+          startDate: null,
+          reminders: [],
+          recurrence: {
+            id: "r1", freq: "daily", interval: 1, anchorMode: "due",
+            completedCount: 0, count: null, until: null, byWeekday: [],
+          },
+        })
+
+        expect(await renumberTasks("completed", ids, "b")).toEqual({ success: true, count: 2 })
+
+        // One write: the roll. No position in a column it is no longer in.
+        expect(writesTo("b")).toEqual([
+          { dueDate: new Date(2026, 6, 16), startDate: null, status: "todo", completedAt: null },
+        ])
+        expect(writesTo("a")).toEqual([{ order: 0 }])
+        expect(writesTo("c")).toEqual([{ order: 20 }])
+      })
+
+      it("records when a one-off task was finished", async () => {
+        ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([
+          { id: "a", status: "completed", completedAt: doneAt },
+          { id: "b", status: "in-progress", completedAt: null },
+          { id: "c", status: "completed", completedAt: doneAt },
+        ])
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
+          id: "b", completedAt: null, recurrence: null,
+        })
+
+        await renumberTasks("completed", ids, "b")
+
+        expect(writesTo("b")).toEqual([
+          { status: "completed", completedAt: expect.any(Date) },
+          { order: 10 },
+        ])
+      })
+
+      it("forgets the completion time of a card dragged back out of Completed", async () => {
+        ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([
+          { id: "a", status: "todo", completedAt: null },
+          { id: "b", status: "completed", completedAt: doneAt },
+          { id: "c", status: "todo", completedAt: null },
+        ])
+
+        await renumberTasks("todo", ids, "b")
+
+        expect(writesTo("b")).toEqual([{ order: 10, status: "todo", completedAt: null }])
+      })
+
+      it("changes the status of the dropped card only", async () => {
+        // "c" was reopened on the phone after this tab loaded. The tab still lists
+        // it under Completed, and moving "b" must not finish it again.
+        ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([
+          { id: "a", status: "completed", completedAt: doneAt },
+          { id: "b", status: "todo", completedAt: null },
+          { id: "c", status: "in-progress", completedAt: null },
+        ])
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
+          id: "b", completedAt: null, recurrence: null,
+        })
+
+        await renumberTasks("completed", ids, "b")
+
+        expect(writesTo("c")).toEqual([{ order: 20 }])
+      })
+
+      it("does not respace around a card it failed to complete", async () => {
+        ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([
+          { id: "a", status: "completed", completedAt: doneAt },
+          { id: "b", status: "todo", completedAt: null },
+          { id: "c", status: "completed", completedAt: doneAt },
+        ])
+        ;(mockPrisma.task.findFirst as jest.Mock).mockRejectedValue(new Error("db down"))
+
+        expect(await renumberTasks("completed", ids, "b")).toEqual({
+          error: "Failed to complete task",
+        })
+        expect(mockPrisma.$transaction).not.toHaveBeenCalled()
+      })
+    })
+
+    it("refuses a dropped card that is not in the order it was given", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+
+      expect(await renumberTasks("todo", ["a", "c"], "b")).toEqual({ error: "Task not found" })
+      expect(mockPrisma.task.findMany).not.toHaveBeenCalled()
     })
 
     it("refuses when any id is not the caller's", async () => {
@@ -1110,21 +1222,21 @@ describe("Task Actions", () => {
       mockAuth.mockResolvedValue(mockSession)
       ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([{ id: "a" }, { id: "b" }])
 
-      expect(await renumberTasks("todo", ids)).toEqual({ error: "Task not found" })
+      expect(await renumberTasks("todo", ids, "b")).toEqual({ error: "Task not found" })
       expect(mockPrisma.$transaction).not.toHaveBeenCalled()
     })
 
     it("rejects a status outside TASK_STATUSES", async () => {
       mockAuth.mockResolvedValue(mockSession)
 
-      expect(await renumberTasks("done", ids)).toEqual({ error: "Invalid status" })
+      expect(await renumberTasks("done", ids, "b")).toEqual({ error: "Invalid status" })
       expect(mockPrisma.task.findMany).not.toHaveBeenCalled()
     })
 
     it("rejects duplicates, which would silently drop a task's position", async () => {
       mockAuth.mockResolvedValue(mockSession)
 
-      expect(await renumberTasks("todo", ["a", "b", "a"])).toEqual({
+      expect(await renumberTasks("todo", ["a", "b", "a"], "b")).toEqual({
         error: "Duplicate task in order",
       })
       expect(mockPrisma.task.findMany).not.toHaveBeenCalled()
@@ -1133,9 +1245,9 @@ describe("Task Actions", () => {
     it("rejects an empty list and an implausibly large one", async () => {
       mockAuth.mockResolvedValue(mockSession)
 
-      expect(await renumberTasks("todo", [])).toEqual({ error: "Nothing to reorder" })
+      expect(await renumberTasks("todo", [], "b")).toEqual({ error: "Nothing to reorder" })
       const huge = Array.from({ length: 501 }, (_, i) => `t${i}`)
-      expect(await renumberTasks("todo", huge)).toEqual({
+      expect(await renumberTasks("todo", huge, "t0")).toEqual({
         error: "Too many tasks to reorder at once",
       })
       expect(mockPrisma.$transaction).not.toHaveBeenCalled()
@@ -1146,7 +1258,7 @@ describe("Task Actions", () => {
       ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue(owned)
       ;(mockPrisma.$transaction as jest.Mock).mockRejectedValue(new Error("db down"))
 
-      expect(await renumberTasks("todo", ids)).toEqual({ error: "Failed to reorder tasks" })
+      expect(await renumberTasks("todo", ids, "b")).toEqual({ error: "Failed to reorder tasks" })
     })
   })
 

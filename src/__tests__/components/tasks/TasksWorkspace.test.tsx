@@ -21,6 +21,7 @@ jest.mock("@/hooks/useTaskUpdates", () => ({ useTaskUpdates: jest.fn() }))
 jest.mock("@/app/actions/tasks", () => ({
   reorderTask: jest.fn(),
   completeTask: jest.fn().mockResolvedValue({ success: true }),
+  renumberTasks: jest.fn().mockResolvedValue({ success: true, count: 2 }),
 }))
 jest.mock("@/app/actions/lists", () => ({
   createList: jest.fn().mockResolvedValue({ success: true }),
@@ -37,8 +38,15 @@ jest.mock("@/app/actions/savedFilters", () => ({
 }))
 
 jest.mock("@/components/tasks/TaskBoard", () => {
-  return function MockBoard({ tasks }: any) {
-    return <div data-testid="board" data-count={tasks.length}>Board</div>
+  return function MockBoard({ tasks, onRenumber }: any) {
+    return (
+      <div data-testid="board" data-count={tasks.length}>
+        Board
+        <button onClick={() => onRenumber("completed", ["today", "done"], "today")}>
+          drop into a full Completed column
+        </button>
+      </div>
+    )
   }
 })
 jest.mock("@/components/tasks/TaskListView", () => {
@@ -67,6 +75,7 @@ jest.mock("@/components/tasks/CreateTaskForm", () => {
 })
 
 import TasksWorkspace from "@/components/tasks/TasksWorkspace"
+import { renumberTasks } from "@/app/actions/tasks"
 import type { Task } from "@/types/task"
 
 const mk = (id: string, o: Partial<Task> = {}): Task =>
@@ -113,6 +122,18 @@ describe("TasksWorkspace", () => {
     expect(screen.getByRole("button", { name: /This Month/ })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Next Year/ })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /No Date/ })).toBeInTheDocument()
+  })
+
+  it("shows what the server made of a card dropped into a full Completed column", async () => {
+    // A recurring task comes back to To Do with its next date, and only the
+    // server knows that date. Without the refresh the board keeps showing it as
+    // finished.
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "drop into a full Completed column" }))
+
+    expect(renumberTasks).toHaveBeenCalledWith("completed", ["today", "done"], "today")
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1))
   })
 
   it("shows the board view by default", () => {
