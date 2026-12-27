@@ -173,7 +173,12 @@ export async function setGoalStatus(userId: string, id: string, status: string) 
 export async function deleteGoal(userId: string, id: string) {
   const existing = await prisma.goal.findFirst({ where: { id, userId } })
   if (!existing) throw notFound("Goal not found")
-  await prisma.goal.delete({ where: { id } })
+  await prisma.$transaction([
+    // Not left to the database (SetNull), which would not count the tasks as
+    // changed: see deleteList.
+    prisma.task.updateMany({ where: { userId, goalId: id }, data: { goalId: null } }),
+    prisma.goal.delete({ where: { id } }),
+  ])
   await recordTombstone(userId, "goal", id)
   return { success: true }
 }

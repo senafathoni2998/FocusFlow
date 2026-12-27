@@ -16,5 +16,7 @@ export const PATCH = handleRoute(async (req, ctx) => {
 export const DELETE = handleRoute(async (req, ctx) => {
   const userId = await requireApiUser(req)
   const { id } = await ctx.params
-  return ok(await deleteTag(userId, id))
+  // The app does not reload its tasks after this. Given a new version, it would
+  // send the old one with its next edit of such a task and be refused.
+  return ok(await deleteTag(userId, id, { touchTasks: false }))
 })

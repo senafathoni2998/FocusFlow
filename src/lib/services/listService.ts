@@ -54,10 +54,15 @@ export async function updateList(userId: string, id: string, input: unknown) {
 export async function deleteList(userId: string, id: string) {
   const existing = await prisma.list.findFirst({ where: { id, userId } })
   if (!existing) throw notFound("List not found")
-  // onDelete: SetNull re-parents this list's tasks to the Inbox.
-  await prisma.list.delete({ where: { id } })
-  // Tasks are re-parented to Inbox (SetNull), not deleted — so only the list
-  // itself gets a tombstone.
+  await prisma.$transaction([
+    // Its tasks move to the Inbox. The database would do that by itself (SetNull)
+    // but leave their updatedAt alone, and that is what /sync goes by: a phone
+    // kept them in a list it no longer showed, and every edit it sent for them
+    // was refused with "List not found".
+    prisma.task.updateMany({ where: { userId, listId: id }, data: { listId: null } }),
+    prisma.list.delete({ where: { id } }),
+  ])
+  // The tasks are not deleted, so only the list itself gets a tombstone.
   await recordTombstone(userId, "list", id)
   return { success: true }
 }

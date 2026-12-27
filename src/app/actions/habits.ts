@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { z } from "zod"
+import { ApiError } from "@/lib/apiResponse"
 import { satisfiedDayCounts } from "@/lib/habitTotals"
-import { touchHabitOnCheckIn } from "@/lib/services/habitService"
+import * as habitService from "@/lib/services/habitService"
 
 /**
  * Habit CRUD + daily check-ins. Follows the app convention:
- * auth() -> ownership findFirst -> Zod -> mutate -> revalidatePath.
+ * auth() -> ownership findFirst -> Zod -> mutate -> revalidatePath. Deleting goes
+ * through habitService, which also tells the user's other devices.
  */
 
 const habitSchema = z.object({
@@ -180,16 +182,12 @@ export async function deleteHabit(id: string) {
   if (!session?.user?.id) return { error: "Unauthorized" }
 
   try {
-    const existing = await prisma.habit.findFirst({ where: { id, userId: session.user.id } })
-    if (!existing) return { error: "Habit not found" }
-
-    // Cascades the check-ins.
-    await prisma.habit.delete({ where: { id } })
+    await habitService.deleteHabit(session.user.id, id)
     revalidatePath("/habits")
     revalidatePath("/dashboard")
     return { success: true }
   } catch (error) {
-    return { error: "Failed to delete habit" }
+    return { error: error instanceof ApiError ? error.message : "Failed to delete habit" }
   }
 }
 
@@ -237,7 +235,7 @@ export async function checkInHabit(data: { habitId: string; date?: string; delta
             update: { amount: newAmount },
             create: { habitId: v.habitId, date, amount: newAmount },
           }),
-      touchHabitOnCheckIn(v.habitId),
+      habitService.touchHabitOnCheckIn(v.habitId),
     ])
 
     revalidatePath("/habits")

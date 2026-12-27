@@ -12,6 +12,9 @@ jest.mock("@/lib/prisma", () => ({
       delete: jest.fn(),
       aggregate: jest.fn(),
     },
+    task: { updateMany: jest.fn() },
+    tombstone: { upsert: jest.fn() },
+    $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
   },
 }))
 
@@ -95,7 +98,7 @@ describe("List Actions", () => {
       expect(res).toEqual({ error: "List not found" })
     })
 
-    it("deletes an owned list (tasks fall back to Inbox via SetNull)", async () => {
+    it("deletes an owned list (its tasks fall back to the Inbox)", async () => {
       mockAuth.mockResolvedValue(session)
       ;(mockPrisma.list.findFirst as jest.Mock).mockResolvedValue({ id: "l1", userId: "user-1" })
       ;(mockPrisma.list.delete as jest.Mock).mockResolvedValue({ id: "l1" })

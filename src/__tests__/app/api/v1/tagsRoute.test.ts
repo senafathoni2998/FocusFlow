@@ -156,7 +156,7 @@ describe("DELETE /api/v1/tags/[id]", () => {
     const res = await DELETE(req(`Bearer ${await signAccessToken("u1")}`), itemCtx("g1"))
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: true })
-    expect(deleteTag).toHaveBeenCalledWith("u1", "g1")
+    expect(deleteTag).toHaveBeenCalledWith("u1", "g1", { touchTasks: false })
   })
 
   it("401s without a token and never deletes", async () => {

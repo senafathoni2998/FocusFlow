@@ -51,11 +51,26 @@ export async function updateTag(userId: string, id: string, input: unknown) {
   }
 }
 
-export async function deleteTag(userId: string, id: string) {
+/**
+ * `touchTasks: false` leaves the tasks that had the tag at the version they were,
+ * for a caller that would not find out about a new one.
+ */
+export async function deleteTag(userId: string, id: string, { touchTasks = true } = {}) {
   const existing = await prisma.tag.findFirst({ where: { id, userId } })
   if (!existing) throw notFound("Tag not found")
-  // Cascades the TaskTag join rows; tasks themselves are untouched.
-  await prisma.tag.delete({ where: { id } })
+  // Losing a tag changes the task, so its updatedAt has to say so. Otherwise a
+  // phone goes on showing the tag and sends it back with the next edit, and
+  // saving a task creates the tags it names.
+  const touch = () =>
+    prisma.task.updateMany({
+      where: { userId, tags: { some: { tagId: id } } },
+      data: { updatedAt: new Date() },
+    })
+  await prisma.$transaction([
+    ...(touchTasks ? [touch()] : []),
+    // Cascades the TaskTag join rows; the tasks themselves stay.
+    prisma.tag.delete({ where: { id } }),
+  ])
   await recordTombstone(userId, "tag", id)
   return { success: true }
 }

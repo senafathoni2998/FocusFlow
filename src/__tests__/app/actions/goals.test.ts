@@ -12,7 +12,9 @@ jest.mock("@/lib/prisma", () => ({
       delete: jest.fn(),
       aggregate: jest.fn(),
     },
-    task: { findMany: jest.fn() },
+    task: { findMany: jest.fn(), updateMany: jest.fn() },
+    tombstone: { upsert: jest.fn() },
+    $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
   },
 }))
 

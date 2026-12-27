@@ -19,6 +19,7 @@ jest.mock("@/lib/prisma", () => ({
       deleteMany: jest.fn(),
       groupBy: jest.fn(),
     },
+    tombstone: { upsert: jest.fn() },
     // A check-in writes the check-in AND touches the habit's own updatedAt in
     // one transaction, so delta sync can see that the habit changed.
     $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),

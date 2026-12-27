@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { ApiError } from "@/lib/apiResponse"
+import * as tagService from "@/lib/services/tagService"
 
 /**
  * Tags are user-owned labels attached to tasks many-to-many via TaskTag. Tags
  * are created implicitly when typed into a task's tag input (connectOrCreate in
  * createTask/updateTask); these actions cover reading them for the filter UI and
- * deleting one globally.
+ * deleting one globally, through tagService so the user's other devices hear of it.
  */
 
 export async function getTags() {
@@ -34,21 +36,12 @@ export async function deleteTag(id: string) {
   }
 
   try {
-    const existing = await prisma.tag.findFirst({
-      where: { id, userId: session.user.id },
-    })
-
-    if (!existing) {
-      return { error: "Tag not found" }
-    }
-
-    // Cascades the TaskTag join rows; tasks themselves are untouched.
-    await prisma.tag.delete({ where: { id } })
+    await tagService.deleteTag(session.user.id, id)
 
     revalidatePath("/tasks")
 
     return { success: true }
   } catch (error) {
-    return { error: "Failed to delete tag" }
+    return { error: error instanceof ApiError ? error.message : "Failed to delete tag" }
   }
 }

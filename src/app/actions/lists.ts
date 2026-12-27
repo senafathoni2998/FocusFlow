@@ -3,12 +3,15 @@
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { ApiError } from "@/lib/apiResponse"
+import * as listService from "@/lib/services/listService"
 import { z } from "zod"
 
 /**
  * Lists are the primary task container (a task lives in at most one list; a null
  * listId means the Inbox). CRUD follows the app convention:
- * auth() -> ownership findFirst -> Zod -> mutate -> revalidatePath.
+ * auth() -> ownership findFirst -> Zod -> mutate -> revalidatePath. Deleting goes
+ * through listService, which also tells the user's other devices.
  */
 
 const listSchema = z.object({
@@ -113,24 +116,14 @@ export async function deleteList(id: string) {
   }
 
   try {
-    const existing = await prisma.list.findFirst({
-      where: { id, userId: session.user.id },
-    })
-
-    if (!existing) {
-      return { error: "List not found" }
-    }
-
-    // onDelete: SetNull re-parents this list's tasks to the Inbox rather than
-    // deleting them.
-    await prisma.list.delete({ where: { id } })
+    await listService.deleteList(session.user.id, id)
 
     revalidatePath("/tasks")
     revalidatePath("/dashboard")
 
     return { success: true }
   } catch (error) {
-    return { error: "Failed to delete list" }
+    return { error: error instanceof ApiError ? error.message : "Failed to delete list" }
   }
 }
 

@@ -1,8 +1,8 @@
 /**
  * listService: the mobile API's list domain logic. Exercises ownership scoping on
  * every mutation, the spaced `order` allocation on create, validation boundaries,
- * and the fact that deleting a list leaves its tasks to the DB's onDelete: SetNull
- * (i.e. they fall back to the Inbox rather than being deleted here).
+ * and the fact that deleting a list moves its tasks to the Inbox rather than
+ * deleting them.
  */
 jest.mock("next/server", () => ({
   NextResponse: { json: (body: unknown, init?: { status?: number }) => ({ body, status: init?.status ?? 200 }) },
@@ -12,6 +12,8 @@ import { getLists, createList, updateList, deleteList, reorderList } from "@/lib
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const prisma = (global as any).__mockPrismaClient
+
+const firstCall = (fn: jest.Mock) => fn.mock.invocationCallOrder[0]
 
 beforeEach(() => {
   // resetAllMocks (not clearAllMocks) also drains mockResolvedValueOnce queues so
@@ -26,6 +28,8 @@ beforeEach(() => {
     update: jest.fn(),
     delete: jest.fn().mockResolvedValue({}),
   }
+  prisma.tombstone = { upsert: jest.fn() }
+  prisma.$transaction = jest.fn((ops: unknown[]) => Promise.all(ops))
 })
 
 describe("listService.getLists", () => {
@@ -164,17 +168,24 @@ describe("listService.deleteList", () => {
     expect(prisma.list.delete).not.toHaveBeenCalled()
   })
 
-  it("deletes an owned list without touching its tasks — SetNull re-parents them to the Inbox", async () => {
+  it("moves the tasks to the Inbox first, so that each counts as changed", async () => {
     prisma.list.findFirst.mockResolvedValue({ id: "l1", userId: "u1" })
     prisma.task.updateMany = jest.fn()
     prisma.task.deleteMany = jest.fn()
 
     await expect(deleteList("u1", "l1")).resolves.toEqual({ success: true })
 
+    // The database would clear listId by itself (SetNull), but not updatedAt, and
+    // a phone goes by updatedAt: it kept the tasks in a list it no longer shows.
+    expect(prisma.task.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", listId: "l1" },
+      data: { listId: null },
+    })
+    // Afterwards there would be nothing left to find them by.
+    expect(firstCall(prisma.task.updateMany)).toBeLessThan(firstCall(prisma.list.delete))
     expect(prisma.list.delete).toHaveBeenCalledWith({ where: { id: "l1" } })
     // Deleting the list must never cascade into deleting the user's tasks.
     expect(prisma.task.deleteMany).not.toHaveBeenCalled()
-    expect(prisma.task.updateMany).not.toHaveBeenCalled()
   })
 })
 

@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { ApiError } from "@/lib/apiResponse"
+import * as taskService from "@/lib/services/taskService"
 import { z } from "zod"
 import {
   TASK_STATUSES,
@@ -511,25 +513,7 @@ export async function deleteTask(id: string) {
   }
 
   try {
-    // Verify task ownership
-    const existingTask = await prisma.task.findFirst({
-      where: { id, userId: session.user.id },
-    })
-
-    if (!existingTask) {
-      return { error: "Task not found" }
-    }
-
-    await prisma.task.delete({
-      where: { id },
-    })
-
-    // Clean up the (now orphaned) recurrence rule, if any.
-    if (existingTask.recurrenceId) {
-      await prisma.recurrenceRule
-        .delete({ where: { id: existingTask.recurrenceId } })
-        .catch(() => {})
-    }
+    await taskService.deleteTask(session.user.id, id)
 
     revalidatePath("/tasks")
     revalidatePath("/dashboard")
@@ -537,7 +521,7 @@ export async function deleteTask(id: string) {
 
     return { success: true }
   } catch (error) {
-    return { error: "Failed to delete task" }
+    return { error: error instanceof ApiError ? error.message : "Failed to delete task" }
   }
 }
 

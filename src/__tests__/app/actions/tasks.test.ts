@@ -34,6 +34,7 @@ jest.mock("@/lib/prisma", () => ({
     list: { findFirst: jest.fn() },
     goal: { findFirst: jest.fn() },
     focusSession: { findMany: jest.fn() },
+    tombstone: { upsert: jest.fn() },
     $transaction: jest.fn(),
   },
 }))
@@ -704,6 +705,10 @@ describe("Task Actions", () => {
   })
 
   describe("deleteTask", () => {
+    beforeEach(() => {
+      mockPrisma.task.findMany.mockResolvedValue([]) // no subtasks
+    })
+
     it("should return unauthorized when no session exists", async () => {
       mockAuth.mockResolvedValue(null)
 
