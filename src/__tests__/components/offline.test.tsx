@@ -140,9 +140,9 @@ describe("what was changed at once is changed back, and the page stays", () => {
 
   it("a habit", async () => {
     render(<HabitBoard habits={[habit]} />)
-    await user.click(screen.getByRole("button", { name: "Mark done today" }))
+    await user.click(screen.getByRole("button", { name: /^Mark done today/ }))
     await said()
-    expect(await screen.findByRole("button", { name: "Mark done today" })).toBeEnabled()
+    expect(await screen.findByRole("button", { name: /^Mark done today/ })).toBeEnabled()
   })
 
   it("a deleted habit", async () => {

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { Habit } from "@/types/habit"
-import { archiveHabit, checkInHabit, deleteHabit, getArchivedHabits } from "@/app/actions/habits"
-import { useAheadOfServer } from "@/hooks/useAheadOfServer"
+import { archiveHabit, deleteHabit, getArchivedHabits } from "@/app/actions/habits"
+import { useHabitCheckIn } from "@/hooks/useHabitCheckIn"
 import { useToday } from "@/hooks/useToday"
 import { answered } from "@/lib/answered"
 import HabitRow from "./HabitRow"
@@ -12,23 +12,12 @@ import HabitForm from "./HabitForm"
 import HabitDetail from "./HabitDetail"
 import Modal from "@/components/ui/Modal"
 
-const utcKey = (d: Date | string) => {
-  const dt = new Date(d)
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`
-}
-
-const todayLocalParts = () => {
-  const n = new Date()
-  return { y: n.getFullYear(), m: n.getMonth(), d: n.getDate() }
-}
-
 export default function HabitBoard({ habits }: { habits: Habit[] }) {
   const router = useRouter()
-  const [localHabits, setLocalHabits, settle] = useAheadOfServer(habits)
+  const { habits: localHabits, setHabits: setLocalHabits, settle, checkIn, busyId, setBusyId } = useHabitCheckIn(habits)
   useToday() // The rows ask for the time as they are drawn: draw them again on a new day.
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Habit | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
   const [detailHabit, setDetailHabit] = useState<Habit | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [archivedHabits, setArchivedHabits] = useState<Habit[]>([])
@@ -59,7 +48,7 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
       }
       setBusyId(null)
     },
-    [settle]
+    [settle, setBusyId]
   )
 
   // Keep an open detail panel's habit fresh (so its heatmap/stats reflect a
@@ -67,36 +56,6 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
   useEffect(() => {
     setDetailHabit((cur) => (cur ? localHabits.find((h) => h.id === cur.id) ?? null : cur))
   }, [localHabits])
-
-  const handleCheckIn = useCallback(
-    (habitId: string, delta: number) => {
-      const { y, m, d } = todayLocalParts()
-      const todayDate = new Date(Date.UTC(y, m, d))
-      const tKey = utcKey(todayDate)
-      const dateStr = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-
-      // Optimistic: adjust today's check-in in place.
-      setLocalHabits((prev) =>
-        prev.map((h) => {
-          if (h.id !== habitId) return h
-          const checkIns = [...(h.checkIns ?? [])]
-          const idx = checkIns.findIndex((c) => utcKey(c.date) === tKey)
-          if (idx >= 0) {
-            const amt = Math.max(0, checkIns[idx].amount + delta)
-            if (amt <= 0) checkIns.splice(idx, 1)
-            else checkIns[idx] = { ...checkIns[idx], amount: amt }
-          } else if (delta > 0) {
-            checkIns.push({ id: `optim-${tKey}`, date: todayDate, amount: delta })
-          }
-          return { ...h, checkIns }
-        })
-      )
-
-      setBusyId(habitId)
-      settle(checkInHabit({ habitId, date: dateStr, delta })).then(() => setBusyId(null))
-    },
-    [setLocalHabits, settle]
-  )
 
   const handleDelete = useCallback(
     (id: string) => {
@@ -136,7 +95,7 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
               key={h.id}
               habit={h}
               busy={busyId === h.id}
-              onCheckIn={(delta) => handleCheckIn(h.id, delta)}
+              onCheckIn={(delta) => checkIn(h.id, delta)}
               onEdit={() => {
                 setEditing(h)
                 setShowForm(true)

@@ -54,6 +54,31 @@ describe("QuickAddBar", () => {
     await waitFor(() => expect(input()).toHaveValue(""))
   })
 
+  describe("on a page that is about one day", () => {
+    const add = async (text: string) => {
+      render(<QuickAddBar defaultDate="2026-12-28" />)
+      await userEvent.type(input(), text)
+      const shown = screen.queryByText(/📅/)?.textContent
+      await userEvent.click(screen.getByRole("button", { name: "Add" }))
+      await waitFor(() => expect(mockCreateTask).toHaveBeenCalled())
+      return { shown, dueDate: mockCreateTask.mock.calls[0][0].dueDate }
+    }
+
+    it("puts a task there that names no other, and says so", async () => {
+      expect(await add("Buy milk")).toEqual({ shown: "📅 2026-12-28", dueDate: "2026-12-28" })
+    })
+
+    it("puts one that does where it belongs", async () => {
+      const tomorrow = ymd(addDays(new Date(), 1))
+      expect(await add("Buy milk tomorrow")).toEqual({ shown: `📅 ${tomorrow}`, dueDate: tomorrow })
+    })
+
+    it("does not lose one with a date that nobody could read", async () => {
+      ;(global.fetch as jest.Mock).mockRejectedValue(new Error("no provider"))
+      expect(await add("Demo next friday")).toEqual({ shown: "📅 AI will read the date", dueDate: "2026-12-28" })
+    })
+  })
+
   it("uses the AI fallback for a fuzzy date, sending token-stripped text", async () => {
     ;(global.fetch as jest.Mock).mockResolvedValue({
       ok: true,
@@ -149,7 +174,7 @@ describe("QuickAddBar", () => {
     expect(mockCreateTask.mock.calls[0][0].dueDate).toBe(ymd(addDays(new Date(), 1)))
   })
 
-  it("disables the input while a create is in flight and guards against double-submit", async () => {
+  it("takes nothing more while a create is in flight, and guards against double-submit", async () => {
     let resolveCreate: (v: any) => void = () => {}
     mockCreateTask.mockReturnValue(new Promise((r) => { resolveCreate = r }))
     render(<QuickAddBar />)
@@ -157,9 +182,11 @@ describe("QuickAddBar", () => {
     await userEvent.type(input(), "Buy milk")
     await userEvent.click(screen.getByRole("button", { name: "Add" }))
 
-    // In flight: the button reads "Adding…" and both controls are disabled.
+    // In flight: the button reads "Adding…" and neither takes anything. The input keeps
+    // the focus, which it would lose if it were disabled.
     expect(screen.getByRole("button", { name: /adding/i })).toBeDisabled()
-    expect(input()).toBeDisabled()
+    expect(input()).toHaveAttribute("readonly")
+    expect(input()).toBeEnabled()
 
     resolveCreate({ success: true, task: { id: "t1" } })
     await waitFor(() => expect(input()).toHaveValue(""))

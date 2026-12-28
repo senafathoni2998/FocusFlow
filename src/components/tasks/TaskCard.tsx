@@ -4,9 +4,8 @@ import { useState } from "react";
 import { updateTask, deleteTask, completeTask } from "@/app/actions/tasks";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import EditTaskForm from "./EditTaskForm";
+import EditTaskDialog from "./EditTaskDialog";
 import { rolling } from "./rolling";
-import Modal from "@/components/ui/Modal";
 import type { Task } from "@/types/task";
 import { answered } from "@/lib/answered";
 import { subtaskProgress } from "@/lib/subtasks";
@@ -220,25 +219,12 @@ export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
       </div>
 
       {isEditing && (
-        <Modal label="Edit task" onClose={() => setIsEditing(false)} className="max-w-md p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold text-gray-900">Edit Task</h2>
-            <button
-              type="button"
-              onClick={() => setIsEditing(false)}
-              aria-label="Close"
-              className="text-gray-400 hover:text-gray-600"
-            >
-              ✕
-            </button>
-          </div>
-          <EditTaskForm
-            task={task}
-            subtasks={subtasks}
-            onClose={() => setIsEditing(false)}
-            onUpdate={onUpdate}
-          />
-        </Modal>
+        <EditTaskDialog
+          task={task}
+          subtasks={subtasks}
+          onClose={() => setIsEditing(false)}
+          onUpdate={onUpdate}
+        />
       )}
     </div>
   );

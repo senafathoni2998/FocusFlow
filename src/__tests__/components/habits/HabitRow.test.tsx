@@ -30,7 +30,7 @@ describe("HabitRow", () => {
   it("achieve: toggle calls onCheckIn(+1) when not done", async () => {
     const onCheckIn = jest.fn()
     render(<HabitRow habit={mk()} onCheckIn={onCheckIn} onEdit={noop} onDelete={noop} onOpenDetail={noop} />)
-    await userEvent.click(screen.getByRole("button", { name: "Mark done today" }))
+    await userEvent.click(screen.getByRole("button", { name: /^Mark done today/ }))
     expect(onCheckIn).toHaveBeenCalledWith(1)
   })
 
@@ -40,7 +40,7 @@ describe("HabitRow", () => {
       <HabitRow habit={mk({ goalType: "amount", targetAmount: 8, unit: "cups" })} onCheckIn={onCheckIn} onEdit={noop} onDelete={noop} onOpenDetail={noop} />
     )
     expect(screen.getByText(/0\/8 cups/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: "Increase" }))
+    await userEvent.click(screen.getByRole("button", { name: /^Increase/ }))
     expect(onCheckIn).toHaveBeenCalledWith(1)
   })
 

@@ -3,13 +3,7 @@
 import { useEffect, useState } from "react"
 import type { Habit } from "@/types/habit"
 import { computeHabitStats } from "@/lib/habitStats"
-
-const FILL: Record<string, string> = {
-  primary: "bg-primary-500",
-  success: "bg-success-500",
-  warning: "bg-warning-500",
-  danger: "bg-danger-500",
-}
+import HabitCheckIn from "./HabitCheckIn"
 
 interface HabitRowProps {
   habit: Habit
@@ -30,7 +24,6 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
   const isAmount = habit.goalType === "amount"
   const isWeekly = habit.frequencyType === "weekly"
   const target = habit.targetAmount ?? 1
-  const fill = FILL[habit.color] ?? FILL.primary
 
   const currentStreak = mounted ? stats.currentStreak : 0
   const todayAmount = mounted ? stats.todayAmount : 0
@@ -70,43 +63,14 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
         </div>
       </div>
 
-      {isAmount ? (
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onCheckIn(-1)}
-            disabled={busy || !mounted || todayAmount <= 0}
-            aria-label="Decrease"
-            className="w-8 h-8 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200 disabled:opacity-40 leading-none"
-          >
-            −
-          </button>
-          <button
-            type="button"
-            onClick={() => onCheckIn(1)}
-            disabled={busy}
-            aria-label="Increase"
-            className={`w-8 h-8 rounded-full text-white leading-none ${fill} disabled:opacity-50`}
-          >
-            +
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => onCheckIn(todayDone ? -todayAmount || -1 : 1)}
-          disabled={busy || !mounted}
-          aria-label={todayDone ? "Undo today" : "Mark done today"}
-          aria-pressed={todayDone}
-          className={`w-9 h-9 rounded-full flex items-center justify-center border-2 transition disabled:opacity-50 ${
-            todayDone
-              ? `${fill} border-transparent text-white`
-              : "border-gray-300 text-transparent hover:border-gray-400"
-          }`}
-        >
-          ✓
-        </button>
-      )}
+      <HabitCheckIn
+        habit={habit}
+        todayAmount={todayAmount}
+        todayDone={todayDone}
+        onCheckIn={onCheckIn}
+        waiting={!mounted}
+        busy={busy}
+      />
 
       <div className="flex gap-2 text-sm">
         <button type="button" onClick={onEdit} className="text-primary-600 hover:text-primary-800">

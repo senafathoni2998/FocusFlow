@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { formatMinutes } from "@/lib/duration"
 
 interface ReviewData {
   weekStart: string
@@ -9,14 +10,6 @@ interface ReviewData {
   recap: string[]
   plan: string[]
   error?: string
-}
-
-function humanFocus(mins: number): string {
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  if (h && m) return `${h}h ${m}m`
-  if (h) return `${h}h`
-  return `${m}m`
 }
 
 function fmt(iso: string): string {
@@ -90,7 +83,7 @@ export default function WeeklyReview() {
               ✅ {review.stats.tasksCompleted} completed
             </span>
             <span className="rounded-lg bg-primary-50 px-3 py-1.5 text-sm text-primary-700">
-              ⏱ {humanFocus(review.stats.focusMinutes)} focus
+              ⏱ {formatMinutes(review.stats.focusMinutes)} focus
             </span>
             <span className="rounded-lg bg-primary-50 px-3 py-1.5 text-sm text-primary-700">
               🔁 {review.stats.habitCheckins} check-ins

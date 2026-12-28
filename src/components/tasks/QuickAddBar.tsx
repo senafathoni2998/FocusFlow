@@ -11,6 +11,8 @@ interface QuickAddBarProps {
   onCreated?: () => void
   /** When set (a list is being viewed), new quick-adds go into that list. */
   listId?: string | null
+  /** For what names no date of its own, as yyyy-mm-dd: it would vanish from a page about one day. */
+  defaultDate?: string
 }
 
 const PRIORITY_CHIP: Record<string, string> = {
@@ -20,7 +22,7 @@ const PRIORITY_CHIP: Record<string, string> = {
   none: "bg-gray-100 text-gray-600",
 }
 
-export default function QuickAddBar({ onCreated, listId }: QuickAddBarProps) {
+export default function QuickAddBar({ onCreated, listId, defaultDate }: QuickAddBarProps) {
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -31,6 +33,7 @@ export default function QuickAddBar({ onCreated, listId }: QuickAddBarProps) {
   // Live, instant preview of what the deterministic parser sees as you type.
   const preview = useMemo(() => parseQuickAdd(value), [value])
   const willAskAI = !preview.matchedDate && hasDateHint(preview.title)
+  const previewDate = preview.dueDate ?? (willAskAI ? undefined : defaultDate)
 
   const submit = async () => {
     const raw = value.trim()
@@ -68,7 +71,7 @@ export default function QuickAddBar({ onCreated, listId }: QuickAddBarProps) {
       const result = await answered(
         createTask({
           title,
-          dueDate,
+          dueDate: dueDate ?? defaultDate,
           tags: parsed.tags,
           priority: parsed.priority,
           listId: listId ?? undefined,
@@ -103,11 +106,11 @@ export default function QuickAddBar({ onCreated, listId }: QuickAddBarProps) {
               submit()
             }
           }}
-          disabled={busy}
+          readOnly={busy} // disabled, it would lose the focus, and the next task be typed nowhere
           aria-label="Quick add a task"
           aria-busy={busy}
           placeholder="Quick add — e.g. Pay rent tomorrow #home !high"
-          className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400 disabled:opacity-50"
+          className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400 read-only:opacity-50"
         />
         <button
           type="button"
@@ -124,12 +127,12 @@ export default function QuickAddBar({ onCreated, listId }: QuickAddBarProps) {
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs" aria-hidden="true">
           <span className="text-gray-400">→</span>
           <span className="font-medium text-gray-700">{preview.title || "(no title yet)"}</span>
-          {preview.dueDate && (
+          {previewDate && (
             <span className="rounded-full bg-primary-50 px-2 py-0.5 text-primary-700">
-              📅 {preview.dueDate}
+              📅 {previewDate}
             </span>
           )}
-          {!preview.dueDate && willAskAI && (
+          {!previewDate && willAskAI && (
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-500">
               📅 AI will read the date
             </span>

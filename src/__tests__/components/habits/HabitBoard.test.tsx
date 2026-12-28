@@ -72,7 +72,7 @@ describe("HabitBoard", () => {
   it("checking in an achieve habit calls checkInHabit(+1)", async () => {
     const { checkInHabit } = require("@/app/actions/habits")
     render(<HabitBoard habits={[mkHabit({ id: "h1", name: "Read" })]} />)
-    await userEvent.click(screen.getByRole("button", { name: "Mark done today" }))
+    await userEvent.click(screen.getByRole("button", { name: /^Mark done today/ }))
     expect(checkInHabit).toHaveBeenCalledWith(expect.objectContaining({ habitId: "h1", delta: 1 }))
   })
 
@@ -101,9 +101,9 @@ describe("HabitBoard", () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 28, 23, 59, 30) })
     const checkIns = [{ id: "c1", date: new Date(Date.UTC(2026, 11, 28)), amount: 1 }]
     render(<HabitBoard habits={[mkHabit({ checkIns })]} />)
-    expect(screen.getByRole("button", { name: "Undo today" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /^Undo today/ })).toBeInTheDocument()
     act(() => jest.advanceTimersByTime(60_000))
-    expect(screen.getByRole("button", { name: "Mark done today" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /^Mark done today/ })).toBeInTheDocument()
     jest.useRealTimers()
   })
 })

@@ -1,5 +1,6 @@
 import { getAIClient } from "@/lib/aiProviders"
 import OpenAI from "openai"
+import { formatMinutes } from "@/lib/duration"
 
 /**
  * Weekly review generator. Given the user's completed work over a rolling 7-day
@@ -45,14 +46,6 @@ function computeStats(data: WeeklyReviewData): WeeklyReviewStats {
     focusMinutes,
     habitCheckins,
   }
-}
-
-function humanFocus(mins: number): string {
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  if (h && m) return `${h}h ${m}m`
-  if (h) return `${h}h`
-  return `${m}m`
 }
 
 const tool: OpenAI.Chat.Completions.ChatCompletionTool = {
@@ -105,7 +98,7 @@ export async function generateWeeklyReview(
 
     const userPrompt = `This week's numbers:
 - Tasks completed: ${stats.tasksCompleted}
-- Focus time: ${humanFocus(stats.focusMinutes)}
+- Focus time: ${formatMinutes(stats.focusMinutes)}
 - Habit check-ins: ${stats.habitCheckins}
 
 Completed this week: ${JSON.stringify(data.completedTasks.slice(0, 12).map((t) => t.title))}
@@ -171,7 +164,7 @@ export function getDefaultWeeklyReview(
     )
   }
   if (stats.focusMinutes > 0) {
-    recap.push(`⏱ Logged ${humanFocus(stats.focusMinutes)} of focus time.`)
+    recap.push(`⏱ Logged ${formatMinutes(stats.focusMinutes)} of focus time.`)
   }
   if (stats.habitCheckins > 0) {
     recap.push(

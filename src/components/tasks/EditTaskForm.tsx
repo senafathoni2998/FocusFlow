@@ -8,6 +8,7 @@ import type { ListSummary, Task, TagSummary, RecurrenceSummary, ReminderSummary 
 import type { GoalOption } from "@/types/goal"
 import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
 import { answered } from "@/lib/answered"
+import { formatMinutes } from "@/lib/duration"
 import { useStillHere } from "@/hooks/useStillHere"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
@@ -74,15 +75,6 @@ const toDateInputValue = (date: Date | string): string => {
   const m = String(d.getMonth() + 1).padStart(2, "0")
   const day = String(d.getDate()).padStart(2, "0")
   return `${y}-${m}-${day}`
-}
-
-// Compact "1h 15m" / "45m" from a minute count.
-const formatMinutes = (mins: number): string => {
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  if (h && m) return `${h}h ${m}m`
-  if (h) return `${h}h`
-  return `${m}m`
 }
 
 export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: EditTaskFormProps) {
