@@ -3,9 +3,11 @@ import userEvent from "@testing-library/user-event"
 
 const mockGetDue = jest.fn()
 const mockMark = jest.fn().mockResolvedValue({ success: true })
+const mockSnooze = jest.fn()
 jest.mock("@/app/actions/reminders", () => ({
   getDueReminders: (...a: any) => mockGetDue(...a),
   markRemindersDispatched: (...a: any) => mockMark(...a),
+  snoozeReminder: (...a: any) => mockSnooze(...a),
 }))
 
 import ReminderDispatcher from "@/components/reminders/ReminderDispatcher"
@@ -56,6 +58,37 @@ describe("ReminderDispatcher", () => {
     const dismiss = await screen.findByRole("button", { name: "Dismiss reminder" })
     await userEvent.click(dismiss)
     await waitFor(() => expect(screen.queryByText("Call dentist")).not.toBeInTheDocument())
+  })
+
+  it("stays until somebody has seen it", async () => {
+    jest.useFakeTimers()
+    mockGetDue.mockResolvedValueOnce([due("r1", "Call dentist")]).mockResolvedValue([])
+    render(<ReminderDispatcher />)
+    await act(async () => void (await jest.advanceTimersByTimeAsync(30 * 60_000)))
+    expect(screen.getByText("Call dentist")).toBeInTheDocument()
+    jest.useRealTimers()
+  })
+
+  it("can be put off, and comes again", async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 28, 14, 5), advanceTimers: true })
+    mockSnooze.mockResolvedValue({ success: true })
+    mockGetDue.mockResolvedValue([due("r1", "Call dentist")])
+    render(<ReminderDispatcher />)
+    await userEvent.click(await screen.findByRole("button", { name: "Again tomorrow 9:00" }))
+    expect(mockSnooze).toHaveBeenCalledWith("r1", new Date(2026, 11, 29, 9).toISOString())
+    await waitFor(() => expect(screen.queryByText("Call dentist")).not.toBeInTheDocument())
+    await act(async () => void (await jest.advanceTimersByTimeAsync(60_000))) // the server has it due again
+    expect(screen.getByText("Call dentist")).toBeInTheDocument()
+    jest.useRealTimers()
+  })
+
+  it("says so when it can't be put off, and stays", async () => {
+    mockSnooze.mockResolvedValue({ error: "This reminder is gone." })
+    mockGetDue.mockResolvedValue([due("r1", "Call dentist")])
+    render(<ReminderDispatcher />)
+    await userEvent.click(await screen.findByRole("button", { name: "Again in 10 min" }))
+    expect(await screen.findByText("This reminder is gone.")).toBeInTheDocument()
+    expect(screen.getByText("Call dentist")).toBeInTheDocument()
   })
 
   it("marks a due reminder only once across polls (cross-poll dedupe)", async () => {

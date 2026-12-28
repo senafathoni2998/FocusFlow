@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { addDays, differenceInCalendarDays, startOfDay, subHours } from "date-fns"
-import type { Prisma } from "@prisma/client"
+import type { Prisma, RecurrenceRule } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { ApiError, badRequest, notFound } from "@/lib/apiResponse"
 import {
@@ -73,7 +73,7 @@ const MAX_REMINDERS_PER_TASK = 20
  */
 export function reminderCreateInput(reminders: string[] | undefined, userId: string) {
   const seen = new Set<number>()
-  const out: { triggerAt: Date; userId: string }[] = []
+  const out: { triggerAt: Date; userId: string; dispatchedAt?: Date }[] = []
   for (const s of reminders ?? []) {
     const d = new Date(s)
     const t = d.getTime()
@@ -82,7 +82,9 @@ export function reminderCreateInput(reminders: string[] | undefined, userId: str
       throw badRequest(`A task can have at most ${MAX_REMINDERS_PER_TASK} reminders.`)
     }
     seen.add(t)
-    out.push({ triggerAt: d, userId })
+    // One that is long over has nothing to ring for. A phone may only just have been able
+    // to say so of one that is not.
+    out.push({ triggerAt: d, userId, ...(Date.now() - t > 60 * 60_000 && { dispatchedAt: new Date() }) })
   }
   return out
 }
@@ -175,16 +177,17 @@ function toYmdLocal(d: unknown): string | null {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`
 }
 
+/** The days of a rule are days, too: a phone in New York would put them on the one before. */
+const ruleForPhone = (rule: RecurrenceRule | null | undefined) =>
+  rule && { ...rule, until: toYmdLocal(rule.until), anchorDate: toYmdLocal(rule.anchorDate) }
+
 /** Flatten TaskTag[] -> tag rows, expose all-day dates as calendar days, attach actualMin. */
 function serializeTask(task: RawTask, actualMin = 0) {
   return {
     ...task,
     dueDate: toYmdLocal(task.dueDate),
     startDate: toYmdLocal(task.startDate),
-    recurrence: task.recurrence && {
-      ...(task.recurrence as object),
-      until: toYmdLocal((task.recurrence as { until?: unknown }).until),
-    },
+    recurrence: ruleForPhone(task.recurrence as RecurrenceRule | null),
     tags: (task.tags ?? []).map((tt) => tt.tag),
     actualMin,
   }
@@ -377,13 +380,29 @@ export async function createTask(userId: string, input: unknown) {
   return serializeTask(task as RawTask, 0)
 }
 
+export const FOR_SHIFTING = { id: true, triggerAt: true, snoozedFrom: true } as const
+
+/** What takes the reminders of a task along to another day. */
+export function reminderShifts(
+  reminders: { id: string; triggerAt: Date; snoozedFrom: Date | null }[],
+  from: Date | null,
+  to: Date | null,
+) {
+  const now = new Date()
+  return (to ? shiftedReminders(reminders, from, to) : []).map((r) => ({
+    where: { id: r.id },
+    // Not for a time that is over, or it would ring at once.
+    data: { triggerAt: r.triggerAt, snoozedFrom: null, dispatchedAt: r.triggerAt <= now ? now : null },
+  }))
+}
+
 export async function updateTask(userId: string, id: string, input: unknown) {
   const data = updateSchema.parse(input)
 
   const existingTask = await prisma.task.findFirst({
     where: { id, userId },
     include: {
-      reminders: { select: { id: true, triggerAt: true } },
+      reminders: { select: FOR_SHIFTING },
       recurrence: true,
     },
   })
@@ -506,6 +525,10 @@ export async function updateTask(userId: string, id: string, input: unknown) {
   // After all else, because the series goes by the date that the task has now.
   const { dueDate, startDate } = { ...existingTask, ...updateData }
   if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
+  if (data.reminders === undefined) {
+    const update = reminderShifts(existingTask.reminders, existingTask.dueDate, dueDate)
+    if (update.length) updateData.reminders = { update }
+  }
   const recurrenceId = await writeRule(userId, existingTask, data.recurrence, dueDate ?? startDate)
   if (recurrenceId !== undefined) updateData.recurrenceId = recurrenceId
 
@@ -533,7 +556,14 @@ const beforeRollSchema = z.object({
   /** Its steps that were done. */
   steps: z.array(z.object({ id: z.string(), completedAt: z.coerce.date().nullable() })).max(500),
   reminders: z
-    .array(z.object({ id: z.string(), triggerAt: z.coerce.date(), dispatchedAt: z.coerce.date().nullable() }))
+    .array(
+      z.object({
+        id: z.string(),
+        triggerAt: z.coerce.date(),
+        dispatchedAt: z.coerce.date().nullable(),
+        snoozedFrom: z.coerce.date().nullish(),
+      }),
+    )
     .max(100),
 })
 export type BeforeRoll = z.infer<typeof beforeRollSchema>
@@ -558,7 +588,7 @@ export async function completeTask(userId: string, id: string, on?: string) {
     where: { id, userId },
     include: {
       recurrence: true,
-      reminders: { select: { id: true, triggerAt: true, dispatchedAt: true } },
+      reminders: { select: { id: true, triggerAt: true, dispatchedAt: true, snoozedFrom: true } },
     },
   })
   if (!task) throw notFound("Task not found")
@@ -611,7 +641,7 @@ export async function completeTask(userId: string, id: string, on?: string) {
         ...reminderMoves.map((r) =>
           prisma.reminder.update({
             where: { id: r.id },
-            data: { triggerAt: r.triggerAt, dispatchedAt: null },
+            data: { triggerAt: r.triggerAt, dispatchedAt: null, snoozedFrom: null },
           }),
         ),
       ])
@@ -668,7 +698,7 @@ export async function undoCompleteTask(userId: string, id: string, input: unknow
     ...before.reminders.map((r) =>
       prisma.reminder.updateMany({
         where: { id: r.id, taskId: id },
-        data: { triggerAt: r.triggerAt, dispatchedAt: r.dispatchedAt },
+        data: { triggerAt: r.triggerAt, dispatchedAt: r.dispatchedAt, snoozedFrom: r.snoozedFrom ?? null },
       }),
     ),
   ])
@@ -692,11 +722,10 @@ export async function moveTasks(userId: string, input: unknown) {
   const to = new Map(movesSchema.parse(input).map((move) => [move.id, move.to]))
   const tasks = await prisma.task.findMany({
     where: { id: { in: [...to.keys()] }, userId },
-    select: { id: true, dueDate: true, startDate: true, reminders: { select: { id: true, triggerAt: true } } },
+    select: { id: true, dueDate: true, startDate: true, reminders: { select: FOR_SHIFTING } },
   })
   if (tasks.length !== to.size) throw notFound("Task not found")
 
-  const now = new Date()
   const writes = tasks.flatMap((task) => {
     const day = to.get(task.id)!
     const dueDate = parseDateInput(day)
@@ -706,13 +735,7 @@ export async function moveTasks(userId: string, input: unknown) {
         where: { id: task.id },
         data: { dueDate, startDate: startFor(task, dueDate) },
       }),
-      ...(dueDate ? shiftedReminders(task.reminders, task.dueDate, dueDate) : []).map((r) =>
-        prisma.reminder.update({
-          where: { id: r.id },
-          // Or it would ring at once for a time that is over.
-          data: { triggerAt: r.triggerAt, dispatchedAt: r.triggerAt <= now ? now : null },
-        }),
-      ),
+      ...reminderShifts(task.reminders, task.dueDate, dueDate).map((write) => prisma.reminder.update(write)),
     ]
   })
   await prisma.$transaction(writes)

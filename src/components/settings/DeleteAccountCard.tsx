@@ -38,7 +38,7 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
   }
 
   return (
-    <Card className="mt-6 p-6 border-red-200">
+    <Card className="mt-6 p-6 border-danger-200">
       <h2 className="text-lg font-semibold text-gray-900">Delete account</h2>
       <p className="mt-1 text-sm text-gray-500">
         Permanently deletes {email ? <strong>{email}</strong> : "this account"} and everything
@@ -51,7 +51,7 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="mt-4 inline-flex items-center rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+          className="mt-4 inline-flex items-center rounded-lg border border-danger-300 px-4 py-2 text-sm font-medium text-danger-700 hover:bg-danger-50"
         >
           Delete my account…
         </button>
@@ -73,7 +73,7 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
             <button
               type="submit"
               disabled={busy || !password}
-              className="inline-flex items-center rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
+              className="inline-flex items-center rounded-lg bg-danger-600 px-4 py-2 text-sm font-medium text-white hover:bg-danger-700 disabled:opacity-60"
             >
               {busy ? "Deleting…" : "Delete my account permanently"}
             </button>
@@ -91,7 +91,7 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
             </button>
           </div>
           {error && (
-            <p role="alert" className="text-sm text-red-600">
+            <p role="alert" className="text-sm text-danger-600">
               {error}
             </p>
           )}

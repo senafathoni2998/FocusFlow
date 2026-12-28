@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import type { Goal } from "@/types/goal"
 import { computeGoalProgress } from "@/lib/goalStats"
+import { shortDay } from "@/lib/today"
 
 const FILL: Record<string, string> = {
   primary: "bg-primary-500",
@@ -42,6 +43,13 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
       ? `${formatNum(goal.currentValue)}/${formatNum(goal.targetValue ?? 0)} ${goal.unit ?? ""}`
       : `${progress.percent}%`
 
+  const pace = mounted ? progress.pace : null
+  const measure = isTasks
+    ? ` task${progress.pace?.behind === 1 ? "" : "s"}`
+    : isNumeric
+      ? goal.unit && ` ${goal.unit}`
+      : "%"
+
   const deadline = () => {
     if (progress.daysRemaining === null || isAchieved || progress.isAchieved) return null
     const d = progress.daysRemaining
@@ -73,13 +81,26 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
         </div>
         {goal.description && <div className="text-xs text-gray-500 truncate">{goal.description}</div>}
 
-        <div className="mt-1.5 h-1.5 w-full rounded-full bg-gray-200 overflow-hidden">
+        <div className="relative mt-1.5 h-1.5 w-full rounded-full bg-gray-200">
           <div className={`h-full rounded-full ${fill}`} style={{ width: `${progress.percent}%` }} />
+          {pace && (
+            <span
+              title="Where it would be today to be in time"
+              className="absolute -top-1 h-3.5 w-0.5 rounded bg-gray-700"
+              style={{ left: `${pace.expected}%` }}
+            />
+          )}
         </div>
 
         <div className="mt-1 text-xs text-gray-500 flex flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="tabular-nums">{metaLabel}</span>
           {mounted && deadline()}
+          {pace && (
+            <span className={pace.behind ? "text-warning-700" : "text-gray-600"}>
+              {pace.behind ? `${pace.behind}${measure} behind` : "on pace"}
+              {pace.behind > 0 && pace.doneBy && `, done by ${shortDay(pace.doneBy)} at this pace`}
+            </span>
+          )}
         </div>
       </div>
 

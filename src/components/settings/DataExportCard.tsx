@@ -68,12 +68,12 @@ export default function DataExportCard() {
       </button>
 
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
+        <p role="alert" className="mt-3 text-sm text-danger-600">
           {error}
         </p>
       )}
       {lastSaved && !error && (
-        <p className="mt-3 text-sm text-green-700">Saved {lastSaved}</p>
+        <p className="mt-3 text-sm text-success-700">Saved {lastSaved}</p>
       )}
     </Card>
   )

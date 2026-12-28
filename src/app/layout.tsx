@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import Navigation from "@/components/Navigation";
 import { auth } from "@/lib/auth";
+import { chosenTheme } from "@/lib/theme";
 import Providers from "@/components/Providers";
 import ChatWidget from "@/components/chat/ChatWidget";
 import ReminderDispatcher from "@/components/reminders/ReminderDispatcher";
@@ -22,10 +23,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await auth()
+  const [session, theme] = await Promise.all([auth(), chosenTheme()])
 
   return (
-    <html lang="en">
+    <html lang="en" data-theme={theme}>
       <body className="antialiased" suppressHydrationWarning>
         {/* First, so that it has run before anything below asks the server. */}
         <UtcOffset />

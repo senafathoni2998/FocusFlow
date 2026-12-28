@@ -128,7 +128,8 @@ describe("what is changed", () => {
     ["the title", () => user.type(screen.getByLabelText("Title"), " now"), { title: "Buy milk now" }],
     ["the notes", () => user.type(screen.getByLabelText("Notes"), "2 l"), { description: "2 l" }],
     ["the priority", () => user.click(screen.getByLabelText("High")), { priority: "high" }],
-    ["the day", () => press("Tomorrow"), { dueDate: "2027-01-05" }],
+    // Its reminder was three days before, at the same hour.
+    ["the day", () => press("Tomorrow"), { dueDate: "2027-01-05", reminders: ["2027-01-02T09:00:00.000Z"] }],
     ["no day", () => press("No date"), { dueDate: "" }],
     ["the repeat", () => user.selectOptions(screen.getByLabelText("Repeat"), "weekly"), { recurrence: simply("weekly") }],
     ["the day it can start", () => pick("Not before", "2027-01-06"), { startDate: "2027-01-06" }],
@@ -173,7 +174,11 @@ describe("what is changed", () => {
     await press("Friday")
     await wait()
     const all = Object.assign({}, ...actions.updateTask.mock.calls.map(([, changed]) => changed))
-    expect(all).toEqual({ recurrence: { ...simply("weekly"), interval: 2, byWeekday: [1] }, dueDate: "2027-01-11" })
+    expect(all).toEqual({
+      recurrence: { ...simply("weekly"), interval: 2, byWeekday: [1] },
+      dueDate: "2027-01-11",
+      reminders: ["2027-01-08T09:00:00.000Z"], // three days before it, as it was
+    })
   })
 
   it("is not saved half typed: a tag, a year", async () => {

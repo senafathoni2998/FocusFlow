@@ -33,6 +33,7 @@ self.addEventListener("push", (event) => {
 
   const title = data.title || "Task"
   const taskId = data.taskId || null
+  const reminderId = data.reminderId || null
   // A test push is not a reminder, and heading it "FocusFlow reminder" would
   // teach the user to expect a task that is not there.
   const heading = data.type === "test" ? "FocusFlow" : "FocusFlow reminder"
@@ -50,7 +51,8 @@ self.addEventListener("push", (event) => {
       // leaves one notification rather than a pile.
       tag: taskId ? `task-${taskId}` : undefined,
       renotify: Boolean(taskId),
-      data: { taskId },
+      data: { taskId, reminderId },
+      actions: reminderId ? [{ action: "snooze", title: "In 10 minutes" }] : [],
       // Not `requireInteraction`: a reminder that will not go away until clicked
       // is an alarm, and nobody asked for an alarm.
     }),
@@ -59,6 +61,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()
+  if (event.action === "snooze") return event.waitUntil(snooze(event.notification))
   // `?task=` opens it on whatever page there is: see src/lib/openTask.ts.
   const { taskId } = event.notification.data ?? {}
   const url = taskId ? `/today?task=${encodeURIComponent(taskId)}` : "/today"
@@ -78,3 +81,16 @@ self.addEventListener("notificationclick", (event) => {
     }),
   )
 })
+
+/** Have the reminder ring again in ten minutes, without opening anything. */
+async function snooze({ body, data }) {
+  const done = await fetch("/api/reminders/snooze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: data.reminderId, at: new Date(Date.now() + 10 * 60_000).toISOString() }),
+  }).then((res) => res.ok, () => false)
+  // It would never ring, and nobody would know.
+  if (!done) {
+    await self.registration.showNotification("Couldn't put this off", { body, data: { taskId: data.taskId } })
+  }
+}

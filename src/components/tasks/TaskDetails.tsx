@@ -1,5 +1,6 @@
 "use client"
 
+import { addDays, differenceInCalendarDays } from "date-fns"
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { updateTask } from "@/app/actions/tasks"
 import { useAutosave } from "@/hooks/useAutosave"
@@ -108,6 +109,12 @@ export default function TaskDetails({
   const [startDate, setStartDate] = useState(dayOf(task.startDate))
   const changeDue = (day: string) => {
     setDueDate(day)
+    // As when it is moved on the Today page.
+    const from = wholeDay.current
+    if (from && day && isWhole(day)) {
+      const days = differenceInCalendarDays(new Date(`${day}T00:00`), new Date(`${from}T00:00`))
+      setReminders((all) => all.map((r) => addDays(new Date(r), days).toISOString()))
+    }
     if (day && isWhole(day) && startDate > day) setStartDate(day)
   }
   const [timeEstimateMin, setTimeEstimateMin] = useState(String(task.timeEstimateMin ?? ""))

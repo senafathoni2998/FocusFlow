@@ -208,7 +208,7 @@ export async function updateTask(
     const existingTask = await prisma.task.findFirst({
       where: { id, userId: session.user.id },
       include: {
-        reminders: { select: { id: true, triggerAt: true } },
+        reminders: { select: taskService.FOR_SHIFTING },
         recurrence: true,
       },
     })
@@ -354,6 +354,10 @@ export async function updateTask(
     // After all else, because the series goes by the date that the task has now.
     const { dueDate, startDate } = { ...existingTask, ...updateData }
     if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
+    if (data.reminders === undefined) {
+      const update = taskService.reminderShifts(existingTask.reminders, existingTask.dueDate, dueDate)
+      if (update.length) updateData.reminders = { update }
+    }
     const recurrenceId = await writeRule(
       session.user.id, existingTask, recurrenceSchema.parse(data.recurrence), dueDate ?? startDate,
     )

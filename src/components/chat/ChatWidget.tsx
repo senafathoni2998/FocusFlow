@@ -226,7 +226,7 @@ const ChatWidget: React.FC = () => {
           <div className="flex-1 overflow-y-auto px-4 py-4">
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center">
-                <div className="w-16 h-16 bg-primary-100 dark:bg-primary-900/30 rounded-full flex items-center justify-center mb-4">
+                <div className="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mb-4">
                   <svg
                     className="w-8 h-8 text-primary-600"
                     fill="currentColor"
@@ -235,10 +235,10 @@ const ChatWidget: React.FC = () => {
                     <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
                   </svg>
                 </div>
-                <h4 className="font-semibold text-gray-800 dark:text-gray-800 mb-2">
+                <h4 className="font-semibold text-gray-800 mb-2">
                   Welcome to FocusFlow Assistant!
                 </h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                <p className="text-sm text-gray-600 mb-4">
                   I can help you manage your tasks. Try saying:
                 </p>
                 <div className="flex flex-col gap-2 w-full">

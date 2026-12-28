@@ -223,6 +223,13 @@ describe("isRecurrenceFreq", () => {
 })
 
 describe("shiftedReminders", () => {
+  it("goes by when a reminder was to ring before it was put off", () => {
+    const at = (day: number, hour: number, minute = 0) => new Date(2026, 6, day, hour, minute)
+    expect(shiftedReminders([{ id: "r", triggerAt: at(15, 9, 10), snoozedFrom: at(15, 9) }], D(2026, 6, 15), D(2026, 6, 16))).toEqual([
+      { id: "r", triggerAt: at(16, 9) },
+    ])
+  })
+
   it("moves each reminder by the same delta the task's date moved", () => {
     // Due 15 Jun, reminder 20 minutes before it. Rolling to 16 Jun must keep the
     // reminder 20 minutes before the NEW due date, not leave it on the 15th.

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { setAIProvider, type AISettings } from "@/app/actions/settings"
+import Card from "@/components/ui/Card"
 import { answered } from "@/lib/answered"
 
 /**
@@ -47,12 +48,12 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-5">
+    <Card className="mt-6 p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="font-semibold text-gray-900">AI Provider</h2>
+        <h2 className="text-lg font-semibold text-gray-900">AI provider</h2>
         {status && (
           <span
-            className={`text-sm ${status === "Saved" ? "text-green-600" : "text-red-600"}`}
+            className={`text-sm ${status === "Saved" ? "text-success-600" : "text-danger-600"}`}
           >
             {status}
           </span>
@@ -95,7 +96,7 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
                 <span className="flex items-center gap-2">
                   <span className="font-medium text-gray-900">{p.label}</span>
                   {isActive && (
-                    <span className="text-xs font-medium text-green-700 bg-green-100 rounded-full px-2 py-0.5">
+                    <span className="text-xs font-medium text-success-700 bg-success-100 rounded-full px-2 py-0.5">
                       Active
                     </span>
                   )}
@@ -122,7 +123,7 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
               <span
                 className={`text-xs font-medium rounded-full px-2 py-0.5 ${
                   p.configured
-                    ? "text-green-700 bg-green-100"
+                    ? "text-success-700 bg-success-100"
                     : "text-gray-500 bg-gray-100"
                 }`}
               >
@@ -137,6 +138,6 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
         The selected provider is used for both the chat assistant and dashboard
         insights. API keys are read from environment variables and never shown here.
       </p>
-    </div>
+    </Card>
   )
 }

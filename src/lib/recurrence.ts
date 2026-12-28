@@ -182,7 +182,8 @@ export function laterOccurrences(rule: RecurrenceLike, from: Date, until: Date):
  * again for the life of the series.
  *
  * Each reminder keeps its offset relative to the task's date, so "20 minutes before
- * due" stays 20 minutes before due on the next occurrence.
+ * due" stays 20 minutes before due on the next occurrence. One that was put off
+ * (snoozedFrom) goes by the time it had before that.
  *
  * @param previousRef the date the reminders were set relative to (the old dueDate,
  *                    falling back to startDate); null when the task had neither, in
@@ -190,7 +191,7 @@ export function laterOccurrences(rule: RecurrenceLike, from: Date, until: Date):
  *                    alone.
  */
 export function shiftedReminders(
-  reminders: { id: string; triggerAt: Date | string }[] | null | undefined,
+  reminders: { id: string; triggerAt: Date | string; snoozedFrom?: Date | string | null }[] | null | undefined,
   previousRef: Date | null | undefined,
   next: Date,
 ): { id: string; triggerAt: Date }[] {
@@ -199,7 +200,7 @@ export function shiftedReminders(
   if (shiftMs === 0) return []
   return reminders.map((r) => ({
     id: r.id,
-    triggerAt: new Date(new Date(r.triggerAt).getTime() + shiftMs),
+    triggerAt: new Date(new Date(r.snoozedFrom ?? r.triggerAt).getTime() + shiftMs),
   }))
 }
 

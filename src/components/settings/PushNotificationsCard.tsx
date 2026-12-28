@@ -223,7 +223,7 @@ export default function PushNotificationsCard() {
                   type="button"
                   onClick={() => revoke(r.endpoint)}
                   disabled={busy}
-                  className="shrink-0 text-sm text-gray-500 hover:text-red-600 disabled:opacity-60"
+                  className="shrink-0 text-sm text-gray-500 hover:text-danger-600 disabled:opacity-60"
                 >
                   Remove
                 </button>
@@ -235,9 +235,9 @@ export default function PushNotificationsCard() {
 
       {/* Both, not either: "sent to 1, and the other failed because…" is the
           exact answer a user with two browsers is asking for. */}
-      {notice && <p className="mt-3 text-sm text-green-700">{notice}</p>}
+      {notice && <p className="mt-3 text-sm text-success-700">{notice}</p>}
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
+        <p role="alert" className="mt-3 text-sm text-danger-600">
           {error}
         </p>
       )}

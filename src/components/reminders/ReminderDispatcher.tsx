@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { getDueReminders, markRemindersDispatched } from "@/app/actions/reminders"
+import { addDays } from "date-fns"
+import { getDueReminders, markRemindersDispatched, snoozeReminder } from "@/app/actions/reminders"
+import { answered } from "@/lib/answered"
 import { openTask } from "@/lib/openTask"
 
 /**
@@ -22,7 +24,6 @@ import { openTask } from "@/lib/openTask"
  */
 
 const POLL_MS = 60_000
-const BANNER_TTL_MS = 15_000
 /** Cap the visible stack; the container is fixed and bottom-anchored, so extras
  *  are clipped past the top of the viewport and become unreachable. */
 const MAX_BANNERS = 5
@@ -31,7 +32,16 @@ interface FiredReminder {
   id: string
   title: string
   taskId?: string
+  /** Why it could not be put off. */
+  error?: string
 }
+
+/** When it is to ring again. */
+const LATER: [string, () => Date][] = [
+  ["in 10 min", () => new Date(Date.now() + 10 * 60_000)],
+  ["in 1 hour", () => new Date(Date.now() + 60 * 60_000)],
+  ["tomorrow 9:00", () => new Date(addDays(new Date(), 1).setHours(9, 0, 0, 0))],
+]
 
 function showBrowserNotification({ title, taskId }: FiredReminder) {
   if (typeof window === "undefined" || !("Notification" in window)) return
@@ -55,6 +65,13 @@ export default function ReminderDispatcher() {
   const pollingRef = useRef(false)
 
   const dismiss = (id: string) => setBanners((prev) => prev.filter((b) => b.id !== id))
+
+  const snooze = async (id: string, at: Date) => {
+    firedRef.current.delete(id) // it is to be shown again
+    const { error } = await answered<{ error?: string }>(snoozeReminder(id, at.toISOString()))
+    if (error) setBanners((prev) => prev.map((b) => (b.id === id ? { ...b, error } : b)))
+    else dismiss(id)
+  }
 
   useEffect(() => {
     // Best-effort permission prompt; if blocked/denied we still show the banner.
@@ -108,10 +125,9 @@ export default function ReminderDispatcher() {
         // Keep only the most recent few on screen. The stack is bottom-anchored and
         // fixed, so anything beyond a handful is clipped past the top of the
         // viewport and can be neither read nor dismissed.
+        // They stay until somebody has seen them: whoever is not at the screen just then is
+        // the one who has to be reminded.
         setBanners((prev) => [...prev, ...shown].slice(-MAX_BANNERS))
-        shown.forEach((r) =>
-          setTimeout(() => setBanners((prev) => prev.filter((b) => b.id !== r.id)), BANNER_TTL_MS)
-        )
       } catch {
         // Transient failure — the next tick retries.
       } finally {
@@ -159,6 +175,21 @@ export default function ReminderDispatcher() {
             ) : (
               <p className="text-sm text-gray-600 truncate">{b.title}</p>
             )}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-gray-700">
+              Again:
+              {LATER.map(([label, at]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => snooze(b.id, at())}
+                  aria-label={`Again ${label}`}
+                  className="px-2 py-1 border border-gray-300 rounded-full hover:bg-gray-100"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {b.error && <p className="mt-1 text-xs text-danger-700">{b.error}</p>}
           </div>
           <button
             type="button"

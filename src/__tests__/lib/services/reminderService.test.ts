@@ -147,3 +147,39 @@ describe("reminderService.markRemindersDispatched", () => {
     expect(prisma.reminder.updateMany).not.toHaveBeenCalled()
   })
 })
+
+describe("snoozeReminder", () => {
+  const NOW = new Date("2026-12-28T09:00:30Z")
+  const { snoozeReminder } = jest.requireActual("@/lib/services/reminderService")
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW })
+    prisma.reminder.findFirst = jest.fn().mockResolvedValue({ id: "r1", triggerAt: new Date("2026-12-28T09:00:00Z"), snoozedFrom: null })
+    prisma.reminder.update = jest.fn()
+  })
+  afterEach(() => jest.useRealTimers())
+  const written = () => prisma.reminder.update.mock.calls[0][0]
+
+  it("has it ring again, and remembers when it was to ring", async () => {
+    await snoozeReminder("u1", { id: "r1", at: "2026-12-28T09:10:30Z" })
+    expect(prisma.reminder.findFirst).toHaveBeenCalledWith({ where: { id: "r1", userId: "u1" } })
+    expect(written()).toEqual({
+      where: { id: "r1" },
+      data: { triggerAt: new Date("2026-12-28T09:10:30Z"), dispatchedAt: null, snoozedFrom: new Date("2026-12-28T09:00:00Z") },
+    })
+  })
+
+  it("remembers the first time when it is put off again", async () => {
+    prisma.reminder.findFirst.mockResolvedValue({ id: "r1", triggerAt: NOW, snoozedFrom: new Date("2026-12-28T08:00:00Z") })
+    await snoozeReminder("u1", { id: "r1", at: "2026-12-28T10:00:00Z" })
+    expect(written().data.snoozedFrom).toEqual(new Date("2026-12-28T08:00:00Z"))
+  })
+
+  it("is refused for somebody else's, and for no time to come", async () => {
+    prisma.reminder.findFirst.mockResolvedValue(null)
+    await expect(snoozeReminder("u2", { id: "r1", at: "2026-12-28T10:00:00Z" })).rejects.toMatchObject({ status: 404 })
+    for (const at of ["2026-12-28T08:00:00Z", "2030-01-01T00:00:00Z", "soon"]) {
+      await expect(snoozeReminder("u1", { id: "r1", at })).rejects.toThrow()
+    }
+    expect(prisma.reminder.update).not.toHaveBeenCalled()
+  })
+})

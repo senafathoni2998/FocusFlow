@@ -182,7 +182,7 @@ export default function SmartListSidebar({
               {count != null && count > 0 && (
                 <span
                   className={`text-xs px-1.5 py-0.5 rounded-full tabular-nums ${
-                    active ? "bg-primary-500 text-white" : "bg-gray-200 text-gray-600"
+                    active ? "bg-primary-700 text-white" : "bg-gray-200 text-gray-600"
                   }`}
                 >
                   {count}
@@ -232,7 +232,7 @@ export default function SmartListSidebar({
           {listCounts.inbox > 0 && (
             <span
               className={`text-xs px-1.5 py-0.5 rounded-full tabular-nums ${
-                activeListId === null ? "bg-primary-500 text-white" : "bg-gray-200 text-gray-600"
+                activeListId === null ? "bg-primary-700 text-white" : "bg-gray-200 text-gray-600"
               }`}
             >
               {listCounts.inbox}
@@ -261,7 +261,7 @@ export default function SmartListSidebar({
                 {count > 0 && (
                   <span
                     className={`text-xs px-1.5 py-0.5 rounded-full tabular-nums ${
-                      active ? "bg-primary-500 text-white" : "bg-gray-200 text-gray-600"
+                      active ? "bg-primary-700 text-white" : "bg-gray-200 text-gray-600"
                     }`}
                   >
                     {count}

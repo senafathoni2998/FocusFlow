@@ -37,7 +37,7 @@ export default function RepeatFields({ id, value, day, onChange, className }: Re
   const toggle = (d: number) => {
     const days = value!.byWeekday.length ? value!.byWeekday : [weekdayOf(on)]
     const next = days.includes(d) ? days.filter((other) => other !== d) : [...days, d].sort()
-    if (next.length === 0) return // it has to be on one
+    // None is on the weekday of its date, and so is that day alone.
     change({ ...value!, anchorMode: "due", byWeekday: next.join() === String(weekdayOf(on)) ? [] : next })
   }
 

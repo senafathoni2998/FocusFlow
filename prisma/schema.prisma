@@ -147,6 +147,9 @@ model Reminder {
   task         Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
   triggerAt    DateTime // absolute instant the reminder should fire
   dispatchedAt DateTime? // set once a dispatcher has surfaced it (store-only: unused for now)
+  /// When it was to ring before it was put off. A repeating task goes by this one, or ten
+  /// minutes later today would be ten minutes later from then on.
+  snoozedFrom  DateTime?
   createdAt    DateTime  @default(now())
   // Delta sync keys off this: without it a client cannot tell a reminder changed.
   updatedAt    DateTime  @default(now()) @updatedAt
