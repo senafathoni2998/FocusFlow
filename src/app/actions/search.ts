@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { getT } from "@/lib/i18n/server"
 
 /**
  * Cross-entity search for the command palette.
@@ -68,20 +69,22 @@ export async function globalSearch(rawQuery: string): Promise<SearchHit[]> {
       }),
     ])
 
+    const say = await getT()
+
     return [
       ...tasks.map((t) => ({
         id: t.id,
         type: "task" as const,
         title: t.title,
         ...(t.parentTask
-          ? { subtitle: `Step of ${t.parentTask.title}` }
-          : { subtitle: t.status }),
+          ? { subtitle: say("Step of {title}", { title: t.parentTask.title }) }
+          : { subtitle: say(`${t.status}|status`) }),
       })),
       ...goals.map((g) => ({
         id: g.id,
         type: "goal" as const,
         title: g.title,
-        subtitle: g.status,
+        subtitle: say(`${g.status}|status`),
         icon: g.icon ?? undefined,
       })),
       ...habits.map((h) => ({

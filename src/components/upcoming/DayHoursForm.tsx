@@ -6,8 +6,7 @@ import NumberField from "@/components/ui/NumberField"
 import SaveState from "@/components/ui/SaveState"
 import { useAutosave } from "@/hooks/useAutosave"
 import type { UserSettings } from "@/lib/userSettings"
-
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+import { useT } from "@/lib/i18n/client"
 
 /** In minutes. Undefined when no day has that many hours. */
 function read(typed: string): number | undefined {
@@ -23,6 +22,7 @@ interface DayHoursFormProps {
 
 /** How much time there is for tasks on each day of the week. Saved while it is changed. */
 export default function DayHoursForm({ dayMinutes, onChange }: DayHoursFormProps) {
+  const t = useT()
   const [typed, setTyped] = useState(() => dayMinutes.map((m) => String(Math.round((m / 60) * 100) / 100)))
   const saving = useAutosave<Pick<UserSettings, "dayMinutes">>({ dayMinutes }, saveSettings)
 
@@ -34,20 +34,20 @@ export default function DayHoursForm({ dayMinutes, onChange }: DayHoursFormProps
 
   return (
     <div className="space-y-2">
-      {DAYS.map((name, day) => (
+      {dayMinutes.map((_, day) => (
         <NumberField
-          key={name}
-          label={name}
+          key={day}
+          label={t.weekday(day)}
           value={typed[day]}
           onChange={(text) => change(day, text)}
           min={0}
           max={24}
           step={0.5}
-          wrong={read(typed[day]) === undefined && "0 to 24 hours"}
-          unit={dayMinutes[day] === 0 ? "hours, a day off" : "hours"}
+          wrong={read(typed[day]) === undefined && t("0 to 24 hours")}
+          unit={dayMinutes[day] === 0 ? t("hours, a day off") : t("hours")}
         />
       ))}
-      <SaveState {...saving} wrong={typed.some((t) => read(t) === undefined) ? "One of these is not saved." : ""} />
+      <SaveState {...saving} wrong={typed.some((hours) => read(hours) === undefined) ? t("One of these is not saved.") : ""} />
     </div>
   )
 }

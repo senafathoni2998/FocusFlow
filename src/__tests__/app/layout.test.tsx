@@ -1,4 +1,6 @@
 /**
+ * @jest-environment node
+ *
  * Unit tests for src/app/layout.tsx
  *
  * Tests cover:
@@ -10,7 +12,7 @@
  * - Navigation rendering
  */
 
-import { render } from "@testing-library/react"
+import { renderToStaticMarkup } from "react-dom/server"
 import RootLayout, { metadata } from "@/app/layout"
 
 // Mock the dependencies
@@ -43,6 +45,10 @@ jest.mock("@/components/timer/FocusDock", () => {
 })
 
 jest.mock("@/components/tasks/TaskPanel", () => () => null)
+jest.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}))
 
 // Mock globals.css
 jest.mock("@/app/globals.css", () => ({}))
@@ -92,6 +98,15 @@ describe("RootLayout", () => {
       // Verify auth function exists
       expect(typeof authMock).toBe("function")
     })
+  })
+
+  it.each([
+    [{ user: { id: "123", name: "Test" } }, true],
+    [null, false],
+  ])("has the menu for somebody who is signed in, from the first byte on: %j", async (session, there) => {
+    jest.mocked(auth).mockResolvedValue(session as never)
+    const html = renderToStaticMarkup(await RootLayout({ children: null }))
+    expect(html.includes('data-testid="navigation"')).toBe(there)
   })
 
   describe("Component Exports", () => {

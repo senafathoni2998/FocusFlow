@@ -5,6 +5,7 @@ import { addDays } from "date-fns"
 import { getDueReminders, markRemindersDispatched, snoozeReminder } from "@/app/actions/reminders"
 import { answered } from "@/lib/answered"
 import { openTask } from "@/lib/openTask"
+import { clientT, useT } from "@/lib/i18n/client"
 
 /**
  * Delivers reminders while the app is open in a browser tab (the no-infra
@@ -47,7 +48,7 @@ function showBrowserNotification({ title, taskId }: FiredReminder) {
   if (typeof window === "undefined" || !("Notification" in window)) return
   if (Notification.permission !== "granted") return
   try {
-    const shown = new Notification("FocusFlow reminder", { body: title })
+    const shown = new Notification(clientT()("FocusFlow reminder"), { body: title })
     shown.onclick = () => {
       window.focus()
       if (taskId) openTask(taskId)
@@ -59,6 +60,7 @@ function showBrowserNotification({ title, taskId }: FiredReminder) {
 }
 
 export default function ReminderDispatcher() {
+  const t = useT()
   const [banners, setBanners] = useState<FiredReminder[]>([])
   // Reminders already handled this session, so overlapping polls can't double-fire.
   const firedRef = useRef<Set<string>>(new Set())
@@ -119,7 +121,7 @@ export default function ReminderDispatcher() {
 
         const shown: FiredReminder[] = fresh.map((r) => ({
           id: r.id,
-          title: r.task?.title ?? "Task",
+          title: r.task?.title ?? clientT()("Task"),
           taskId: r.task?.id,
         }))
         shown.forEach(showBrowserNotification)
@@ -149,7 +151,7 @@ export default function ReminderDispatcher() {
   return (
     <div
       data-over-modals // so that it can be read and dismissed while a form is open
-      className="fixed bottom-6 mb-[var(--dock,0px)] left-6 z-[60] flex flex-col gap-2 w-80 max-w-[calc(100vw-7rem)]"
+      className="fixed bottom-6 mb-[var(--dock,0px)] left-[calc(1.5rem+var(--menu,0px))] z-[60] flex flex-col gap-2 w-80 max-w-[calc(100vw-7rem)]"
     >
       {banners.map((b) => (
         <div
@@ -161,7 +163,7 @@ export default function ReminderDispatcher() {
             🔔
           </span>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-gray-900">Reminder</p>
+            <p className="text-sm font-semibold text-gray-900">{t("Reminder")}</p>
             {b.taskId ? (
               <button
                 type="button"
@@ -177,25 +179,25 @@ export default function ReminderDispatcher() {
               <p className="text-sm text-gray-600 truncate">{b.title}</p>
             )}
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-gray-700">
-              Again:
+              {t("Again:")}
               {LATER.map(([label, at]) => (
                 <button
                   key={label}
                   type="button"
                   onClick={() => snooze(b.id, at())}
-                  aria-label={`Again ${label}`}
+                  aria-label={t("Again {when}", { when: t(label) })}
                   className="px-2 py-1 border border-gray-300 rounded-full hover:bg-gray-100"
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
-            {b.error && <p className="mt-1 text-xs text-danger-700">{b.error}</p>}
+            {b.error && <p className="mt-1 text-xs text-danger-700">{t.said(b.error)}</p>}
           </div>
           <button
             type="button"
             onClick={() => dismiss(b.id)}
-            aria-label="Dismiss reminder"
+            aria-label={t("Dismiss reminder")}
             className="text-gray-400 hover:text-gray-600 leading-none"
           >
             ✕

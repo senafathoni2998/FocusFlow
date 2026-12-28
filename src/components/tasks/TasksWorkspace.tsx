@@ -34,6 +34,7 @@ import NameDialog from "./NameDialog"
 import QuickAddBar from "./QuickAddBar"
 import { rolling } from "@/lib/rolling"
 import Modal from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 const SORT_KEYS: SortKey[] = ["manual", "due", "priority", "title"]
 
@@ -98,6 +99,7 @@ export default function TasksWorkspace({
   savedFilters = [],
 }: TasksWorkspaceProps) {
   const router = useRouter()
+  const t = useT()
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
@@ -279,10 +281,10 @@ export default function TasksWorkspace({
 
   const handleDeleteFilter = useCallback(
     (id: string) => {
-      if (!window.confirm("Delete this saved view?")) return
+      if (!window.confirm(t("Delete this saved view?"))) return
       settle(deleteSavedFilter(id))
     },
-    [settle]
+    [settle, t]
   )
 
   /** See the move of a card through that is already in the rows. */
@@ -359,7 +361,7 @@ export default function TasksWorkspace({
       <div className="flex justify-between items-center gap-4">
         <div className="flex items-center gap-3">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Tasks</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">{t("Tasks")}</h1>
           </div>
           {isRefreshing && (
             <div className="flex items-center gap-2 text-sm text-primary-600 animate-pulse">
@@ -367,7 +369,7 @@ export default function TasksWorkspace({
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
               </svg>
-              Updating...
+              {t("Updating...")}
             </div>
           )}
         </div>
@@ -376,7 +378,7 @@ export default function TasksWorkspace({
           onClick={() => setShowCreate(true)}
           className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium"
         >
-          + New Task
+          {t("+ New Task")}
         </button>
       </div>
 
@@ -441,7 +443,7 @@ export default function TasksWorkspace({
               aria-pressed={showLater}
               className="mt-4 text-sm text-primary-700 hover:text-primary-900"
             >
-              {showLater ? "Hide" : "Show"} {later.length} that can&apos;t start yet
+              {t(showLater ? "Hide {n} that can't start yet" : "Show {n} that can't start yet", { n: later.length })}
             </button>
           )}
         </div>
@@ -455,12 +457,12 @@ export default function TasksWorkspace({
           onDelete={
             editing.what === "list"
               ? {
-                  says: "Delete this list? Its tasks move to the Inbox.",
+                  says: t("Delete this list? Its tasks move to the Inbox."),
                   run: () =>
                     see(deleteList(editing.id), () => filters.listId === editing.id && setParam({ list: null })),
                 }
               : {
-                  says: "Delete this tag? It will be removed from all tasks.",
+                  says: t("Delete this tag? It will be removed from all tasks."),
                   run: () =>
                     see(deleteTag(editing.id), () => {
                       const rest = filters.tags.filter((id) => id !== editing.id)
@@ -472,8 +474,8 @@ export default function TasksWorkspace({
       )}
 
       {showCreate && (
-        <Modal label="Create new task" onClose={() => setShowCreate(false)} className="max-w-lg p-6">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">Create New Task</h2>
+        <Modal label={t("Create new task")} onClose={() => setShowCreate(false)} className="max-w-lg p-6">
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">{t("Create New Task")}</h2>
           <CreateTaskForm
             onClose={() => setShowCreate(false)}
             lists={lists}

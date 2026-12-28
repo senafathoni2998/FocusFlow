@@ -6,6 +6,7 @@ import { isTerminalStatus } from "@/lib/taskConstants"
 import { matchesHorizonSmart } from "@/lib/taskFilters"
 import type { Habit } from "@/types/habit"
 import type { Task } from "@/types/task"
+import { clientT } from "@/lib/i18n/client"
 
 /**
  * Suggest quick actions based on the user's tasks, goals, and habits. Each source
@@ -24,40 +25,41 @@ export async function getSuggestedActions(): Promise<string[]> {
   const goals = goalsRaw ?? []
   const habits = habitsRaw ?? []
   const suggestions: string[] = []
+  const t = clientT()
 
-  const openTasks = tasks.filter(t => !isTerminalStatus(t.status))
+  const openTasks = tasks.filter(task => !isTerminalStatus(task.status))
 
-  const highPriorityTasks = openTasks.filter(t => t.priority === "high")
+  const highPriorityTasks = openTasks.filter(task => task.priority === "high")
   if (highPriorityTasks.length > 0) {
-    suggestions.push("Show my high priority tasks")
+    suggestions.push(t("Show my high priority tasks"))
   }
 
   const now = new Date()
-  const overdueTasks = openTasks.filter(t => matchesHorizonSmart(t as Task, "overdue", now))
+  const overdueTasks = openTasks.filter(task => matchesHorizonSmart(task as Task, "overdue", now))
   if (overdueTasks.length > 0) {
-    suggestions.push(`Show my ${overdueTasks.length} overdue task${overdueTasks.length > 1 ? "s" : ""}`)
+    suggestions.push(t.count(overdueTasks.length, "Show my {n} overdue task", "Show my {n} overdue tasks"))
   }
 
   if (openTasks.length > 5) {
-    suggestions.push("Help me prioritize my tasks")
+    suggestions.push(t("Help me prioritize my tasks"))
   }
 
   if (tasks.length === 0) {
-    suggestions.push("Create my first task")
+    suggestions.push(t("Create my first task"))
   }
 
   // Goal chip: only when there's an active goal to talk about.
   if (goals.some(g => g.status === "active")) {
-    suggestions.push("Show my goals progress")
+    suggestions.push(t("Show my goals progress"))
   }
 
   // Habit chip: only when a habit still needs today's check-in.
   if (habits.some(h => !computeHabitStats(h as Habit).todayDone)) {
-    suggestions.push("Check in my habits")
+    suggestions.push(t("Check in my habits"))
   }
 
   if (suggestions.length === 0) {
-    suggestions.push("Show all my tasks", "Create a new task")
+    suggestions.push(t("Show all my tasks"), t("Create a new task"))
   }
 
   return suggestions.slice(0, 3)

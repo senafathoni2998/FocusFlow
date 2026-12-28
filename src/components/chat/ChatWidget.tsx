@@ -5,6 +5,7 @@ import ChatMessage, { ChatMessageProps } from "./ChatMessage";
 import { getSuggestedActions } from "@/lib/chatAssistant";
 import { dispatchTaskUpdate } from "@/lib/taskEvents";
 import { useRouter } from "next/navigation";
+import { useT } from "@/lib/i18n/client";
 
 interface Message extends ChatMessageProps {
   id: string;
@@ -12,6 +13,7 @@ interface Message extends ChatMessageProps {
 
 const ChatWidget: React.FC = () => {
   const router = useRouter();
+  const t = useT();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState("");
@@ -20,10 +22,10 @@ const ChatWidget: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Load suggestions on mount
+  // Load suggestions on mount, and again in another language
   useEffect(() => {
     loadSuggestions();
-  }, []);
+  }, [t]);
 
   // Scroll to bottom when messages change
   useEffect(() => {
@@ -128,7 +130,7 @@ const ChatWidget: React.FC = () => {
           {
             id: (Date.now() + 2).toString(),
             role: "assistant",
-            content: data.message || "Sorry, I couldn't process that request.",
+            content: t.said(data.message || "Sorry, I couldn't process that request."),
             timestamp: new Date(),
           },
         ];
@@ -146,7 +148,7 @@ const ChatWidget: React.FC = () => {
           {
             id: (Date.now() + 2).toString(),
             role: "assistant",
-            content: "Sorry, something went wrong. Please try again.",
+            content: t("Sorry, something went wrong. Please try again."),
             timestamp: new Date(),
           },
         ];
@@ -175,7 +177,7 @@ const ChatWidget: React.FC = () => {
         <button
           onClick={() => setIsOpen(true)}
           className="fixed bottom-6 mb-[var(--dock,0px)] right-6 lg:mr-[var(--panel,0px)] w-14 h-14 bg-primary-600 hover:bg-primary-700 text-white rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-110 z-50"
-          aria-label="Open chat assistant"
+          aria-label={t("Open chat assistant")}
         >
           <svg className="w-7 h-7" fill="currentColor" viewBox="0 0 20 20">
             <path
@@ -203,14 +205,14 @@ const ChatWidget: React.FC = () => {
                 </svg>
               </div>
               <div>
-                <h3 className="font-semibold">FocusFlow Assistant</h3>
-                <p className="text-xs opacity-80">Manage tasks with AI</p>
+                <h3 className="font-semibold">{t("FocusFlow Assistant")}</h3>
+                <p className="text-xs opacity-80">{t("Manage tasks with AI")}</p>
               </div>
             </div>
             <button
               onClick={() => setIsOpen(false)}
               className="p-1 hover:bg-white/20 rounded-full transition-colors"
-              aria-label="Close chat"
+              aria-label={t("Close chat")}
             >
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
                 <path
@@ -236,10 +238,10 @@ const ChatWidget: React.FC = () => {
                   </svg>
                 </div>
                 <h4 className="font-semibold text-gray-800 mb-2">
-                  Welcome to FocusFlow Assistant!
+                  {t("Welcome to FocusFlow Assistant!")}
                 </h4>
                 <p className="text-sm text-gray-600 mb-4">
-                  I can help you manage your tasks. Try saying:
+                  {t("I can help you manage your tasks. Try saying:")}
                 </p>
                 <div className="flex flex-col gap-2 w-full">
                   {suggestions.slice(0, 3).map((suggestion, index) => (
@@ -277,7 +279,7 @@ const ChatWidget: React.FC = () => {
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Type a message..."
+                placeholder={t("Type a message...")}
                 disabled={isLoading}
                 rows={1}
                 className="flex-1 px-4  bg-gray-100 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-gray-400 focus:border-transparent text-sm text-gray-800 disabled:opacity-50 disabled:cursor-not-allowed resize-none overflow-y-auto"
@@ -291,7 +293,7 @@ const ChatWidget: React.FC = () => {
                 onClick={() => handleSendMessage()}
                 disabled={!inputValue.trim() || isLoading}
                 className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-full transition-colors flex items-center justify-center"
-                aria-label="Send message"
+                aria-label={t("Send message")}
               >
                 {isLoading ? (
                   <svg

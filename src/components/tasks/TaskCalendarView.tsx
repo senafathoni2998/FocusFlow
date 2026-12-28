@@ -5,6 +5,7 @@ import type { Task } from "@/types/task"
 import { isTerminalStatus } from "@/lib/taskConstants"
 import Modal from "@/components/ui/Modal"
 import { openTask } from "@/lib/openTask"
+import { useT } from "@/lib/i18n/client"
 
 interface TaskCalendarViewProps {
   tasks: Task[]
@@ -36,6 +37,7 @@ function dayKey(d: Date): string {
  * date-dependent, so it renders a skeleton until `now` is set (no hydration risk).
  */
 export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) {
+  const t = useT()
   const [monthAnchor, setMonthAnchor] = useState<Date | null>(null)
   const [dayDetail, setDayDetail] = useState<{ label: string; tasks: Task[] } | null>(null)
 
@@ -47,15 +49,15 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
   const { byDay, undated } = useMemo(() => {
     const map = new Map<string, Task[]>()
     let undatedCount = 0
-    for (const t of tasks) {
-      if (!t.dueDate) {
+    for (const task of tasks) {
+      if (!task.dueDate) {
         undatedCount++
         continue
       }
-      const key = dayKey(new Date(t.dueDate))
+      const key = dayKey(new Date(task.dueDate))
       const arr = map.get(key)
-      if (arr) arr.push(t)
-      else map.set(key, [t])
+      if (arr) arr.push(task)
+      else map.set(key, [task])
     }
     // Open tasks first within each day, so a completed task can never consume a
     // visible chip slot and hide an actionable one (V8 sort is stable).
@@ -78,7 +80,7 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
   // over-length day numbers normalize across month & year boundaries.
   const cells = Array.from({ length: totalCells }, (_, i) => new Date(year, month, 1 - firstWeekday + i))
   const todayKey = dayKey(now)
-  const monthLabel = monthAnchor.toLocaleDateString("en-US", { month: "long", year: "numeric" })
+  const monthLabel = t.month(monthAnchor)
 
   const goToday = () => setMonthAnchor(new Date(now.getFullYear(), now.getMonth(), 1))
   const shift = (delta: number) => setMonthAnchor(new Date(year, month + delta, 1))
@@ -92,7 +94,7 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
           <button
             type="button"
             onClick={() => shift(-1)}
-            aria-label="Previous month"
+            aria-label={t("Previous month")}
             className="w-8 h-8 rounded-lg text-gray-600 hover:bg-gray-100 leading-none"
           >
             ‹
@@ -102,12 +104,12 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
             onClick={goToday}
             className="px-3 h-8 rounded-lg text-sm text-gray-700 hover:bg-gray-100"
           >
-            Today
+            {t("Today")}
           </button>
           <button
             type="button"
             onClick={() => shift(1)}
-            aria-label="Next month"
+            aria-label={t("Next month")}
             className="w-8 h-8 rounded-lg text-gray-600 hover:bg-gray-100 leading-none"
           >
             ›
@@ -119,7 +121,7 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
       <div className="grid grid-cols-7 text-center text-xs font-medium text-gray-400 mb-1">
         {WEEKDAYS.map((d) => (
           <div key={d} className="py-1">
-            {d}
+            {t(`${d}|day`)}
           </div>
         ))}
       </div>
@@ -151,23 +153,23 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
                 {cell.getDate()}
               </div>
               <div className="flex flex-col gap-0.5 min-w-0">
-                {dayTasks.slice(0, MAX_CHIPS).map((t) => (
+                {dayTasks.slice(0, MAX_CHIPS).map((task) => (
                   <button
-                    key={t.id}
+                    key={task.id}
                     type="button"
-                    onClick={() => openTask(t.id)}
-                    title={t.title}
+                    onClick={() => openTask(task.id)}
+                    title={task.title}
                     className={`flex items-center gap-1 text-left text-xs px-1 py-0.5 rounded hover:bg-gray-100 min-w-0 ${
-                      isTerminalStatus(t.status) ? "text-gray-400 line-through" : "text-gray-700"
+                      isTerminalStatus(task.status) ? "text-gray-400 line-through" : "text-gray-700"
                     }`}
                   >
                     <span
                       aria-hidden="true"
                       className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                        PRIORITY_DOT[t.priority] ?? PRIORITY_DOT.none
+                        PRIORITY_DOT[task.priority] ?? PRIORITY_DOT.none
                       }`}
                     />
-                    <span className="truncate">{t.title}</span>
+                    <span className="truncate">{task.title}</span>
                   </button>
                 ))}
                 {dayTasks.length > MAX_CHIPS && (
@@ -175,17 +177,13 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
                     type="button"
                     onClick={() =>
                       setDayDetail({
-                        label: cell.toLocaleDateString("en-US", {
-                          weekday: "long",
-                          month: "long",
-                          day: "numeric",
-                        }),
+                        label: t.longDay(key),
                         tasks: dayTasks,
                       })
                     }
                     className="text-[11px] text-gray-500 hover:text-primary-600 pl-1 text-left"
                   >
-                    +{dayTasks.length - MAX_CHIPS} more
+                    {t("+{n} more", { n: dayTasks.length - MAX_CHIPS })}
                   </button>
                 )}
               </div>
@@ -196,7 +194,7 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
 
       {undated > 0 && (
         <p className="text-xs text-gray-400 mt-3">
-          {undated} task{undated > 1 ? "s" : ""} with no due date (not shown on the calendar).
+          {t.count(undated, "1 task with no due date (not shown on the calendar).", "{n} tasks with no due date (not shown on the calendar).")}
         </p>
       )}
 
@@ -207,32 +205,32 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
             <button
               type="button"
               onClick={() => setDayDetail(null)}
-              aria-label="Close"
+              aria-label={t("Close")}
               className="text-gray-400 hover:text-gray-600"
             >
               ✕
             </button>
           </div>
           <div className="space-y-1">
-            {dayDetail.tasks.map((t) => (
+            {dayDetail.tasks.map((task) => (
               <button
-                key={t.id}
+                key={task.id}
                 type="button"
                 onClick={() => {
                   setDayDetail(null)
-                  openTask(t.id)
+                  openTask(task.id)
                 }}
                 className={`flex items-center gap-2 w-full text-left text-sm px-2 py-1.5 rounded hover:bg-gray-100 ${
-                  isTerminalStatus(t.status) ? "text-gray-400 line-through" : "text-gray-700"
+                  isTerminalStatus(task.status) ? "text-gray-400 line-through" : "text-gray-700"
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                    PRIORITY_DOT[t.priority] ?? PRIORITY_DOT.none
+                    PRIORITY_DOT[task.priority] ?? PRIORITY_DOT.none
                   }`}
                 />
-                <span className="truncate">{t.title}</span>
+                <span className="truncate">{task.title}</span>
               </button>
             ))}
           </div>

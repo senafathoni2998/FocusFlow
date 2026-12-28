@@ -4,11 +4,10 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import { createTask } from "@/app/actions/tasks"
 import { answered } from "@/lib/answered"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
-import { formatMinutes } from "@/lib/duration"
 import { parseQuickAdd, hasDateHint } from "@/lib/quickAddParser"
-import { recurrenceLabel, simply } from "@/lib/recurrence"
-import { shortDay } from "@/lib/today"
+import { simply } from "@/lib/recurrence"
 import type { ListSummary } from "@/types/task"
+import { useT } from "@/lib/i18n/client"
 
 interface QuickAddBarProps {
   /** Called after a task is created so the workspace can refresh. */
@@ -31,6 +30,7 @@ const PRIORITY_CHIP: Record<string, string> = {
 const NO_LISTS: ListSummary[] = []
 
 export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defaultDate }: QuickAddBarProps) {
+  const t = useT()
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -126,9 +126,9 @@ export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defau
             }
           }}
           readOnly={busy} // disabled, it would lose the focus, and the next task be typed nowhere
-          aria-label="Quick add a task"
+          aria-label={t("Quick add a task")}
           aria-busy={busy}
-          placeholder="Add a task, e.g. Pay rent tomorrow 9am 15m #home !high"
+          placeholder={t("Add a task, e.g. Pay rent tomorrow 9am 15m #home !high")}
           className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400 read-only:opacity-50"
         />
         <button
@@ -137,7 +137,7 @@ export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defau
           disabled={busy || !value.trim()}
           className="px-4 py-2 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition whitespace-nowrap"
         >
-          {busy ? "Adding…" : "Add"}
+          {t(busy ? "Adding…" : "Add")}
         </button>
       </div>
 
@@ -145,21 +145,21 @@ export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defau
       {value.trim() && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs" aria-hidden="true">
           <span className="text-gray-400">→</span>
-          <span className="font-medium text-gray-700">{preview.title || "(no title yet)"}</span>
+          <span className="font-medium text-gray-700">{preview.title || t("(no title yet)")}</span>
           {previewDate && (
             <span className="rounded-full bg-primary-50 px-2 py-0.5 text-primary-700">
-              📅 {shortDay(previewDate)}
+              📅 {t.day(previewDate)}
             </span>
           )}
           {!previewDate && willAskAI && (
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-500">
-              📅 AI will read the date
+              📅 {t("AI will read the date")}
             </span>
           )}
           {[
             preview.time && `🔔 ${preview.time}`,
-            preview.minutes && `⏱ ${formatMinutes(preview.minutes)}`,
-            preview.repeat && `🔁 ${recurrenceLabel({ ...preview, freq: preview.repeat })}`,
+            preview.minutes && `⏱ ${t.minutes(preview.minutes)}`,
+            preview.repeat && `🔁 ${t.repeat({ ...preview, freq: preview.repeat })}`,
             preview.list && `📁 ${preview.list}`,
           ].map(
             (said) =>
@@ -176,9 +176,9 @@ export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defau
               !{preview.priority}
             </span>
           )}
-          {preview.tags.map((t) => (
-            <span key={t} className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">
-              #{t}
+          {preview.tags.map((tag) => (
+            <span key={tag} className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">
+              #{tag}
             </span>
           ))}
         </div>
@@ -186,7 +186,7 @@ export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defau
 
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger-600">
-          {error}
+          {t.said(error)}
         </p>
       )}
     </div>

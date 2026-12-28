@@ -8,6 +8,7 @@ import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 type FrequencyMode = "daily" | "weekdays" | "weekly"
 
@@ -39,6 +40,7 @@ interface HabitFormProps {
 }
 
 export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
+  const t = useT()
   const [name, setName] = useState(habit?.name ?? "")
   const [icon, setIcon] = useState(habit?.icon ?? "✅")
   const [color, setColor] = useState(habit?.color ?? "primary")
@@ -59,12 +61,12 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
     )
 
   const applyPreset = (p: (typeof PRESETS)[number]) => {
-    setName(p.name)
+    setName(t(p.name))
     setIcon(p.icon)
     setColor(p.color)
     setGoalType(p.goalType)
     if (p.targetAmount) setTargetAmount(String(p.targetAmount))
-    setUnit(p.unit ?? "")
+    setUnit(p.unit ? t(p.unit) : "")
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -124,7 +126,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
               onClick={() => applyPreset(p)}
               className="text-xs px-2 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700"
             >
-              {p.icon} {p.name}
+              {p.icon} {t(p.name)}
             </button>
           ))}
         </div>
@@ -132,7 +134,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
 
       <div className="flex gap-3 items-end">
         <div>
-          <label htmlFor="habit-icon" className="block text-sm font-medium text-gray-700 mb-2">Icon</label>
+          <label htmlFor="habit-icon" className="block text-sm font-medium text-gray-700 mb-2">{t("Icon")}</label>
           <input
             id="habit-icon"
             value={icon}
@@ -142,27 +144,27 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
           />
         </div>
         <div className="flex-1">
-          <label htmlFor="habit-name" className="block text-sm font-medium text-gray-700 mb-2">Name *</label>
+          <label htmlFor="habit-name" className="block text-sm font-medium text-gray-700 mb-2">{t("Name *")}</label>
           <input
             id="habit-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            placeholder="Habit name"
+            placeholder={t("Habit name")}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700 placeholder:text-gray-400"
           />
         </div>
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">Color</label>
+        <label className="block text-sm font-medium text-gray-700 mb-2">{t("Color")}</label>
         <div className="flex gap-2">
           {HABIT_COLORS.map((c) => (
             <button
               key={c}
               type="button"
               onClick={() => setColor(c)}
-              aria-label={c}
+              aria-label={t(`${c}|color`)}
               className={`w-8 h-8 rounded-full ${COLOR_DOT[c]} ${
                 color === c ? "ring-2 ring-offset-2 ring-gray-400" : ""
               }`}
@@ -172,21 +174,21 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       </div>
 
       <div>
-        <label htmlFor="habit-goal" className="block text-sm font-medium text-gray-700 mb-2">Goal</label>
+        <label htmlFor="habit-goal" className="block text-sm font-medium text-gray-700 mb-2">{t("Goal|habit")}</label>
         <select
           id="habit-goal"
           value={goalType}
           onChange={(e) => setGoalType(e.target.value)}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
         >
-          <option value="achieve">Mark done each day</option>
-          <option value="amount">Reach an amount</option>
+          <option value="achieve">{t("Mark done each day")}</option>
+          <option value="amount">{t("Reach an amount")}</option>
         </select>
       </div>
 
       <div>
         <label htmlFor="habit-frequency" className="block text-sm font-medium text-gray-700 mb-2">
-          Frequency
+          {t("Frequency")}
         </label>
         <select
           id="habit-frequency"
@@ -194,15 +196,15 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
           onChange={(e) => setFrequency(e.target.value as FrequencyMode)}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
         >
-          <option value="daily">Every day</option>
-          <option value="weekdays">Specific days of the week</option>
-          <option value="weekly">A number of times per week</option>
+          <option value="daily">{t("Every day")}</option>
+          <option value="weekdays">{t("Specific days of the week")}</option>
+          <option value="weekly">{t("A number of times per week")}</option>
         </select>
       </div>
 
       {frequency === "weekdays" && (
         <div>
-          <span className="block text-sm font-medium text-gray-700 mb-2">Which days?</span>
+          <span className="block text-sm font-medium text-gray-700 mb-2">{t("Which days?")}</span>
           <div className="flex gap-1.5">
             {WEEKDAY_LABELS.map((label, d) => {
               const on = weekdays.includes(d)
@@ -211,13 +213,13 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
                   key={d}
                   type="button"
                   onClick={() => toggleWeekday(d)}
-                  aria-label={label}
+                  aria-label={t(`${label}|day`)}
                   aria-pressed={on}
                   className={`w-9 h-9 rounded-full text-xs font-medium transition ${
                     on ? "bg-primary-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                   }`}
                 >
-                  {label}
+                  {t(`${label}|day`)}
                 </button>
               )
             })}
@@ -228,7 +230,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       {frequency === "weekly" && (
         <div>
           <label htmlFor="habit-weekly-target" className="block text-sm font-medium text-gray-700 mb-2">
-            Times per week
+            {t("Times per week")}
           </label>
           <input
             id="habit-weekly-target"
@@ -245,7 +247,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       {goalType === "amount" && (
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label htmlFor="habit-target" className="block text-sm font-medium text-gray-700 mb-2">Target</label>
+            <label htmlFor="habit-target" className="block text-sm font-medium text-gray-700 mb-2">{t("Target")}</label>
             <input
               id="habit-target"
               type="number"
@@ -256,12 +258,12 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
             />
           </div>
           <div>
-            <label htmlFor="habit-unit" className="block text-sm font-medium text-gray-700 mb-2">Unit</label>
+            <label htmlFor="habit-unit" className="block text-sm font-medium text-gray-700 mb-2">{t("Unit")}</label>
             <input
               id="habit-unit"
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
-              placeholder="cups"
+              placeholder={t("cups")}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700 placeholder:text-gray-400"
             />
           </div>
@@ -274,14 +276,14 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
           onClick={onClose}
           className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
         >
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           type="submit"
           disabled={loading}
           className="flex-1 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
-          {loading ? "Saving..." : habit ? "Save" : "Create Habit"}
+          {t(loading ? "Saving..." : habit ? "Save" : "Create Habit")}
         </button>
       </div>
     </form>

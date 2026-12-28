@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { TaskFilters, SortKey } from "@/lib/taskFilters"
 import type { TagSummary } from "@/types/task"
+import { useT } from "@/lib/i18n/client"
 
 export type ViewMode = "board" | "list" | "calendar" | "matrix"
 
@@ -51,6 +52,7 @@ const fromYMD = (s: string): Date | null => {
 }
 
 export default function FilterBar({ filters, view, onChange, onViewChange, allTags, onEditTag }: FilterBarProps) {
+  const t = useT()
   const toggle = (arr: string[], v: string) =>
     arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]
 
@@ -74,11 +76,11 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
 
   useEffect(() => {
     if (draftQuery === committedQuery.current) return
-    const t = setTimeout(() => {
+    const wait = setTimeout(() => {
       committedQuery.current = draftQuery
       onChange({ query: draftQuery })
     }, 300)
-    return () => clearTimeout(t)
+    return () => clearTimeout(wait)
   }, [draftQuery, onChange])
 
   const [open, setOpen] = useState(false)
@@ -102,7 +104,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
                 : "bg-white text-gray-700 hover:bg-gray-50"
             }`}
           >
-            {v}
+            {t(`${v}|view`)}
           </button>
         ))}
       </div>
@@ -112,8 +114,8 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
         type="search"
         value={draftQuery}
         onChange={(e) => setDraftQuery(e.target.value)}
-        placeholder="Search tasks…"
-        aria-label="Search tasks"
+        placeholder={t("Search tasks…")}
+        aria-label={t("Search tasks")}
         className="flex-1 min-w-[9rem] sm:max-w-xs px-3 py-1.5 text-sm border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700 placeholder:text-gray-500"
       />
 
@@ -126,7 +128,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
           active ? "border-primary-600 text-primary-800 bg-primary-50" : "border-gray-200 text-gray-700 bg-white hover:bg-gray-50"
         }`}
       >
-        Filter{active > 0 && ` (${active})`}
+        {t("Filter")}{active > 0 && ` (${active})`}
       </button>
     </div>
 
@@ -148,7 +150,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
                 on ? "bg-primary-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}
             >
-              {o.label}
+              {t(o.label)}
             </button>
           )
         })}
@@ -168,7 +170,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
                 on ? "bg-warning-500 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}
             >
-              {o.label}
+              {t(o.label)}
             </button>
           )
         })}
@@ -191,7 +193,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
                   aria-pressed={on}
                   onClick={() =>
                     onChange({
-                      tags: on ? filters.tags.filter((t) => t !== tag.id) : [...filters.tags, tag.id],
+                      tags: on ? filters.tags.filter((id) => id !== tag.id) : [...filters.tags, tag.id],
                     })
                   }
                   className="pl-2.5 pr-1 py-1.5"
@@ -202,7 +204,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
                   <button
                     type="button"
                     onClick={() => onEditTag(tag)}
-                    aria-label={`Edit tag ${tag.name}`}
+                    aria-label={t("Edit tag {name}", { name: tag.name })}
                     className="pr-2 pl-1 py-1.5"
                   >
                     ⋯
@@ -219,12 +221,12 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
         <select
           value={filters.sort}
           onChange={(e) => onChange({ sort: e.target.value as SortKey })}
-          aria-label="Sort tasks"
+          aria-label={t("Sort tasks")}
           className="px-2 py-1.5 text-sm border border-gray-200 rounded-lg text-gray-700 bg-white"
         >
           {SORT_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
-              Sort: {o.label}
+              {t("Sort: {by}", { by: t(o.label) })}
             </option>
           ))}
         </select>
@@ -233,14 +235,14 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
       {/* Custom date range — board/list only (calendar/matrix group by date themselves) */}
       {(view === "board" || view === "list") && (
         <div className="flex items-center gap-1 text-xs text-gray-500 ml-auto">
-          <span className="hidden sm:inline">Range</span>
+          <span className="hidden sm:inline">{t("Range")}</span>
           <input
             type="date"
             value={toYMD(filters.custom?.from)}
             onChange={(e) =>
               onChange({ custom: { from: fromYMD(e.target.value), to: filters.custom?.to ?? null } })
             }
-            aria-label="Custom range from"
+            aria-label={t("Custom range from")}
             className="px-2 py-1 border border-gray-200 rounded text-gray-700"
           />
           <span aria-hidden="true">→</span>
@@ -250,7 +252,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
             onChange={(e) =>
               onChange({ custom: { from: filters.custom?.from ?? null, to: fromYMD(e.target.value) } })
             }
-            aria-label="Custom range to"
+            aria-label={t("Custom range to")}
             className="px-2 py-1 border border-gray-200 rounded text-gray-700"
           />
         </div>
@@ -262,7 +264,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
           onClick={() => onChange({ statuses: [], priorities: [], tags: [], custom: undefined })}
           className="text-sm text-primary-700 hover:underline"
         >
-          Clear
+          {t("Clear")}
         </button>
       )}
     </div>

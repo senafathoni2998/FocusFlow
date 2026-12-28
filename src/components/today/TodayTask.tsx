@@ -1,15 +1,14 @@
 "use client"
 
 import FinishButton from "@/components/tasks/FinishButton"
-import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
-import { recurrenceLabel } from "@/lib/recurrence"
 import { subtaskProgress } from "@/lib/subtasks"
+import { PRIORITY_SAID } from "@/lib/taskConstants"
 import { once } from "@/lib/once"
 import { openTask } from "@/lib/openTask"
-import { shortDay } from "@/lib/today"
 import type { Task } from "@/types/task"
 import MoveMenu from "./MoveMenu"
+import { useT } from "@/lib/i18n/client"
 
 /** Of the button that finishes a task, to go on from one to the next. */
 export const finishId = (taskId: string) => `finish-${taskId}`
@@ -27,6 +26,7 @@ interface TodayTaskProps {
 
 /** One line of the Today page: finish it, move it, or open it from the title. */
 export default function TodayTask({ task, steps, list, today, onFinish, onMove }: TodayTaskProps) {
+  const t = useT()
   const { done, total } = subtaskProgress(steps)
   const day = localDayKey(new Date(task.dueDate!))
 
@@ -43,21 +43,19 @@ export default function TodayTask({ task, steps, list, today, onFinish, onMove }
           {task.title}
         </button>
         <p className="flex flex-wrap gap-x-3 text-sm text-gray-600">
-          {day !== today && <span className="text-danger-700">{shortDay(day)}</span>}
-          {task.status === "in-progress" && <span className="text-primary-700">In progress</span>}
+          {day !== today && <span className="text-danger-700">{t.day(day)}</span>}
+          {task.status === "in-progress" && <span className="text-primary-700">{t("In progress")}</span>}
           {task.priority !== "none" && (
             // The ring is enough for whoever sees its colour.
             <span className={task.priority === "high" ? undefined : "sr-only"}>
-              {task.priority[0].toUpperCase() + task.priority.slice(1)} priority
+              {t(PRIORITY_SAID[task.priority])}
             </span>
           )}
-          {task.timeEstimateMin != null && <span>{formatMinutes(task.timeEstimateMin)}</span>}
+          {task.timeEstimateMin != null && <span>{t.minutes(task.timeEstimateMin)}</span>}
           {total > 0 && (
-            <span>
-              {done}/{total} steps
-            </span>
+            <span>{t("{done}/{total} steps", { done, total })}</span>
           )}
-          {task.recurrence && <span>{recurrenceLabel(task.recurrence)}</span>}
+          {task.recurrence && <span>{t.repeat(task.recurrence)}</span>}
           {list && <span className="truncate">{list}</span>}
         </p>
       </div>

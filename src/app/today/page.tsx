@@ -9,6 +9,7 @@ import { undecided } from "@/lib/services/reviewService"
 import { focusToday } from "@/lib/services/sessionService"
 import { tasksForToday } from "@/lib/services/taskService"
 import { datesForBrowser, timeForBrowser, userClock } from "@/lib/userClock"
+import { getT } from "@/lib/i18n/server"
 
 export default async function TodayPage() {
   const session = await auth()
@@ -16,6 +17,7 @@ export default async function TodayPage() {
 
   const clock = await userClock()
   const userId = session.user.id
+  const t = await getT()
   const [tasks, lists, habits, done, { focusGoalMin }, toDecide] = await Promise.all([
     tasksForToday(userId, clock).catch((error) => {
       console.error("Today error:", error)
@@ -48,7 +50,7 @@ export default async function TodayPage() {
         ) : (
           // Not an empty page. It would say that nothing is due.
           <p role="alert" className="p-3 bg-danger-50 border border-danger-200 rounded-lg text-sm text-danger-700">
-            Couldn&apos;t load your tasks. Reload the page to try again.
+            {t("Couldn't load your tasks. Reload the page to try again.")}
           </p>
         )}
       </div>

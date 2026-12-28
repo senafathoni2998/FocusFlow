@@ -3,6 +3,7 @@
 import React from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { useT } from "@/lib/i18n/client"
 
 export interface ChatMessageProps {
   role: "user" | "assistant"
@@ -12,6 +13,7 @@ export interface ChatMessageProps {
 }
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ role, content, timestamp, isLoading }) => {
+  const t = useT()
   const isUser = role === "user"
 
   return (
@@ -86,7 +88,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ role, content, timestamp, isL
             text-xs mt-1 opacity-70
             ${isUser ? "text-white" : "text-gray-500"}
           `}>
-            {new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            {new Date(timestamp).toLocaleTimeString(t.locale ?? [], { hour: "2-digit", minute: "2-digit" })}
           </div>
         )}
       </div>

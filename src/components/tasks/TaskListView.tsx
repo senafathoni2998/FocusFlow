@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import TaskCard from "./TaskCard"
 import { bucketByHorizon } from "@/lib/dateHorizon"
 import type { Task } from "@/types/task"
+import { useT } from "@/lib/i18n/client"
 
 interface TaskListViewProps {
   tasks: Task[]
@@ -19,6 +20,7 @@ interface TaskListViewProps {
  * markup agree; after mount it groups by due-date band.
  */
 export default function TaskListView({ tasks, now, subtasksByParent }: TaskListViewProps) {
+  const t = useT()
   const buckets = useMemo(
     () => (now ? bucketByHorizon(tasks, now) : null),
     [tasks, now]
@@ -27,7 +29,7 @@ export default function TaskListView({ tasks, now, subtasksByParent }: TaskListV
   if (tasks.length === 0) {
     return (
       <p className="text-gray-500 text-sm text-center py-12">
-        No tasks match these filters.
+        {t("No tasks match these filters.")}
       </p>
     )
   }
@@ -48,7 +50,7 @@ export default function TaskListView({ tasks, now, subtasksByParent }: TaskListV
         <section key={bucket.key}>
           <div className="flex items-center gap-2 mb-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-              {bucket.label}
+              {t(bucket.label)}
             </h2>
             <span className="text-xs text-gray-400 tabular-nums">
               {bucket.tasks.length}

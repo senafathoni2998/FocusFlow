@@ -15,6 +15,7 @@ import {
   Legend,
   ResponsiveContainer
 } from "recharts"
+import { useT } from "@/lib/i18n/client"
 
 interface DailyData {
   date: string
@@ -55,6 +56,7 @@ const COLORS = {
 const TASK_STATUS_COLORS = ["#94a3b8", "#0ea5e9", "#22c55e"]
 
 export default function Charts({ dailyData, taskStats, sessionStats }: ChartsProps) {
+  const t = useT()
   // Prepare data for charts
   // `d.date` is a bare calendar key ("YYYY-MM-DD"), a day of the user's.
   // `new Date("2026-01-02")` parses as UTC midnight, so formatting it with a
@@ -64,10 +66,7 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
   const formatDayKey = (key: string) => {
     const [y, m, dd] = key.split("-").map(Number)
     if (!y || !m || !dd) return key
-    return new Date(y, m - 1, dd).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    })
+    return t.date(key)
   }
 
   const focusTimeData = dailyData
@@ -83,22 +82,22 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
   }))
 
   const taskStatusData = [
-    { name: "To Do", value: taskStats.todo, color: TASK_STATUS_COLORS[0] },
-    { name: "In Progress", value: taskStats.inProgress, color: TASK_STATUS_COLORS[1] },
-    { name: "Completed", value: taskStats.completed, color: TASK_STATUS_COLORS[2] }
+    { name: t("To Do"), value: taskStats.todo, color: TASK_STATUS_COLORS[0] },
+    { name: t("In Progress"), value: taskStats.inProgress, color: TASK_STATUS_COLORS[1] },
+    { name: t("Completed"), value: taskStats.completed, color: TASK_STATUS_COLORS[2] }
   ]
 
   const taskPriorityData = [
-    { name: "High", value: taskStats.highPriority, color: COLORS.danger },
-    { name: "Medium", value: taskStats.mediumPriority, color: COLORS.warning },
-    { name: "Low", value: taskStats.lowPriority, color: COLORS.success }
+    { name: t("High"), value: taskStats.highPriority, color: COLORS.danger },
+    { name: t("Medium"), value: taskStats.mediumPriority, color: COLORS.warning },
+    { name: t("Low"), value: taskStats.lowPriority, color: COLORS.success }
   ]
 
   return (
     <div className="space-y-6">
       {/* Focus Time Chart */}
       <div className="bg-white rounded-lg shadow-sm p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Focus Time Over Period</h3>
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">{t("Focus Time Over Period")}</h3>
         <ResponsiveContainer width="100%" height={300}>
           <LineChart data={focusTimeData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -109,7 +108,7 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
             />
             <YAxis
               stroke="#666"
-              label={{ value: "Minutes", angle: -90, position: "insideLeft" }}
+              label={{ value: t("Minutes"), angle: -90, position: "insideLeft" }}
               style={{ fontSize: "12px" }}
             />
             <Tooltip
@@ -118,12 +117,13 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
                 border: "1px solid #e5e7eb",
                 borderRadius: "8px"
               }}
-              formatter={(value: number) => [`${value} min`, "Focus Time"]}
+              formatter={(value: number) => [t("{n} min", { n: value }), t("Focus Time")]}
             />
             <Legend />
             <Line
               type="linear"
               dataKey="minutes"
+              name={t("minutes|chart")}
               stroke={COLORS.primary}
               strokeWidth={2}
               dot={{ fill: COLORS.primary, r: 4 }}
@@ -135,7 +135,7 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
 
       {/* Sessions Per Day Chart */}
       <div className="bg-white rounded-lg shadow-sm p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Sessions Per Day</h3>
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">{t("Sessions Per Day")}</h3>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={sessionsPerDayData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -146,7 +146,7 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
             />
             <YAxis
               stroke="#666"
-              label={{ value: "Sessions", angle: -90, position: "insideLeft" }}
+              label={{ value: t("Sessions"), angle: -90, position: "insideLeft" }}
               style={{ fontSize: "12px" }}
             />
             <Tooltip
@@ -155,10 +155,10 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
                 border: "1px solid #e5e7eb",
                 borderRadius: "8px"
               }}
-              formatter={(value: number) => [value, "Sessions"]}
+              formatter={(value: number) => [value, t("Sessions")]}
             />
             <Legend />
-            <Bar dataKey="sessions" fill={COLORS.primary} radius={[4, 4, 0, 0]} />
+            <Bar dataKey="sessions" name={t("sessions|chart")} fill={COLORS.primary} radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -167,7 +167,7 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Task Status Pie Chart */}
         <div className="bg-white rounded-lg shadow-sm p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Task Status</h3>
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">{t("Task Status")}</h3>
           <ResponsiveContainer width="100%" height={250}>
             <PieChart>
               <Pie
@@ -191,7 +191,7 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
 
         {/* Task Priority Pie Chart */}
         <div className="bg-white rounded-lg shadow-sm p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Task Priority</h3>
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">{t("Task Priority")}</h3>
           <ResponsiveContainer width="100%" height={250}>
             <PieChart>
               <Pie

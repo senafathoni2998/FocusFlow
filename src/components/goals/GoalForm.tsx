@@ -8,6 +8,7 @@ import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 const COLOR_DOT: Record<string, string> = {
   primary: "bg-primary-500",
@@ -30,6 +31,7 @@ interface GoalFormProps {
 }
 
 export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
+  const t = useT()
   const [title, setTitle] = useState(goal?.title ?? "")
   const [description, setDescription] = useState(goal?.description ?? "")
   const [icon, setIcon] = useState(goal?.icon ?? "🎯")
@@ -81,13 +83,15 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
     }
   }
 
+  const fromTasks = t("Progress tracks the share of this goal's tasks marked complete. Assign a task to this goal from the task's {field} field.").split("{field}")
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <FormError message={error} />
 
       <div className="flex gap-3 items-end">
         <div>
-          <label htmlFor="goal-icon" className="block text-sm font-medium text-gray-700 mb-2">Icon</label>
+          <label htmlFor="goal-icon" className="block text-sm font-medium text-gray-700 mb-2">{t("Icon")}</label>
           <input
             id="goal-icon"
             value={icon}
@@ -97,39 +101,39 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
           />
         </div>
         <div className="flex-1">
-          <label htmlFor="goal-title" className="block text-sm font-medium text-gray-700 mb-2">Title *</label>
+          <label htmlFor="goal-title" className="block text-sm font-medium text-gray-700 mb-2">{t("Title *")}</label>
           <input
             id="goal-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
-            placeholder="e.g. Read 12 books this year"
+            placeholder={t("e.g. Read 12 books this year")}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700 placeholder:text-gray-400"
           />
         </div>
       </div>
 
       <div>
-        <label htmlFor="goal-description" className="block text-sm font-medium text-gray-700 mb-2">Notes</label>
+        <label htmlFor="goal-description" className="block text-sm font-medium text-gray-700 mb-2">{t("Notes")}</label>
         <textarea
           id="goal-description"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={2}
-          placeholder="Why does this matter?"
+          placeholder={t("Why does this matter?")}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700 placeholder:text-gray-400"
         />
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">Color</label>
+        <label className="block text-sm font-medium text-gray-700 mb-2">{t("Color")}</label>
         <div className="flex gap-2">
           {GOAL_COLORS.map((c) => (
             <button
               key={c}
               type="button"
               onClick={() => setColor(c)}
-              aria-label={c}
+              aria-label={t(`${c}|color`)}
               className={`w-8 h-8 rounded-full ${COLOR_DOT[c]} ${
                 color === c ? "ring-2 ring-offset-2 ring-gray-400" : ""
               }`}
@@ -139,23 +143,23 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
       </div>
 
       <div>
-        <label htmlFor="goal-progress" className="block text-sm font-medium text-gray-700 mb-2">Progress</label>
+        <label htmlFor="goal-progress" className="block text-sm font-medium text-gray-700 mb-2">{t("Progress")}</label>
         <select
           id="goal-progress"
           value={progressType}
           onChange={(e) => setProgressType(e.target.value)}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
         >
-          <option value="manual">Track by percent</option>
-          <option value="numeric">Count toward a target</option>
-          <option value="tasks">From linked tasks</option>
+          <option value="manual">{t("Track by percent")}</option>
+          <option value="numeric">{t("Count toward a target")}</option>
+          <option value="tasks">{t("From linked tasks")}</option>
         </select>
       </div>
 
       {progressType === "numeric" && (
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label htmlFor="goal-target" className="block text-sm font-medium text-gray-700 mb-2">Target</label>
+            <label htmlFor="goal-target" className="block text-sm font-medium text-gray-700 mb-2">{t("Target")}</label>
             <input
               id="goal-target"
               type="number"
@@ -166,12 +170,12 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
             />
           </div>
           <div>
-            <label htmlFor="goal-unit" className="block text-sm font-medium text-gray-700 mb-2">Unit</label>
+            <label htmlFor="goal-unit" className="block text-sm font-medium text-gray-700 mb-2">{t("Unit")}</label>
             <input
               id="goal-unit"
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
-              placeholder="books"
+              placeholder={t("books")}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700 placeholder:text-gray-400"
             />
           </div>
@@ -180,12 +184,14 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
 
       {progressType === "tasks" && (
         <p className="text-xs text-gray-500">
-          Progress tracks the share of this goal&apos;s tasks marked complete. Assign a task to this goal from the task&apos;s <span className="font-medium">Goal</span> field.
+          {fromTasks[0]}
+          <span className="font-medium">{t("Goal")}</span>
+          {fromTasks[1]}
         </p>
       )}
 
       <div>
-        <label htmlFor="goal-deadline" className="block text-sm font-medium text-gray-700 mb-2">Deadline</label>
+        <label htmlFor="goal-deadline" className="block text-sm font-medium text-gray-700 mb-2">{t("Deadline")}</label>
         <input
           id="goal-deadline"
           type="date"
@@ -201,14 +207,14 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
           onClick={onClose}
           className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
         >
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           type="submit"
           disabled={loading}
           className="flex-1 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
-          {loading ? "Saving..." : goal ? "Save" : "Create Goal"}
+          {t(loading ? "Saving..." : goal ? "Save" : "Create Goal")}
         </button>
       </div>
     </form>

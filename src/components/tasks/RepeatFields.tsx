@@ -8,11 +8,11 @@ import {
   RECURRENCE_FREQS,
   RECURRENCE_LABELS,
   simply,
-  unitOf,
   WEEKDAYS,
   type RecurrenceFreq,
   type Repeat,
 } from "@/lib/recurrence"
+import { useT } from "@/lib/i18n/client"
 
 interface RepeatFieldsProps {
   /** Of the first field, for its label. */
@@ -30,6 +30,7 @@ const weekdayOf = (day: string) => new Date(`${day}T00:00`).getDay()
 
 /** How a task repeats: every so often, on which days, and until when. */
 export default function RepeatFields({ id, value, day, onChange, className }: RepeatFieldsProps) {
+  const t = useT()
   const on = day || localDayKey(new Date())
   const change = (next: Repeat) => onChange(next, dayFor(next, day))
   const small = `${className} !w-20`
@@ -53,10 +54,10 @@ export default function RepeatFields({ id, value, day, onChange, className }: Re
         }}
         className={className}
       >
-        <option value="">Does not repeat</option>
+        <option value="">{t("Does not repeat")}</option>
         {RECURRENCE_FREQS.map((f) => (
           <option key={f} value={f}>
-            {RECURRENCE_LABELS[f]}
+            {t(RECURRENCE_LABELS[f])}
           </option>
         ))}
       </select>
@@ -64,34 +65,34 @@ export default function RepeatFields({ id, value, day, onChange, className }: Re
       {value && (
         <>
           <div className="flex items-center gap-2">
-            Every
+            {t("Every")}
             <Count
               key={value.freq}
-              label="Every how many"
+              label={t("Every how many")}
               value={value.interval}
               max={99}
               onChange={(interval) => change({ ...value, interval })}
               className={small}
             />
-            {unitOf(value.freq, value.interval)}
+            {t.unit(value.freq, value.interval)}
           </div>
 
           {value.freq === "weekly" && (
-            <div role="group" aria-label="On these days" className="flex gap-1">
+            <div role="group" aria-label={t("On these days")} className="flex gap-1">
               {WEEKDAYS.map((name, d) => {
                 const pressed = value.byWeekday.length ? value.byWeekday.includes(d) : d === weekdayOf(on)
                 return (
                   <button
                     key={name}
                     type="button"
-                    aria-label={name}
+                    aria-label={t.weekday(d)}
                     aria-pressed={pressed}
                     onClick={() => toggle(d)}
                     className={`w-8 h-8 rounded-full text-xs font-medium ${
                       pressed ? "bg-primary-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                     }`}
                   >
-                    {name.slice(0, 2)}
+                    {t(`${name.slice(0, 2)}|day`)}
                   </button>
                 )
               })}
@@ -106,13 +107,13 @@ export default function RepeatFields({ id, value, day, onChange, className }: Re
                 onChange={(e) => change({ ...value, anchorMode: e.target.checked ? "completion" : "due" })}
                 className="w-4 h-4"
               />
-              Count from the day it is finished
+              {t("Count from the day it is finished")}
             </label>
           )}
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Ends"
+              aria-label={t("Ends")}
               value={value.until ? "until" : value.times ? "times" : ""}
               onChange={(e) => {
                 const months = value.freq === "daily" || value.freq === "weekly" ? 1 : 12
@@ -124,9 +125,9 @@ export default function RepeatFields({ id, value, day, onChange, className }: Re
               }}
               className={`${className} !w-auto`}
             >
-              <option value="">Never ends</option>
-              <option value="until">Ends on</option>
-              <option value="times">Ends after</option>
+              <option value="">{t("Never ends")}</option>
+              <option value="until">{t("Ends on")}</option>
+              <option value="times">{t("Ends after")}</option>
             </select>
             {value.until && (
               <LastDay
@@ -139,13 +140,13 @@ export default function RepeatFields({ id, value, day, onChange, className }: Re
             {value.times && (
               <>
                 <Count
-                  label="How many more times"
+                  label={t("How many more times")}
                   value={value.times}
                   max={999}
                   onChange={(times) => change({ ...value, times })}
                   className={small}
                 />
-                {value.times === 1 ? "time" : "more times"}
+                {t(value.times === 1 ? "time" : "more times")}
               </>
             )}
           </div>
@@ -186,11 +187,12 @@ function Count({ label, value, max, onChange, className }: CountProps) {
 
 /** A date that is not before the first one, as every year is while it is typed. */
 function LastDay({ value, min, onChange, className }: { value: string; min: string; onChange: (day: string) => void; className: string }) {
+  const t = useT()
   const [typed, setTyped] = useState(value)
   return (
     <input
       type="date"
-      aria-label="Last day"
+      aria-label={t("Last day")}
       min={min}
       value={typed}
       onChange={(e) => {

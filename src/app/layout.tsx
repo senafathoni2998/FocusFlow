@@ -34,7 +34,7 @@ export default async function RootLayout({
         <UtcOffset />
         <LanguageProvider language={language}>
           <Providers>
-            <Navigation />
+            {session?.user && <Navigation />}
             {/* An open task stands beside the page where there is room for both. */}
             <div className="xl:pr-[var(--panel,0px)]">{children}</div>
             {session?.user && <FocusDock userId={session.user.id} />}

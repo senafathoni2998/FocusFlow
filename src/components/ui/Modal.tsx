@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { putBehind } from "@/lib/behind"
+import { useT } from "@/lib/i18n/client"
 
 interface ModalProps {
   /** What it is, for a screen reader. */
@@ -44,6 +45,7 @@ export function useUnsaved(values: unknown) {
  * reach, also a reminder that comes in meanwhile (`data-over-modals`).
  */
 export default function Modal({ label, onClose, className = "", children }: ModalProps) {
+  const t = useT()
   const backdrop = useRef<HTMLDivElement>(null)
   const [opener] = useState(() => document.activeElement)
   const unsaved = useRef(false)
@@ -60,7 +62,7 @@ export default function Modal({ label, onClose, className = "", children }: Moda
   }, [opener])
 
   const leave = () => {
-    if (!unsaved.current || confirm("Discard your changes?")) onClose()
+    if (!unsaved.current || confirm(t("Discard your changes?"))) onClose()
   }
 
   // On the document, for a button that disables itself when used leaves the focus

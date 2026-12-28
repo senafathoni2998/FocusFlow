@@ -11,9 +11,11 @@ import HabitRow from "./HabitRow"
 import HabitForm from "./HabitForm"
 import HabitDetail from "./HabitDetail"
 import Modal from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 export default function HabitBoard({ habits }: { habits: Habit[] }) {
   const router = useRouter()
+  const t = useT()
   const { habits: localHabits, setHabits: setLocalHabits, settle, checkIn, busyId, setBusyId } = useHabitCheckIn(habits)
   useToday() // The rows ask for the time as they are drawn: draw them again on a new day.
   const [showForm, setShowForm] = useState(false)
@@ -59,19 +61,19 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
 
   const handleDelete = useCallback(
     (id: string) => {
-      if (!window.confirm("Delete this habit and its history?")) return
+      if (!window.confirm(t("Delete this habit and its history?"))) return
       setLocalHabits((prev) => prev.filter((h) => h.id !== id))
       settle(deleteHabit(id))
     },
-    [setLocalHabits, settle]
+    [setLocalHabits, settle, t]
   )
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Habits</h1>
-          <p className="text-gray-600 mt-1">Build streaks, one check-in at a time</p>
+          <h1 className="text-3xl font-bold text-gray-900">{t("Habits")}</h1>
+          <p className="text-gray-600 mt-1">{t("Build streaks, one check-in at a time")}</p>
         </div>
         <button
           onClick={() => {
@@ -80,13 +82,13 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
           }}
           className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium"
         >
-          + New Habit
+          {t("+ New Habit")}
         </button>
       </div>
 
       {localHabits.length === 0 ? (
         <div className="text-center py-16 text-gray-500">
-          No habits yet. Create one to start building streaks.
+          {t("No habits yet. Create one to start building streaks.")}
         </div>
       ) : (
         <div className="space-y-2">
@@ -116,12 +118,12 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
           onClick={() => setShowArchived((s) => !s)}
           className="text-sm text-gray-500 hover:text-gray-700"
         >
-          {showArchived ? "Hide archived" : "Show archived"}
+          {t(showArchived ? "Hide archived" : "Show archived")}
         </button>
 
         {showArchived &&
           (archivedHabits.length === 0 ? (
-            <p className="text-sm text-gray-400 mt-2">{archiveNote}</p>
+            <p className="text-sm text-gray-400 mt-2">{t.said(archiveNote)}</p>
           ) : (
             <div className="mt-2 space-y-2">
               {archivedHabits.map((h) => (
@@ -141,7 +143,7 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
                     disabled={busyId === h.id}
                     className="text-sm text-primary-600 hover:text-primary-800 disabled:opacity-50"
                   >
-                    {busyId === h.id ? "Restoring…" : "Restore"}
+                    {t(busyId === h.id ? "Restoring…" : "Restore")}
                   </button>
                 </div>
               ))}
@@ -151,11 +153,11 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
 
       {showForm && (
         <Modal
-          label={editing ? "Edit habit" : "New habit"}
+          label={t(editing ? "Edit habit" : "New habit")}
           onClose={() => setShowForm(false)}
           className="max-w-md p-6"
         >
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">{editing ? "Edit Habit" : "New Habit"}</h2>
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">{t(editing ? "Edit Habit" : "New Habit")}</h2>
           <HabitForm
             habit={editing ?? undefined}
             onClose={() => setShowForm(false)}

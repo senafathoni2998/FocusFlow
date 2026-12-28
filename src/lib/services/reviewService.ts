@@ -1,6 +1,8 @@
 import { differenceInCalendarDays, startOfDay, subDays } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { dayForBrowser, type UserClock } from "@/lib/userClock"
+import { translator, type Translator } from "@/lib/i18n"
+import { chosenLanguage } from "@/lib/i18n/server"
 
 /** From when on a task is asked about: it is not going to be done like this. */
 const OFTEN = 3
@@ -8,10 +10,10 @@ const LATE_DAYS = 7
 const OLD_DAYS = 30
 
 /** "9 days", "3 weeks", "2 months" */
-function ago(days: number): string {
-  if (days < 14) return `${days} days`
-  if (days < 60) return `${Math.floor(days / 7)} weeks`
-  return `${Math.floor(days / 30)} months`
+function ago(days: number, t: Translator): string {
+  if (days < 14) return t("{n} days", { n: days })
+  if (days < 60) return t("{n} weeks", { n: Math.floor(days / 7) })
+  return t("{n} months", { n: Math.floor(days / 30) })
 }
 
 /**
@@ -42,14 +44,15 @@ export async function undecided(userId: string, clock: UserClock) {
     select: { id: true, title: true, status: true, priority: true, dueDate: true, createdAt: true, postponed: true },
   })
 
+  const t = translator(await chosenLanguage())
   return tasks
     .map(({ createdAt, dueDate, postponed, ...task }) => {
       const late = dueDate ? Math.max(0, differenceInCalendarDays(today, dueDate)) : 0
       const age = differenceInCalendarDays(today, clock.at(createdAt))
       const why = [
-        postponed >= OFTEN && `Put off ${postponed} times`,
-        late >= LATE_DAYS && `${postponed >= OFTEN ? "late" : "Late"} for ${ago(late)}`,
-        !dueDate && postponed < OFTEN && `Here for ${ago(age)} without a day`,
+        postponed >= OFTEN && t("Put off {n} times", { n: postponed }),
+        late >= LATE_DAYS && t(postponed >= OFTEN ? "late for {time}" : "Late for {time}", { time: ago(late, t) }),
+        !dueDate && postponed < OFTEN && t("Here for {time} without a day", { time: ago(age, t) }),
       ]
       return {
         ...task,

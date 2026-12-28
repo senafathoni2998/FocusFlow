@@ -1,6 +1,7 @@
 "use client"
 
 import type { ButtonHTMLAttributes } from "react"
+import { useT } from "@/lib/i18n/client"
 
 const RING: Record<string, string> = {
   high: "border-danger-600 group-hover:bg-danger-50",
@@ -17,8 +18,9 @@ interface FinishButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 /** The ring before a task, in the colour of its priority. */
 export default function FinishButton({ title, priority, done, ...button }: FinishButtonProps) {
+  const t = useT()
   return (
-    <button type="button" aria-label={`${done ? "Reopen" : "Finish"} ${title}`} {...button} title={undefined} className="p-2 rounded-lg shrink-0 group">
+    <button type="button" aria-label={t(done ? "Reopen {title}" : "Finish {title}", { title })} {...button} title={undefined} className="p-2 rounded-lg shrink-0 group">
       <span
         className={`block w-6 h-6 rounded-full border-2 text-xs leading-5 ${
           done

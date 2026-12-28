@@ -1,5 +1,7 @@
 "use client"
 
+import { useT } from "@/lib/i18n/client"
+
 interface TaskReminderFieldsProps {
   reminders: string[] // ISO instants ("…Z")
   onChange: (reminders: string[]) => void
@@ -36,6 +38,7 @@ export default function TaskReminderFields({
   draft,
   onDraftChange,
 }: TaskReminderFieldsProps) {
+  const t = useT()
   const add = () => {
     onChange(withDraft(reminders, draft))
     onDraftChange("")
@@ -44,7 +47,7 @@ export default function TaskReminderFields({
   return (
     <div>
       <label htmlFor="reminder-time" className="block text-sm font-medium text-gray-700 mb-2">
-        Reminders
+        {t("Reminders")}
       </label>
 
       {reminders.length > 0 && (
@@ -55,7 +58,7 @@ export default function TaskReminderFields({
               <button
                 type="button"
                 onClick={() => onChange(reminders.filter((_, j) => j !== i))}
-                aria-label={`Remove reminder ${onUsersClock(r)}`}
+                aria-label={t("Remove reminder {when}", { when: onUsersClock(r) })}
                 className="text-gray-400 hover:text-danger-600 text-xs"
               >
                 ✕
@@ -73,17 +76,17 @@ export default function TaskReminderFields({
           max="9999-12-31T23:59"
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
-          aria-label="Reminder time"
+          aria-label={t("Reminder time")}
           className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700"
         />
         <button
           type="button"
           onClick={add}
           disabled={!draft}
-          aria-label="Add reminder"
+          aria-label={t("Add reminder")}
           className="px-3 py-1.5 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
-          Add
+          {t("Add")}
         </button>
       </div>
     </div>

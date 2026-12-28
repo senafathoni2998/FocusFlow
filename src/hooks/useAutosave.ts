@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { answered } from "@/lib/answered"
 import { sayError } from "@/lib/note"
+import { clientT } from "@/lib/i18n/client"
 
 /** Long enough to finish a word. */
 const PAUSE = 800
@@ -63,7 +64,7 @@ export function useAutosave<T extends object>(
     underWay.current = answered(send.current(part)).then(({ error }) => {
       underWay.current = null
       setError(error ?? "")
-      if (error && gone.current) sayError(`Your last change was not saved. ${error}`)
+      if (error && gone.current) sayError(clientT()("Your last change was not saved. {error}", { error: clientT().said(error) }))
       if (error) setState("failed")
       else saved.current = { ...saved.current, ...part }
       return !error

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { finish, formatTime, SAVING, TIMER_LABELS, useFocusTimer } from "./useFocusTimer"
+import { useT } from "@/lib/i18n/client"
 
 /** How long to wait before telling the server again that a session is over. */
 const RETRY_MS = 15_000
@@ -13,6 +14,7 @@ const RETRY_MS = 15_000
  * end. It is in the layout, so it is there whichever page is open.
  */
 export default function FocusDock({ userId }: { userId: string }) {
+  const t = useT()
   const { timer, secondsLeft, pause, resume } = useFocusTimer(userId)
   const [notice, setNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState(SAVING)
@@ -49,21 +51,21 @@ export default function FocusDock({ userId }: { userId: string }) {
     // The id makes room: see --dock in globals.css.
     <section
       id="focus-dock"
-      aria-label="Focus timer"
+      aria-label={t("Focus timer")}
       className="sticky bottom-0 z-40 bg-white border-t border-gray-200 text-gray-900"
     >
       <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 lg:px-8 flex items-center gap-4">
         {!timer ? (
           <>
             <p role="alert" className="flex-1 min-w-0 truncate font-medium">
-              {notice}
+              {t.said(notice ?? "")}
             </p>
             <button
               type="button"
               onClick={() => setNotice(null)}
               className="px-3 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition"
             >
-              Dismiss
+              {t("Dismiss")}
             </button>
           </>
         ) : (
@@ -78,14 +80,14 @@ export default function FocusDock({ userId }: { userId: string }) {
               </span>
               <span className="min-w-0 leading-tight">
                 <span className="block truncate font-medium">
-                  {(timer.type === "pomodoro" && timer.task?.title) || TIMER_LABELS[timer.type]}
+                  {(timer.type === "pomodoro" && timer.task?.title) || t(TIMER_LABELS[timer.type])}
                 </span>
                 <span className="block text-sm text-gray-600">
                   {timer.rang
-                    ? saving
+                    ? t.said(saving)
                     : timer.endsAt
-                      ? `Ends at ${new Date(timer.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-                      : "Paused"}
+                      ? t("Ends at {time}", { time: new Date(timer.endsAt).toLocaleTimeString(t.locale ?? [], { hour: "2-digit", minute: "2-digit" }) })
+                      : t("Paused")}
                 </span>
               </span>
             </Link>
@@ -95,7 +97,7 @@ export default function FocusDock({ userId }: { userId: string }) {
                 onClick={timer.endsAt ? pause : resume}
                 className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium"
               >
-                {timer.endsAt ? "Pause" : "Resume"}
+                {t(timer.endsAt ? "Pause" : "Resume")}
               </button>
             )}
           </>

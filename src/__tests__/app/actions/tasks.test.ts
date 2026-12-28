@@ -795,7 +795,7 @@ describe("Task Actions", () => {
     beforeEach(() => {
       mockAuth.mockResolvedValue(mockSession)
       theirs([{ id: "task-1", userId: "user-123" }])
-      ;(mockPrisma as any).trash = { create: jest.fn().mockResolvedValue({ id: "k1" }), deleteMany: jest.fn() }
+      ;(mockPrisma as any).trash = { create: jest.fn().mockResolvedValue({ id: "k1" }), deleteMany: jest.fn(), findFirst: jest.fn() }
       ;(mockPrisma.recurrenceRule as any).deleteMany = jest.fn()
       ;(mockPrisma.$transaction as jest.Mock).mockImplementation((ops: unknown[]) => Promise.all(ops))
       ;(mockPrisma.task.delete as jest.Mock).mockResolvedValue({})

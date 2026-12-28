@@ -57,6 +57,12 @@ export async function readSeries(title: string) {
   return rows[0] as { status: string; due: string; done: number }
 }
 
+/** The day a task is on, or null. */
+export async function readDue(title: string): Promise<string | null> {
+  const { rows } = await db().query(`SELECT to_char("dueDate", 'YYYY-MM-DD') AS due FROM "Task" WHERE title = $1`, [title])
+  return rows[0].due
+}
+
 /** A reminder that is due now, for a task that is already there. */
 export async function remindNow(title: string) {
   await db().query(

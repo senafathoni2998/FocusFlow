@@ -56,6 +56,14 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   high: "High",
 }
 
+/** As a line or a card says it, in its own words. */
+export const PRIORITY_SAID: Record<string, string> = {
+  none: "No priority",
+  low: "Low priority",
+  medium: "Medium priority",
+  high: "High priority",
+}
+
 /**
  * Spacing between adjacent `order` values, so a drag has integer room to insert
  * between two neighbours.

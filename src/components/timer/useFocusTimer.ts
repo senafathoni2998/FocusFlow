@@ -5,6 +5,7 @@ import { cancelSession, completeSession, startSession } from "@/app/actions/sess
 import { answered } from "@/lib/answered"
 import type { UserSettings } from "@/lib/userSettings"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
+import { clientT } from "@/lib/i18n/client"
 
 export type TimerType = "pomodoro" | "short-break" | "long-break"
 
@@ -154,14 +155,14 @@ export async function finish(userId: string, timer: ActiveTimer): Promise<{ over
   const { error, final, outdated }: { error?: string; final?: boolean; outdated?: boolean } = await answered(
     completeSession(timer.sessionId, userId),
   )
-  if (outdated) return { over: false, said: "Reload the page to save it" }
+  if (outdated) return { over: false, said: clientT()("Reload the page to save it") }
   if (error && !final) return goesOn
   if (!isCurrent()) return goesOn
   write(userId, null)
   if (timer.task) dispatchTaskUpdate("task-updated") // time spent is shown on the task
 
-  if (error) return { over: true, said: `This session was not counted: ${error}` }
-  return { over: true, said: timer.type === "pomodoro" ? "Focus time is over" : "Break is over" }
+  if (error) return { over: true, said: clientT()("This session was not counted: {error}", { error: clientT().said(error) }) }
+  return { over: true, said: clientT()(timer.type === "pomodoro" ? "Focus time is over" : "Break is over") }
 }
 
 function chime() {

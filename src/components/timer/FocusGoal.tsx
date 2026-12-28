@@ -1,4 +1,6 @@
-import { formatMinutes } from "@/lib/duration"
+"use client"
+
+import { useT } from "@/lib/i18n/client"
 
 interface FocusGoalProps {
   /** Minutes of focus so far today. */
@@ -9,15 +11,16 @@ interface FocusGoalProps {
 
 /** How far today is, and when it is enough. */
 export default function FocusGoal({ done, goal }: FocusGoalProps) {
-  if (!goal) return done ? <p className="text-sm text-gray-600">{formatMinutes(done)} of focus today</p> : null
+  const t = useT()
+  if (!goal) return done ? <p className="text-sm text-gray-600">{t("{time} of focus today", { time: t.minutes(done) })}</p> : null
 
   const left = goal - done
   return (
     <div className="max-w-sm">
       <p className="text-sm text-gray-600">
         {left > 0
-          ? `${formatMinutes(done)} of ${formatMinutes(goal)} focus today, ${formatMinutes(left)} to go`
-          : `${formatMinutes(done)} of focus today. That is your goal.`}
+          ? t("{done} of {goal} focus today, {left} to go", { done: t.minutes(done), goal: t.minutes(goal), left: t.minutes(left) })
+          : t("{time} of focus today. That is your goal.", { time: t.minutes(done) })}
       </p>
       <div aria-hidden="true" className="mt-1.5 h-1.5 rounded-full bg-gray-200 overflow-hidden">
         <div

@@ -1,5 +1,7 @@
 "use client"
 
+import { useT } from "@/lib/i18n/client"
+
 interface TaskStats {
   total: number
   todo: number
@@ -20,42 +22,43 @@ interface StatsCardsProps {
 }
 
 export default function StatsCards({ taskStats, sessionStats }: StatsCardsProps) {
+  const t = useT()
   const formatMinutes = (minutes: number) => {
     const hours = Math.floor(minutes / 60)
     const mins = minutes % 60
-    return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`
+    return hours > 0 ? t("{h}h {m}m", { h: hours, m: mins }) : t("{m}m", { m: mins })
   }
 
   const cards = [
     {
-      title: "Total Focus Time",
+      title: t("Total Focus Time"),
       value: formatMinutes(sessionStats.totalMinutes),
       icon: "⏱️",
       color: "primary",
-      description: "This period"
+      description: t("This period")
     },
     {
-      title: "Sessions Completed",
+      title: t("Sessions Completed"),
       value: sessionStats.completed.toString(),
       icon: "✅",
       color: "success",
-      description: `${sessionStats.total} total sessions`
+      description: t("{n} total sessions", { n: sessionStats.total })
     },
     {
-      title: "Tasks Completed",
+      title: t("Tasks Completed"),
       value: taskStats.completed.toString(),
       icon: "📋",
       color: "primary",
-      description: `${taskStats.inProgress} in progress`
+      description: t("{n} in progress", { n: taskStats.inProgress })
     },
     {
-      title: "Completion Rate",
+      title: t("Completion Rate"),
       value: taskStats.total > 0
         ? `${Math.round((taskStats.completed / taskStats.total) * 100)}%`
         : "0%",
       icon: "📊",
       color: "warning",
-      description: "Task completion"
+      description: t("Task completion")
     }
   ]
 
@@ -67,19 +70,19 @@ export default function StatsCards({ taskStats, sessionStats }: StatsCardsProps)
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
       {cards.map((card, index) => (
         <div
           key={index}
-          className={`bg-white rounded-lg shadow-sm border-2 ${colorClasses[card.color as keyof typeof colorClasses]} p-6`}
+          className={`bg-white rounded-lg shadow-sm border-2 ${colorClasses[card.color as keyof typeof colorClasses]} p-4 sm:p-6`}
         >
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-start sm:items-center justify-between gap-2 mb-2">
             <span className="text-2xl">{card.icon}</span>
-            <span className="text-xs text-gray-500 uppercase tracking-wide font-medium">
+            <span className="text-right text-xs text-gray-500 uppercase tracking-wide font-medium">
               {card.title}
             </span>
           </div>
-          <div className="text-3xl font-bold text-gray-900 mb-1">
+          <div className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">
             {card.value}
           </div>
           <div className="text-sm text-gray-600">

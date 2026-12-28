@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Card from "@/components/ui/Card"
+import { useT } from "@/lib/i18n/client"
 
 const THEMES = [
   ["", "Like this device"],
@@ -17,6 +18,7 @@ const keep = (name: string, value: string) =>
 /** How this browser shows it: a phone in bed is not the screen at work. */
 export default function AppearanceCard({ theme: fromServer = "", language = "" }: { theme?: string; language?: string }) {
   const router = useRouter()
+  const t = useT()
   const [theme, setTheme] = useState(fromServer)
   const [speaks, setSpeaks] = useState(language)
 
@@ -30,7 +32,7 @@ export default function AppearanceCard({ theme: fromServer = "", language = "" }
   return (
     <Card className="mt-6 p-6">
       <fieldset>
-        <legend className="text-lg font-semibold text-gray-900">Appearance</legend>
+        <legend className="text-lg font-semibold text-gray-900">{t("Appearance")}</legend>
         <div className="mt-3 flex flex-wrap gap-2">
           {THEMES.map(([value, label]) => (
             <label
@@ -45,13 +47,13 @@ export default function AppearanceCard({ theme: fromServer = "", language = "" }
                 onChange={() => choose(value)}
                 className="sr-only"
               />
-              {label}
+              {t(label)}
             </label>
           ))}
         </div>
       </fieldset>
       <label className="mt-4 block text-sm text-gray-700">
-        Language
+        {t("Language")}
         <select
           value={speaks}
           onChange={(e) => {
@@ -61,7 +63,7 @@ export default function AppearanceCard({ theme: fromServer = "", language = "" }
           }}
           className="mt-1 block rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800"
         >
-          <option value="">Like this device</option>
+          <option value="">{t("Like this device")}</option>
           {/* Each in its own, for whoever ended up in the other. */}
           <option value="en">English</option>
           <option value="id">Bahasa Indonesia</option>

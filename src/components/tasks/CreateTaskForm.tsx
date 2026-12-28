@@ -11,6 +11,7 @@ import { useStillHere } from "@/hooks/useStillHere"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
+import { useT } from "@/lib/i18n/client"
 
 // Helper function to insert markdown around selected text
 const insertMarkdown = (
@@ -51,6 +52,7 @@ interface CreateTaskFormProps {
 }
 
 export default function CreateTaskForm({ onClose, lists = [], goals = [], defaultListId = "" }: CreateTaskFormProps) {
+  const t = useT()
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
   const [priority, setPriority] = useState("medium")
@@ -100,7 +102,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       dueDate,
       listId: listId || undefined,
       goalId: goalId || undefined,
-      tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
+      tags: tags.split(",").map((name) => name.trim()).filter(Boolean),
       reminders: withDraft(reminders, reminderDraft),
       recurrence: repeat,
       timeEstimateMin: timeEstimateMin ? parseInt(timeEstimateMin, 10) : undefined,
@@ -134,7 +136,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
 
       <div>
         <label htmlFor="title" className="block text-sm font-medium text-gray-700 mb-2">
-          Title *
+          {t("Title *")}
         </label>
         <input
           id="title"
@@ -143,13 +145,13 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
           onChange={(e) => setTitle(e.target.value)}
           required
           className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400"
-          placeholder="Task title"
+          placeholder={t("Task title")}
         />
       </div>
 
       <div>
         <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-2">
-          Description <span className="text-gray-400 font-normal">(supports Markdown - Ctrl+B bold, Ctrl+I italic)</span>
+          {t("Description")} <span className="text-gray-400 font-normal">{t("(supports Markdown - Ctrl+B bold, Ctrl+I italic)")}</span>
         </label>
         <textarea
           ref={descriptionRef}
@@ -159,14 +161,14 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
           onKeyDown={handleKeyDown}
           rows={5}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition resize-none text-gray-700 placeholder:text-gray-400 font-mono text-sm"
-          placeholder="- Add bullet points&#10;- **Bold** and *italic* text&#10;- # Headers&#10;- Links: [text](url)"
+          placeholder={t("- Add bullet points\n- **Bold** and *italic* text\n- # Headers\n- Links: [text](url)")}
         />
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label htmlFor="priority" className="block text-sm font-medium text-gray-700 mb-2">
-            Priority
+            {t("Priority")}
           </label>
           <select
             id="priority"
@@ -174,16 +176,16 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
             onChange={(e) => setPriority(e.target.value)}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700"
           >
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="none">None</option>
+            <option value="high">{t("High")}</option>
+            <option value="medium">{t("Medium")}</option>
+            <option value="low">{t("Low")}</option>
+            <option value="none">{t("None")}</option>
           </select>
         </div>
 
         <div>
           <label htmlFor="dueDate" className="block text-sm font-medium text-gray-700 mb-2">
-            Due Date
+            {t("Due Date")}
           </label>
           <input
             id="dueDate"
@@ -198,7 +200,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label htmlFor="timeEstimateMin" className="block text-sm font-medium text-gray-700 mb-2">
-            Time estimate <span className="text-gray-400 font-normal">(min)</span>
+            {t("Time estimate")} <span className="text-gray-400 font-normal">{t("(min)")}</span>
           </label>
           <input
             id="timeEstimateMin"
@@ -206,14 +208,14 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
             min="1"
             value={timeEstimateMin}
             onChange={(e) => setTimeEstimateMin(e.target.value)}
-            placeholder="e.g. 60"
+            placeholder={t("e.g. 60")}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400"
           />
         </div>
 
         <div>
           <label htmlFor="estimatedPomos" className="block text-sm font-medium text-gray-700 mb-2">
-            Est. pomodoros
+            {t("Est. pomodoros")}
           </label>
           <input
             id="estimatedPomos"
@@ -221,7 +223,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
             min="1"
             value={estimatedPomos}
             onChange={(e) => setEstimatedPomos(e.target.value)}
-            placeholder="e.g. 3"
+            placeholder={t("e.g. 3")}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400"
           />
         </div>
@@ -229,7 +231,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
 
       <div>
         <label htmlFor="list" className="block text-sm font-medium text-gray-700 mb-2">
-          List
+          {t("List")}
         </label>
         <select
           id="list"
@@ -237,7 +239,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
           onChange={(e) => setListId(e.target.value)}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700"
         >
-          <option value="">Inbox</option>
+          <option value="">{t("Inbox")}</option>
           {lists.map((l) => (
             <option key={l.id} value={l.id}>
               {l.name}
@@ -249,7 +251,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       {goals.length > 0 && (
         <div>
           <label htmlFor="goal" className="block text-sm font-medium text-gray-700 mb-2">
-            Goal
+            {t("Goal")}
           </label>
           <select
             id="goal"
@@ -257,7 +259,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
             onChange={(e) => setGoalId(e.target.value)}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700"
           >
-            <option value="">No goal</option>
+            <option value="">{t("No goal")}</option>
             {goals.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.icon} {g.title}
@@ -269,21 +271,21 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
 
       <div>
         <label htmlFor="tags" className="block text-sm font-medium text-gray-700 mb-2">
-          Tags <span className="text-gray-400 font-normal">(comma-separated)</span>
+          {t("Tags")} <span className="text-gray-400 font-normal">{t("(comma-separated)")}</span>
         </label>
         <input
           id="tags"
           type="text"
           value={tags}
           onChange={(e) => setTags(e.target.value)}
-          placeholder="work, urgent"
+          placeholder={t("work, urgent")}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400"
         />
       </div>
 
       <div>
         <label htmlFor="recurrence" className="block text-sm font-medium text-gray-700 mb-2">
-          Repeat
+          {t("Repeat")}
         </label>
         <RepeatFields
           id="recurrence"
@@ -310,14 +312,14 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
           onClick={onClose}
           className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
         >
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           type="submit"
           disabled={loading}
           className="flex-1 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
-          {loading ? "Creating..." : "Create Task"}
+          {t(loading ? "Creating..." : "Create Task")}
         </button>
       </div>
     </form>

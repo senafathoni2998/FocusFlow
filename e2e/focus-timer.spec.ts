@@ -16,7 +16,7 @@ test.afterAll(async () => {
 
 /** Through the menu, as people do: the page changes without being loaded anew. */
 async function open(page: Page, name: "Tasks" | "Goals") {
-  await page.getByRole("button", { name: new RegExp(`${name}$`) }).click()
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name }).click()
   await page.waitForURL(`**/${name.toLowerCase()}`)
 }
 

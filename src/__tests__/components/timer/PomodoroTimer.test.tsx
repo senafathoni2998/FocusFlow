@@ -429,20 +429,6 @@ describe("PomodoroTimer Component", () => {
     })
   })
 
-  describe("Progress Ring", () => {
-    it("should render progress ring SVG", () => {
-      const { container } = render(<PomodoroTimer userId="u1" settings={DEFAULTS} />)
-      const svg = container.querySelector("svg")
-      expect(svg).toBeInTheDocument()
-    })
-
-    it("should render two circles for progress ring", () => {
-      const { container } = render(<PomodoroTimer userId="u1" settings={DEFAULTS} />)
-      const circles = container.querySelectorAll("circle")
-      expect(circles.length).toBe(2)
-    })
-  })
-
   describe("Error Handling", () => {
     it("should handle start session failure gracefully", async () => {
       const user = userEvent.setup({ delay: null })

@@ -4,6 +4,7 @@ import HabitCheckIn from "@/components/habits/HabitCheckIn"
 import { useHabitCheckIn } from "@/hooks/useHabitCheckIn"
 import { computeHabitStats, isScheduledDay } from "@/lib/habitStats"
 import type { Habit } from "@/types/habit"
+import { useT } from "@/lib/i18n/client"
 
 interface TodayHabitsProps {
   habits: Habit[]
@@ -14,6 +15,7 @@ interface TodayHabitsProps {
 
 /** The habits of the day. */
 export default function TodayHabits({ habits: fromServer, today, say }: TodayHabitsProps) {
+  const t = useT()
   const { habits, checkIn, busyId } = useHabitCheckIn(fromServer, say)
   // The same on the server and here, so that both draw the same.
   const date = new Date(`${today}T00:00`)
@@ -23,7 +25,7 @@ export default function TodayHabits({ habits: fromServer, today, say }: TodayHab
   return (
     <section aria-labelledby="today-habits">
       <h2 id="today-habits" className="font-semibold text-gray-900 mb-2">
-        Habits
+        {t("Habits")}
       </h2>
       <ul className="bg-white rounded-lg border border-gray-200 divide-y divide-gray-100">
         {due.map((habit) => {
@@ -42,9 +44,7 @@ export default function TodayHabits({ habits: fromServer, today, say }: TodayHab
                     </span>
                   )}
                   {habit.frequencyType === "weekly" && (
-                    <span>
-                      {weeklyProgress}/{habit.weeklyTarget} this week
-                    </span>
+                    <span>{t("{done}/{target} this week", { done: weeklyProgress, target: habit.weeklyTarget })}</span>
                   )}
                 </p>
               </div>

@@ -19,6 +19,15 @@
 self.addEventListener("install", () => self.skipWaiting())
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()))
 
+// What this file says itself. It has no page to ask, and goes by the language of the browser.
+const INDONESIAN = {
+  Task: "Tugas",
+  "FocusFlow reminder": "Pengingat FocusFlow",
+  "In 10 minutes": "10 menit lagi",
+  "Background reminders are working.": "Pengingat di latar belakang berfungsi.",
+}
+const say = (text) => (/^(id|in)\b/i.test(self.navigator?.language ?? "") && INDONESIAN[text]) || text
+
 self.addEventListener("push", (event) => {
   // A push with no body, or a body that is not the JSON we send, still deserves
   // a notification: on most browsers a push event that shows nothing at all
@@ -31,12 +40,12 @@ self.addEventListener("push", (event) => {
     data = {}
   }
 
-  const title = data.title || "Task"
+  const title = data.type === "test" ? say(data.title || "Task") : data.title || say("Task")
   const taskId = data.taskId || null
   const reminderId = data.reminderId || null
   // A test push is not a reminder, and heading it "FocusFlow reminder" would
   // teach the user to expect a task that is not there.
-  const heading = data.type === "test" ? "FocusFlow" : "FocusFlow reminder"
+  const heading = data.type === "test" ? "FocusFlow" : say("FocusFlow reminder")
 
   event.waitUntil(
     self.registration.showNotification(heading, {
@@ -52,7 +61,7 @@ self.addEventListener("push", (event) => {
       tag: taskId ? `task-${taskId}` : undefined,
       renotify: Boolean(taskId),
       data: { taskId, reminderId },
-      actions: reminderId ? [{ action: "snooze", title: "In 10 minutes" }] : [],
+      actions: reminderId ? [{ action: "snooze", title: say("In 10 minutes") }] : [],
       // Not `requireInteraction`: a reminder that will not go away until clicked
       // is an alarm, and nobody asked for an alarm.
     }),

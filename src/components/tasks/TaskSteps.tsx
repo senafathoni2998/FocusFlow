@@ -6,6 +6,7 @@ import { answered } from "@/lib/answered"
 import { sayError } from "@/lib/note"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 import type { Task } from "@/types/task"
+import { clientT, useT } from "@/lib/i18n/client"
 
 interface TaskStepsProps {
   task: Task
@@ -26,6 +27,7 @@ export interface TypedStep {
 
 /** The steps of a task: tick off, delete, add, or have the AI suggest some. */
 export default function TaskSteps({ task, steps, asked, onChanged, typed: outside }: TaskStepsProps) {
+  const t = useT()
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -40,7 +42,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
     const res = await answered(sent)
     setBusy(false)
     // By name: the next one may have been typed over it already.
-    const refused = res.error && toAdd ? `"${toAdd}" was not added. ${res.error}` : res.error
+    const refused = res.error && toAdd ? t('"{title}" was not added. {error}', { title: toAdd, error: t.said(res.error) }) : res.error
     const wrong = [before, refused].filter(Boolean).join(" ")
     setError(wrong)
     if (!("unreachable" in res)) onChanged()
@@ -89,7 +91,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
       const title = left.current
       if (!title) return
       void answered(createTask({ title, parentTaskId: task.id, listId: listId.current ?? undefined })).then(({ error }) => {
-        if (error) sayError(`"${title}" was not added. ${error}`)
+        if (error) sayError(clientT()('"{title}" was not added. {error}', { title, error: clientT().said(error) }))
         else dispatchTaskUpdate("task-updated")
       })
     },
@@ -144,7 +146,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
     if (created.size > 0) onChanged()
     // Without those that are there by now, or trying again would make them twice.
     setSuggestions((prev) => (failure ? prev.filter((s) => !created.has(s.title)) : []))
-    if (failure) setError(created.size > 0 ? `Added ${created.size}, but couldn't add the rest: ${failure}` : failure)
+    if (failure) setError(created.size > 0 ? t("Added {n}, but couldn't add the rest: {error}", { n: created.size, error: t.said(failure) }) : failure)
   }
 
   const done = steps.filter((s) => s.status === "completed").length
@@ -152,7 +154,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
   return (
     <section aria-labelledby="task-steps">
       <h3 id="task-steps" className="text-sm font-medium text-gray-700">
-        Steps{" "}
+        {t("Steps")}{" "}
         {steps.length > 0 && (
           <span className="font-normal text-gray-600">
             {done}/{steps.length}
@@ -184,7 +186,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
             <button
               type="button"
               onClick={() => change(deleteTask(step.id))}
-              aria-label={`Delete step ${step.title}`}
+              aria-label={t("Delete step {title}", { title: step.title })}
               className="p-1.5 text-gray-500 hover:text-danger-600 text-xs"
             >
               ✕
@@ -200,8 +202,8 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
           onKeyDown={(e) => {
             if (e.key === "Enter") void add()
           }}
-          placeholder="Add a step"
-          aria-label="Add a step"
+          placeholder={t("Add a step")}
+          aria-label={t("Add a step")}
           className="flex-1 min-w-0 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none text-gray-800 placeholder:text-gray-500"
         />
         <button
@@ -210,7 +212,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
           disabled={busy || !typed.trim()}
           className="px-3 py-1.5 text-sm text-primary-700 rounded-lg hover:bg-primary-50 disabled:opacity-50"
         >
-          Add
+          {t("Add")}
         </button>
         <button
           type="button"
@@ -219,13 +221,13 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
           aria-busy={suggesting}
           className="px-3 py-1.5 text-sm text-primary-700 rounded-lg hover:bg-primary-50 disabled:opacity-50 whitespace-nowrap"
         >
-          {suggesting ? "Thinking…" : "✨ Suggest"}
+          {suggesting ? t("Thinking…") : `✨ ${t("Suggest")}`}
         </button>
       </div>
 
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger-700">
-          {error}
+          {t.said(error)}
         </p>
       )}
 
@@ -255,7 +257,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
               disabled={addingAll || suggesting || suggestions.every((s) => !s.checked)}
               className="px-3 py-1.5 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
             >
-              {addingAll ? "Adding…" : `Add ${suggestions.filter((s) => s.checked).length} selected`}
+              {addingAll ? t("Adding…") : t("Add {n} selected", { n: suggestions.filter((s) => s.checked).length })}
             </button>
             <button
               type="button"
@@ -266,7 +268,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
               disabled={addingAll}
               className="px-3 py-1.5 text-sm text-gray-700 rounded-lg hover:bg-white disabled:opacity-50"
             >
-              Dismiss
+              {t("Dismiss")}
             </button>
           </div>
         </div>

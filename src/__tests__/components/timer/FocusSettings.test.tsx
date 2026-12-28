@@ -106,9 +106,8 @@ describe("the timer", () => {
     const { container } = render(<PomodoroTimer userId="u1" settings={mine} />)
     await wait(0)
     expect(clock()).toBe("12:30")
-    const ring = container.querySelectorAll("circle")[1]
     // Half of 25 minutes, not a quarter of 50.
-    expect(Number(ring.getAttribute("stroke-dashoffset")) / Number(ring.getAttribute("stroke-dasharray"))).toBeCloseTo(0.5)
+    expect(container.querySelector("[data-part]")).toHaveAttribute("data-part", "0.50")
   })
 })
 

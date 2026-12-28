@@ -5,8 +5,8 @@ import { saveSettings } from "@/app/actions/settings"
 import NumberField from "@/components/ui/NumberField"
 import SaveState from "@/components/ui/SaveState"
 import { useAutosave } from "@/hooks/useAutosave"
-import { formatMinutes } from "@/lib/duration"
 import { FOCUS_MAX, type UserSettings } from "@/lib/userSettings"
+import { useT } from "@/lib/i18n/client"
 
 type Key = keyof typeof FOCUS_MAX
 
@@ -31,6 +31,7 @@ interface FocusSettingsFormProps {
 
 /** How long sessions are, and how much is enough for a day. Saved while it is changed. */
 export default function FocusSettingsForm({ settings: fromServer, onChange }: FocusSettingsFormProps) {
+  const t = useT()
   const [settings, setSettings] = useState(fromServer)
   const [typed, setTyped] = useState(
     () => Object.fromEntries(FIELDS.map(([key]) => [key, String(fromServer[key] ?? "")])) as Record<Key, string>,
@@ -54,18 +55,18 @@ export default function FocusSettingsForm({ settings: fromServer, onChange }: Fo
       {FIELDS.map(([key, label]) => (
         <NumberField
           key={key}
-          label={label}
+          label={t(label)}
           value={typed[key]}
           onChange={(text) => change(key, text)}
           min={1}
           max={FOCUS_MAX[key]}
-          wrong={isWrong(key) && `1 to ${FOCUS_MAX[key]} minutes`}
+          wrong={isWrong(key) && t("1 to {max} minutes", { max: FOCUS_MAX[key] })}
           unit={
-            key !== "focusGoalMin" ? "minutes" : goal ? `minutes, or ${formatMinutes(goal)}` : "minutes, or empty for no goal"
+            key !== "focusGoalMin" ? t("minutes") : goal ? t("minutes, or {time}", { time: t.minutes(goal) }) : t("minutes, or empty for no goal")
           }
         />
       ))}
-      <SaveState {...saving} wrong={FIELDS.some(([key]) => isWrong(key)) ? "One of these is not saved." : ""} />
+      <SaveState {...saving} wrong={FIELDS.some(([key]) => isWrong(key)) ? t("One of these is not saved.") : ""} />
     </div>
   )
 }

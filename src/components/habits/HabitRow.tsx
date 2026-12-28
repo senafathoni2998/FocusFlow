@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import type { Habit } from "@/types/habit"
 import { computeHabitStats } from "@/lib/habitStats"
 import HabitCheckIn from "./HabitCheckIn"
+import { useT } from "@/lib/i18n/client"
 
 interface HabitRowProps {
   habit: Habit
@@ -15,6 +16,7 @@ interface HabitRowProps {
 }
 
 export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDetail, busy }: HabitRowProps) {
+  const t = useT()
   // "Today"-relative stats depend on the local clock, which the server (UTC)
   // can't know — compute them only after mount so SSR and hydration agree.
   const [mounted, setMounted] = useState(false)
@@ -30,8 +32,6 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
   const monthlyRate = mounted ? stats.monthlyRate : 0
   const weeklyProgress = mounted ? stats.weeklyProgress : 0
   const todayDone = mounted && stats.todayDone
-  // Streak unit is frequency-derived (clock-free), so it's safe before mount.
-  const streakSuffix = stats.streakUnit === "week" ? "w" : "d"
 
   return (
     <div className="flex items-center gap-3 bg-white rounded-lg border border-gray-200 p-3 hover:shadow-sm transition">
@@ -48,18 +48,17 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
           {habit.name}
         </button>
         <div className="text-xs text-gray-500 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          <span className="tabular-nums">🔥 {currentStreak}{streakSuffix}</span>
+          {/* Streak unit is frequency-derived (clock-free), so it's safe before mount. */}
+          <span className="tabular-nums">🔥 {t(stats.streakUnit === "week" ? "{n}w" : "{n}d", { n: currentStreak })}</span>
           {isWeekly && (
-            <span className="tabular-nums">
-              {weeklyProgress}/{habit.weeklyTarget} this week
-            </span>
+            <span className="tabular-nums">{t("{done}/{target} this week", { done: weeklyProgress, target: habit.weeklyTarget })}</span>
           )}
           {isAmount && (
             <span className="tabular-nums">
               {todayAmount}/{target} {habit.unit ?? ""}
             </span>
           )}
-          <span className="text-gray-400 tabular-nums">{monthlyRate}% this month</span>
+          <span className="text-gray-400 tabular-nums">{t("{n}% this month", { n: monthlyRate })}</span>
         </div>
       </div>
 
@@ -74,10 +73,10 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
 
       <div className="flex gap-2 text-sm">
         <button type="button" onClick={onEdit} className="text-primary-600 hover:text-primary-800">
-          Edit
+          {t("Edit")}
         </button>
         <button type="button" onClick={onDelete} className="text-danger-600 hover:text-danger-800">
-          Delete
+          {t("Delete")}
         </button>
       </div>
     </div>

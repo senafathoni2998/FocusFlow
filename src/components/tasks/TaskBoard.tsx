@@ -21,6 +21,8 @@ import { CSS } from "@dnd-kit/utilities"
 import TaskCard from "./TaskCard"
 import type { Task } from "@/types/task"
 import { ORDER_STEP } from "@/lib/taskConstants"
+import { useT } from "@/lib/i18n/client"
+import { dragWords } from "@/lib/dragWords"
 
 /**
  * Controlled Kanban board. Renders the three status columns for whatever
@@ -77,9 +79,10 @@ function DraggableTaskCard({ task, subtasks }: { task: Task; subtasks?: Task[] }
 }
 
 function ColumnHeader({ col, count }: { col: ColumnDef; count: number }) {
+  const t = useT()
   return (
     <div className="flex items-center justify-between mb-4">
-      <h2 className={`font-semibold ${col.titleColor}`}>{col.title}</h2>
+      <h2 className={`font-semibold ${col.titleColor}`}>{t(col.title)}</h2>
       <span className={`${col.countColor} text-xs px-2 py-1 rounded-full`}>{count}</span>
     </div>
   )
@@ -94,8 +97,9 @@ function DndColumn({
   tasks: Task[]
   subtasksByParent?: Record<string, Task[]>
 }) {
+  const t = useT()
   const { setNodeRef } = useDroppable({ id: col.id })
-  const taskIds = tasks.map((t) => t.id)
+  const taskIds = tasks.map((task) => task.id)
 
   return (
     <div ref={setNodeRef} className={`${col.bgColor} rounded-lg p-4 md:min-h-[500px]`}>
@@ -110,7 +114,7 @@ function DndColumn({
             />
           ))}
           {tasks.length === 0 && (
-            <p className="text-gray-500 text-sm text-center py-4">No tasks</p>
+            <p className="text-gray-500 text-sm text-center py-4">{t("No tasks")}</p>
           )}
         </div>
       </SortableContext>
@@ -127,6 +131,7 @@ function StaticColumn({
   tasks: Task[]
   subtasksByParent?: Record<string, Task[]>
 }) {
+  const t = useT()
   return (
     <div className={`${col.bgColor} rounded-lg p-4 md:min-h-[500px]`}>
       <ColumnHeader col={col} count={tasks.length} />
@@ -135,7 +140,7 @@ function StaticColumn({
           <TaskCard key={task.id} task={task} subtasks={subtasksByParent?.[task.id]} />
         ))}
         {tasks.length === 0 && (
-          <p className="text-gray-500 text-sm text-center py-4">No tasks</p>
+          <p className="text-gray-500 text-sm text-center py-4">{t("No tasks")}</p>
         )}
       </div>
     </div>
@@ -149,6 +154,7 @@ export default function TaskBoard({
   reorderable = true,
   subtasksByParent,
 }: TaskBoardProps) {
+  const t = useT()
   const [activeId, setActiveId] = useState<string | null>(null)
 
   const sensors = useSensors(
@@ -188,7 +194,7 @@ export default function TaskBoard({
     const activeIdStr = active.id as string
     const overId = over.id as string
 
-    const activeTaskLocal = tasks.find((t) => t.id === activeIdStr)
+    const activeTaskLocal = tasks.find((task) => task.id === activeIdStr)
     if (!activeTaskLocal) return
 
     // Determine the target column (status)
@@ -270,6 +276,7 @@ export default function TaskBoard({
 
   return (
     <DndContext
+      accessibility={dragWords(t)}
       sensors={sensors}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}

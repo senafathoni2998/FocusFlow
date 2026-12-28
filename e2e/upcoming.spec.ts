@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
-import { closeDb, seed } from "./support/db"
+import { closeDb, readDue, seed } from "./support/db"
 import { openTask, signIn } from "./support/board"
 
 /** The week as time, where it takes real layout and a real pointer. */
@@ -64,6 +64,7 @@ test("a week that does not fit is arranged, and that can be taken back", async (
   await expect(place(page, 2)).toContainText("ALPHA")
   await expect(place(page, 2)).toContainText("4h of 4h")
   await expect(page.getByRole("region", { name: "Without a day 0" })).toBeVisible()
+  await expect.poll(() => readDue("ALPHA")).toBe(day(2)) // it is shown before it is saved
   await page.reload()
   await expect(place(page, 1)).toContainText("BRAVO")
   await expect(place(page, 1)).not.toContainText("ALPHA")
@@ -101,11 +102,13 @@ for (const width of [360, 768, 1024, 1366]) {
     expect(menu.x + menu.width).toBeLessThanOrEqual(width)
     await page.keyboard.press("Escape")
 
-    // The menu bar has a page more than before.
+    // The menu is beside the page, with all there is in it on one line each.
     if (width >= 1024) {
-      const last = (await page.getByRole("button", { name: "Sign Out" }).boundingBox())!
-      expect(last.x + last.width).toBeLessThanOrEqual(width)
-      expect(last.height).toBeLessThan(48) // on one line
+      const items = page.getByRole("navigation", { name: "Pages" }).locator("a, button")
+      for (const { width: wide, height } of await items.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()))) {
+        expect(wide).toBeLessThanOrEqual(88)
+        expect(height).toBeLessThan(60)
+      }
       const panel = await openTask(page, "BRAVO")
       const today = (await place(page, 0).boundingBox())!
       expect(today.x + today.width).toBeLessThanOrEqual((await panel.boundingBox())!.x)

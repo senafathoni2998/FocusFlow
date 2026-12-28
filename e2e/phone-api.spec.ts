@@ -25,6 +25,22 @@ test("a repeating task is finished on the phone and taken back", async ({ reques
   expect((await undo()).status()).toBe(409)
 })
 
+test("a task whose deletion was asked for twice can still be brought back", async ({ request }) => {
+  await seed([
+    { title: "Meeting", order: 1 },
+    { title: "Agenda", order: 2, stepOf: "Meeting" },
+  ])
+  const headers = await signInAsPhone(request)
+  const remove = (id = "e2e-meeting") => request.delete(`/api/v1/tasks/${id}`, { headers })
+  const { trashId } = await (await remove()).json()
+  expect(await (await remove()).json()).toEqual({ success: true, trashId }) // the first answer got lost
+  expect((await remove("e2e-agenda")).status()).toBe(404) // it went with its task, and comes back with it
+  expect((await remove("nobody's")).status()).toBe(404)
+
+  expect((await request.post(`/api/v1/trash/${trashId}/restore`, { headers })).status()).toBe(200)
+  expect((await readColumn()).map(([title]) => title)).toEqual(["Meeting", "Agenda"])
+})
+
 test("one of a series is moved on the phone, and the series is not", async ({ request }) => {
   await seed([
     { title: "Meeting", order: 1, due: "2026-12-28", repeats: "weekly" },

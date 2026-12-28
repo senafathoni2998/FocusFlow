@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Card from "@/components/ui/Card"
 import { answered } from "@/lib/answered"
+import { useT } from "@/lib/i18n/client"
 import {
   countsOf,
   countsText,
@@ -24,6 +25,7 @@ const send = async (body: string): Promise<Imported | { error: string }> => {
 
 /** Add what a downloaded file holds (DataExportCard) to this account. */
 export default function ImportCard() {
+  const t = useT()
   const router = useRouter()
   const [chosen, setChosen] = useState<{ body: string; counts: Counts } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -59,14 +61,15 @@ export default function ImportCard() {
 
   return (
     <Card className="mt-6 p-6">
-      <h2 className="text-lg font-semibold text-gray-900">Import</h2>
+      <h2 className="text-lg font-semibold text-gray-900">{t("Import")}</h2>
       <p className="mt-1 text-sm text-gray-600">
-        Add the tasks, lists, habits and the rest of a file from “Download my data” to this account.
-        Nothing here is changed or deleted, and what is there already is not added again.
+        {t(
+          "Add the tasks, lists, habits and the rest of a file from “Download my data” to this account. Nothing here is changed or deleted, and what is there already is not added again.",
+        )}
       </p>
 
       <label className="mt-4 block text-sm font-medium text-gray-700">
-        Export file
+        {t("Export file")}
         <input
           type="file"
           accept=".json,application/json"
@@ -81,33 +84,37 @@ export default function ImportCard() {
 
       {chosen && (
         <>
-          <p className="mt-3 text-sm text-gray-700">In this file: {countsText(chosen.counts) || "nothing"}.</p>
+          <p className="mt-3 text-sm text-gray-700">
+            {t("In this file: {what}.", { what: countsText(chosen.counts, t) || t("nothing") })}
+          </p>
           <button
             type="button"
             onClick={add}
             disabled={busy}
             className="mt-3 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
           >
-            {busy ? "Adding…" : "Add to this account"}
+            {busy ? t("Adding…") : t("Add to this account")}
           </button>
         </>
       )}
       {error && (
         <p role="alert" className="mt-3 text-sm text-danger-700">
-          {error}
+          {t.said(error)}
         </p>
       )}
       {done && (
         <div role="status" className="mt-3 text-sm text-gray-700">
           <p className="text-success-700">
-            {countsText(done.added) ? `Added ${countsText(done.added)}.` : "Nothing new to add."}
+            {countsText(done.added, t) ? t("Added {what}.", { what: countsText(done.added, t) }) : t("Nothing new to add.")}
           </p>
-          {countsText(done.already) && <p>There already: {countsText(done.already)}.</p>}
+          {countsText(done.already, t) && <p>{t("There already: {what}.", { what: countsText(done.already, t) })}</p>}
           {done.unreadable > 0 && (
             <p>
-              {done.unreadable === 1
-                ? "1 entry could not be read and was left out."
-                : `${done.unreadable} entries could not be read and were left out.`}
+              {t.count(
+                done.unreadable,
+                "1 entry could not be read and was left out.",
+                "{n} entries could not be read and were left out.",
+              )}
             </p>
           )}
         </div>

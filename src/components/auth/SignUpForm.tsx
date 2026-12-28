@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation"
 import { useSession } from "next-auth/react"
 import { useEffect } from "react"
 import { HOME } from "@/lib/home"
+import { useT } from "@/lib/i18n/client"
 
 export default function SignUpForm() {
   const router = useRouter()
+  const t = useT()
   const { data: session, status } = useSession()
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
@@ -25,7 +27,7 @@ export default function SignUpForm() {
   if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-gray-600">Loading...</div>
+        <div className="text-gray-600">{t("Loading...")}</div>
       </div>
     )
   }
@@ -62,22 +64,22 @@ export default function SignUpForm() {
       <div className="max-w-md w-full">
         <div className="bg-white rounded-lg shadow-md p-8">
           <h1 className="text-3xl font-bold text-center text-gray-900 mb-2">
-            Create Account
+            {t("Create Account")}
           </h1>
           <p className="text-center text-gray-600 mb-8">
-            Start your productivity journey with FocusFlow
+            {t("Start your productivity journey with FocusFlow")}
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             {error && (
               <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">
-                {error}
+                {t.said(error)}
               </div>
             )}
 
             <div>
               <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
-                Name (Optional)
+                {t("Name (Optional)")}
               </label>
               <input
                 id="name"
@@ -85,13 +87,13 @@ export default function SignUpForm() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400"
-                placeholder="John Doe"
+                placeholder={t("John Doe")}
               />
             </div>
 
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-                Email
+                {t("Email")}
               </label>
               <input
                 id="email"
@@ -100,13 +102,13 @@ export default function SignUpForm() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400"
-                placeholder="you@example.com"
+                placeholder={t("you@example.com")}
               />
             </div>
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
-                Password
+                {t("Password")}
               </label>
               <input
                 id="password"
@@ -119,7 +121,7 @@ export default function SignUpForm() {
                 placeholder="••••••••"
               />
               <p className="mt-1 text-xs text-gray-500">
-                Must be at least 6 characters
+                {t("Must be at least 6 characters")}
               </p>
             </div>
 
@@ -128,14 +130,14 @@ export default function SignUpForm() {
               disabled={loading}
               className="w-full bg-primary-600 text-white py-3 rounded-lg hover:bg-primary-700 focus:ring-4 focus:ring-primary-200 disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
             >
-              {loading ? "Creating account..." : "Create Account"}
+              {t(loading ? "Creating account..." : "Create Account")}
             </button>
           </form>
 
           <p className="mt-6 text-center text-sm text-gray-600">
-            Already have an account?{" "}
+            {t("Already have an account?")}{" "}
             <a href="/auth/signin" className="text-primary-600 hover:text-primary-700 font-medium">
-              Sign in
+              {t("Sign in")}
             </a>
           </p>
         </div>

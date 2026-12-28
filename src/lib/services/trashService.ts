@@ -52,6 +52,16 @@ export async function moveToTrash(userId: string, id: string) {
   return { trashId: kept.id, taskIds: tasks.map((t) => t.id) }
 }
 
+/** Where a task that was deleted before is. A phone asks again when the answer got lost. */
+export async function trashIdOf(userId: string, id: string) {
+  const kept = await prisma.trash.findFirst({
+    where: { userId, deletedAt: { gte: tooOld() }, tasks: { path: ["0", "id"], equals: id } },
+    orderBy: { deletedAt: "desc" },
+    select: { id: true },
+  })
+  return kept?.id
+}
+
 const tooOld = () => new Date(Date.now() - DAYS * 24 * 60 * 60_000)
 
 /** What can still be restored, the last one first. */

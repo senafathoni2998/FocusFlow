@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import type { Task } from "@/types/task"
 import { isTerminalStatus } from "@/lib/taskConstants"
 import TaskCard from "./TaskCard"
+import { useT } from "@/lib/i18n/client"
 
 interface TaskMatrixViewProps {
   tasks: Task[]
@@ -44,17 +45,18 @@ function daysUntil(due: Date, now: Date): number {
  * renders a skeleton until `now` is set (no hydration mismatch).
  */
 export default function TaskMatrixView({ tasks, now, subtasksByParent }: TaskMatrixViewProps) {
+  const t = useT()
   const groups = useMemo(() => {
     const g: Record<QuadKey, Task[]> = { doFirst: [], schedule: [], delegate: [], later: [] }
     if (!now) return g
-    for (const t of tasks) {
-      if (isTerminalStatus(t.status)) continue // the matrix is about what to do
-      const important = t.priority === "high"
-      const urgent = t.dueDate != null && daysUntil(new Date(t.dueDate), now) <= URGENT_WITHIN_DAYS
-      if (urgent && important) g.doFirst.push(t)
-      else if (important) g.schedule.push(t)
-      else if (urgent) g.delegate.push(t)
-      else g.later.push(t)
+    for (const task of tasks) {
+      if (isTerminalStatus(task.status)) continue // the matrix is about what to do
+      const important = task.priority === "high"
+      const urgent = task.dueDate != null && daysUntil(new Date(task.dueDate), now) <= URGENT_WITHIN_DAYS
+      if (urgent && important) g.doFirst.push(task)
+      else if (important) g.schedule.push(task)
+      else if (urgent) g.delegate.push(task)
+      else g.later.push(task)
     }
     return g
   }, [tasks, now])
@@ -79,21 +81,21 @@ export default function TaskMatrixView({ tasks, now, subtasksByParent }: TaskMat
             className={`rounded-xl border border-gray-200 border-t-4 ${q.accent} bg-white p-4`}
           >
             <div className="flex items-center gap-2 mb-3">
-              <h2 className="font-semibold text-gray-900">{q.title}</h2>
-              <span className="text-xs text-gray-400">{q.subtitle}</span>
+              <h2 className="font-semibold text-gray-900">{t(q.title)}</h2>
+              <span className="text-xs text-gray-400">{t(q.subtitle)}</span>
               <span className={`ml-auto text-xs px-2 py-0.5 rounded-full tabular-nums ${q.badge}`}>
                 {quadTasks.length}
               </span>
             </div>
             {quadTasks.length === 0 ? (
-              <p className="text-sm text-gray-400 py-6 text-center">Nothing here.</p>
+              <p className="text-sm text-gray-400 py-6 text-center">{t("Nothing here.")}</p>
             ) : (
               <div className="space-y-3">
-                {quadTasks.map((t) => (
+                {quadTasks.map((task) => (
                   <TaskCard
-                    key={t.id}
-                    task={t}
-                    subtasks={subtasksByParent?.[t.id]}
+                    key={task.id}
+                    task={task}
+                    subtasks={subtasksByParent?.[task.id]}
                   />
                 ))}
               </div>

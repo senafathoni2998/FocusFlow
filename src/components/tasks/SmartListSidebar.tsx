@@ -10,6 +10,7 @@ import {
 import { horizonCounts } from "@/lib/taskFilters"
 import { isTerminalStatus } from "@/lib/taskConstants"
 import type { Task, ListSummary, SavedFilterSummary } from "@/types/task"
+import { useT } from "@/lib/i18n/client"
 
 /** Asked for less often than the rest, and there when they are. */
 const FAR: DateHorizon[] = ["thisMonth", "nextMonth", "thisYear", "nextYear"]
@@ -62,6 +63,7 @@ export default function SmartListSidebar({
   onApplyFilter,
   onDeleteFilter,
 }: SmartListSidebarProps) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState("")
@@ -115,10 +117,10 @@ export default function SmartListSidebar({
   const listCounts = useMemo(() => {
     const map = new Map<string, number>()
     let inbox = 0
-    for (const t of tasks) {
-      if (isTerminalStatus(t.status)) continue
-      if (t.listId == null) inbox++
-      else map.set(t.listId, (map.get(t.listId) ?? 0) + 1)
+    for (const task of tasks) {
+      if (isTerminalStatus(task.status)) continue
+      if (task.listId == null) inbox++
+      else map.set(task.listId, (map.get(task.listId) ?? 0) + 1)
     }
     return { map, inbox }
   }, [tasks])
@@ -139,12 +141,12 @@ export default function SmartListSidebar({
   const horizons = HORIZON_ORDER.filter((h) => showAll || h === activeHorizon || !FAR.includes(h))
   const list = lists.find((l) => l.id === activeListId)
   const shown = [
-    activeHorizon !== "all" && HORIZON_LABELS[activeHorizon],
-    activeListId === null ? "Inbox" : list?.name,
+    activeHorizon !== "all" && t(HORIZON_LABELS[activeHorizon]),
+    activeListId === null ? t("Inbox") : list?.name,
   ].filter(Boolean)
 
   return (
-    <nav aria-label="Smart lists" className="lg:w-56 lg:flex-shrink-0">
+    <nav aria-label={t("Smart lists")} className="lg:w-56 lg:flex-shrink-0">
       {/* On a phone it is one line until it is asked for: the tasks are what people came for. */}
       <button
         type="button"
@@ -152,7 +154,7 @@ export default function SmartListSidebar({
         aria-expanded={open}
         className="lg:hidden w-full flex items-center justify-between px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-gray-900"
       >
-        <span className="font-medium truncate">{shown.join(", ") || "All tasks"}</span>
+        <span className="font-medium truncate">{shown.join(", ") || t("All tasks")}</span>
         <span aria-hidden="true" className="text-gray-600">
           {open ? "▴" : "▾"}
         </span>
@@ -178,7 +180,7 @@ export default function SmartListSidebar({
               className={rowClass(active)}
             >
               <span aria-hidden="true">{HORIZON_ICONS[horizon]}</span>
-              <span className="flex-1 text-left">{HORIZON_LABELS[horizon]}</span>
+              <span className="flex-1 text-left">{t(HORIZON_LABELS[horizon])}</span>
               {count != null && count > 0 && (
                 <span
                   className={`text-xs px-1.5 py-0.5 rounded-full tabular-nums ${
@@ -198,13 +200,13 @@ export default function SmartListSidebar({
           aria-expanded={showAll}
           className="px-3 py-1.5 text-left text-sm text-gray-600 hover:text-gray-900"
         >
-          {showAll ? "Fewer dates" : "More dates"}
+          {t(showAll ? "Fewer dates" : "More dates")}
         </button>
 
         {/* Lists */}
         <div className="flex items-center justify-between mt-4 mb-1 px-3">
           <span className="text-sm font-medium text-gray-700">
-            Lists
+            {t("Lists")}
           </span>
           <button
             type="button"
@@ -212,7 +214,7 @@ export default function SmartListSidebar({
               resolvedRef.current = false
               setAdding((v) => !v)
             }}
-            aria-label="New list"
+            aria-label={t("New list")}
             className="text-gray-400 hover:text-primary-600 text-lg leading-none"
           >
             +
@@ -228,7 +230,7 @@ export default function SmartListSidebar({
           className={rowClass(activeListId === null)}
         >
           <span aria-hidden="true">📥</span>
-          <span className="flex-1 text-left">Inbox</span>
+          <span className="flex-1 text-left">{t("Inbox")}</span>
           {listCounts.inbox > 0 && (
             <span
               className={`text-xs px-1.5 py-0.5 rounded-full tabular-nums ${
@@ -271,7 +273,7 @@ export default function SmartListSidebar({
               <button
                 type="button"
                 onClick={() => onEditList(list)}
-                aria-label={`Edit list ${list.name}`}
+                aria-label={t("Edit list {name}", { name: list.name })}
                 className={ASIDE}
               >
                 ⋯
@@ -300,8 +302,8 @@ export default function SmartListSidebar({
               if (!resolvedRef.current) submitNewList()
               resolvedRef.current = false
             }}
-            placeholder="List name…"
-            aria-label="New list name"
+            placeholder={t("List name…")}
+            aria-label={t("New list name")}
             className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
           />
         )}
@@ -309,7 +311,7 @@ export default function SmartListSidebar({
         {/* Saved views */}
         <div className="flex items-center justify-between mt-4 mb-1 px-3">
           <span className="text-sm font-medium text-gray-700">
-            Saved
+            {t("Saved|views")}
           </span>
           <button
             type="button"
@@ -319,8 +321,8 @@ export default function SmartListSidebar({
               setViewName("")
               setSavingView((v) => !v)
             }}
-            aria-label="Save current view"
-            title="Save the current filters as a view"
+            aria-label={t("Save current view")}
+            title={t("Save the current filters as a view")}
             className="text-gray-400 hover:text-primary-600 text-lg leading-none"
           >
             +
@@ -329,7 +331,7 @@ export default function SmartListSidebar({
 
         {savedFilters.length === 0 && !savingView && (
           <p className="px-3 text-xs text-gray-400">
-            Filter your tasks, then save the view.
+            {t("Filter your tasks, then save the view.")}
           </p>
         )}
 
@@ -350,7 +352,7 @@ export default function SmartListSidebar({
               <button
                 type="button"
                 onClick={() => onDeleteFilter(f.id)}
-                aria-label={`Delete saved view ${f.name}`}
+                aria-label={t("Delete saved view {name}", { name: f.name })}
                 className={ASIDE}
               >
                 ✕
@@ -384,12 +386,12 @@ export default function SmartListSidebar({
                 if (!savedResolvedRef.current) submitSaveView()
                 savedResolvedRef.current = false
               }}
-              placeholder="View name…"
-              aria-label="Saved view name"
+              placeholder={t("View name…")}
+              aria-label={t("Saved view name")}
               className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
             />
             {saveError && (
-              <span className="px-3 text-xs text-danger-600">{saveError}</span>
+              <span className="px-3 text-xs text-danger-600">{t.said(saveError)}</span>
             )}
           </div>
         )}

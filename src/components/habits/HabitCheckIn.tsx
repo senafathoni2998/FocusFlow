@@ -1,6 +1,7 @@
 "use client"
 
 import type { Habit } from "@/types/habit"
+import { useT } from "@/lib/i18n/client"
 
 const FILL: Record<string, string> = {
   primary: "bg-primary-500",
@@ -21,6 +22,7 @@ interface HabitCheckInProps {
 
 /** What ticks a habit off for today: one button, or two for an amount. */
 export default function HabitCheckIn({ habit, todayAmount, todayDone, onCheckIn, waiting, busy }: HabitCheckInProps) {
+  const t = useT()
   const fill = FILL[habit.color] ?? FILL.primary
 
   if (habit.goalType === "amount") {
@@ -30,7 +32,7 @@ export default function HabitCheckIn({ habit, todayAmount, todayDone, onCheckIn,
           type="button"
           onClick={() => onCheckIn(-1)}
           disabled={busy || waiting || todayAmount <= 0}
-          aria-label={`Decrease ${habit.name}`}
+          aria-label={t("Decrease {name}", { name: habit.name })}
           className="w-8 h-8 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200 disabled:opacity-40 leading-none"
         >
           −
@@ -39,7 +41,7 @@ export default function HabitCheckIn({ habit, todayAmount, todayDone, onCheckIn,
           type="button"
           onClick={() => onCheckIn(1)}
           disabled={busy}
-          aria-label={`Increase ${habit.name}`}
+          aria-label={t("Increase {name}", { name: habit.name })}
           className={`w-8 h-8 rounded-full text-white leading-none ${fill} disabled:opacity-50`}
         >
           +
@@ -53,7 +55,7 @@ export default function HabitCheckIn({ habit, todayAmount, todayDone, onCheckIn,
       type="button"
       onClick={() => onCheckIn(todayDone ? -todayAmount || -1 : 1)}
       disabled={busy || waiting}
-      aria-label={`${todayDone ? "Undo today" : "Mark done today"}: ${habit.name}`}
+      aria-label={t(todayDone ? "Undo today: {name}" : "Mark done today: {name}", { name: habit.name })}
       aria-pressed={todayDone}
       className={`w-9 h-9 rounded-full flex items-center justify-center border-2 transition disabled:opacity-50 ${
         todayDone

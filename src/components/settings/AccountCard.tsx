@@ -8,12 +8,14 @@ import SaveState from "@/components/ui/SaveState"
 import { useAutosave } from "@/hooks/useAutosave"
 import { answered } from "@/lib/answered"
 import { currentEndpoint } from "@/lib/pushClient"
+import { useT } from "@/lib/i18n/client"
 
 const FIELD = "block w-full max-w-sm mt-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800"
 const LABEL = "block text-sm font-medium text-gray-700"
 
 /** Who it is, and what to do when somebody else may know the password or have the phone. */
 export default function AccountCard({ name: fromServer, email }: { name: string; email: string }) {
+  const t = useT()
   const [name, setName] = useState(fromServer)
   const saving = useAutosave<{ name: string }>({ name: name.trim() }, saveSettings)
   const [password, setPassword] = useState("")
@@ -30,16 +32,16 @@ export default function AccountCard({ name: fromServer, email }: { name: string;
     if (error) return setSaid({ text: error, error: true })
     setPassword("")
     setNewPassword("")
-    setSaid({ text: `${changed ? "Your password is changed. " : ""}Every other device is signed out.` })
+    setSaid({ text: t(changed ? "Your password is changed. Every other device is signed out." : "Every other device is signed out.") })
   }
 
   return (
     <Card className="mt-6 p-6">
-      <h2 className="text-lg font-semibold text-gray-900">Account</h2>
+      <h2 className="text-lg font-semibold text-gray-900">{t("Account")}</h2>
       <p className="mt-1 text-sm text-gray-600">{email}</p>
 
       <label className={`${LABEL} mt-4`}>
-        Name
+        {t("Name")}
         <input
           type="text"
           autoComplete="name"
@@ -61,7 +63,7 @@ export default function AccountCard({ name: fromServer, email }: { name: string;
         {/* For the password manager, which would keep the new one for nobody. */}
         <input type="email" autoComplete="username" value={email} readOnly hidden />
         <label className={LABEL}>
-          Current password
+          {t("Current password")}
           <input
             type="password"
             autoComplete="current-password"
@@ -71,7 +73,7 @@ export default function AccountCard({ name: fromServer, email }: { name: string;
           />
         </label>
         <label className={LABEL}>
-          New password
+          {t("New password")}
           <input
             type="password"
             autoComplete="new-password"
@@ -87,7 +89,7 @@ export default function AccountCard({ name: fromServer, email }: { name: string;
             disabled={busy || !password || !newPassword}
             className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
           >
-            Change password
+            {t("Change password")}
           </button>
           <button
             type="button"
@@ -95,13 +97,13 @@ export default function AccountCard({ name: fromServer, email }: { name: string;
             disabled={busy || !password}
             className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
-            Only sign out other devices
+            {t("Only sign out other devices")}
           </button>
         </div>
-        <p className="text-sm text-gray-600">Both sign out every other browser and phone. This one stays.</p>
+        <p className="text-sm text-gray-600">{t("Both sign out every other browser and phone. This one stays.")}</p>
         {said && (
           <p role={said.error ? "alert" : "status"} className={`text-sm ${said.error ? "text-danger-700" : "text-success-700"}`}>
-            {said.text}
+            {t.said(said.text)}
           </p>
         )}
       </form>

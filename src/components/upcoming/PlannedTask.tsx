@@ -4,13 +4,11 @@ import { useDraggable } from "@dnd-kit/core"
 import { CSS } from "@dnd-kit/utilities"
 import NotBefore from "@/components/tasks/NotBefore"
 import MoveMenu from "@/components/today/MoveMenu"
-import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
 import { openTask } from "@/lib/openTask"
-import { recurrenceLabel } from "@/lib/recurrence"
-import { shortDay } from "@/lib/today"
 import { timeLeft } from "@/lib/week"
 import type { Task } from "@/types/task"
+import { useT } from "@/lib/i18n/client"
 
 const TITLE = "min-w-0 flex-1 text-left text-sm text-gray-900 break-words hover:underline"
 
@@ -27,6 +25,7 @@ interface PlannedTaskProps {
 export default function PlannedTask({ task, today, was, onMove }: PlannedTaskProps) {
   // Without its `attributes`, which would make a button of all of it: on a keyboard
   // the menu does the same.
+  const t = useT()
   const { setNodeRef, listeners, transform, isDragging } = useDraggable({ id: task.id })
   const minutes = timeLeft(task)
   const day = task.dueDate ? localDayKey(new Date(task.dueDate)) : null
@@ -48,10 +47,16 @@ export default function PlannedTask({ task, today, was, onMove }: PlannedTaskPro
         </div>
       </div>
       <p className="flex flex-wrap gap-x-2 pr-2 pb-1 text-xs text-gray-600">
-        {day && day < today && <span className="text-danger-700">{shortDay(day)}</span>}
-        <span>{minutes === null ? "No time yet" : `${formatMinutes(minutes)}${minutes < task.timeEstimateMin! ? " left" : ""}`}</span>
-        {task.priority === "high" && <span>High priority</span>}
-        {task.recurrence && <span>{recurrenceLabel(task.recurrence)}</span>}
+        {day && day < today && <span className="text-danger-700">{t.day(day)}</span>}
+        <span>
+          {minutes === null
+            ? t("No time yet")
+            : minutes < task.timeEstimateMin!
+              ? t("{time} left", { time: t.minutes(minutes) })
+              : t.minutes(minutes)}
+        </span>
+        {task.priority === "high" && <span>{t("High priority")}</span>}
+        {task.recurrence && <span>{t.repeat(task.recurrence)}</span>}
         <NotBefore task={task} />
         {was && <span className="text-primary-700">{was}</span>}
       </p>
@@ -61,13 +66,14 @@ export default function PlannedTask({ task, today, was, onMove }: PlannedTaskPro
 
 /** A repeating task on a day on which it will be due again. There is nothing to move yet. */
 export function ComesAgain({ task }: { task: Task }) {
+  const t = useT()
   const minutes = timeLeft(task)
   return (
     <li className="flex items-baseline gap-2 border border-dashed border-gray-300 rounded-lg px-3 py-2 text-xs text-gray-600">
       <button type="button" onClick={() => openTask(task.id)} className={TITLE}>
         {task.title}
       </button>
-      <span className="shrink-0">{minutes ? formatMinutes(minutes) : "Repeats"}</span>
+      <span className="shrink-0">{minutes ? t.minutes(minutes) : t("Repeats")}</span>
     </li>
   )
 }

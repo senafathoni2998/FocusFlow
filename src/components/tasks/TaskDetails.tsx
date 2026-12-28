@@ -4,7 +4,6 @@ import { addDays, differenceInCalendarDays } from "date-fns"
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { updateTask } from "@/app/actions/tasks"
 import { useAutosave } from "@/hooks/useAutosave"
-import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
 import { dayFor, repeatOf, type Repeat } from "@/lib/recurrence"
 import { finishTask, removeTask } from "@/lib/taskActions"
@@ -17,6 +16,7 @@ import type { ListSummary, Task } from "@/types/task"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 import RepeatFields from "./RepeatFields"
 import TaskSteps, { type TypedStep } from "./TaskSteps"
+import { useT } from "@/lib/i18n/client"
 
 export interface LoadedTask {
   task: Task
@@ -57,7 +57,7 @@ const PRIORITIES = [
 const dayOf = (date: Date | string | null | undefined) => (date ? localDayKey(new Date(date)) : "")
 /** Not while the year is typed: 2027 is 0002 first, then 0020. */
 const isWhole = (day: string) => day === "" || /^(19|[2-9]\d)\d\d-/.test(day)
-const names = (tags: string) => tags.split(",").map((t) => t.trim()).filter(Boolean)
+const names = (tags: string) => tags.split(",").map((tag) => tag.trim()).filter(Boolean)
 const minutes = (typed: string) => (typed ? parseInt(typed, 10) : null)
 
 /** Put `mark` around what is selected, as Ctrl+B and Ctrl+I do. */
@@ -95,6 +95,7 @@ export default function TaskDetails({
   onClose,
   onGone,
 }: TaskDetailsProps) {
+  const t = useT()
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description ?? "")
   const [status, setStatus] = useState(task.status)
@@ -102,7 +103,7 @@ export default function TaskDetails({
   const [dueDate, setDueDate] = useState(dayOf(task.dueDate))
   const [listId, setListId] = useState(task.listId ?? "")
   const [goalId, setGoalId] = useState(task.goalId ?? "")
-  const [tags, setTags] = useState((task.tags ?? []).map((t) => t.name).join(", "))
+  const [tags, setTags] = useState((task.tags ?? []).map((tag) => tag.name).join(", "))
   /** Without the one that is being typed, or "wo" and "wor" would become tags on the way to "work". */
   const [wholeTags, setWholeTags] = useState(tags)
   const [repeat, setRepeat] = useState(() => repeatOf(task.recurrence))
@@ -201,7 +202,7 @@ export default function TaskDetails({
           type="button"
           onClick={finished ? () => setStatus("todo") : finish}
           disabled={busy}
-          aria-label={`${finished ? "Reopen" : "Finish"} ${task.title}`}
+          aria-label={t(finished ? "Reopen {title}" : "Finish {title}", { title: task.title })}
           className="p-2 shrink-0 group"
         >
           <span
@@ -218,11 +219,11 @@ export default function TaskDetails({
           value={title}
           onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
           rows={Math.max(1, Math.ceil(title.length / 32))}
-          aria-label="Title"
+          aria-label={t("Title")}
           aria-invalid={!title.trim()}
           className="flex-1 min-w-0 py-1.5 text-lg leading-snug font-semibold text-gray-900 bg-transparent resize-none outline-none rounded focus:bg-gray-50"
         />
-        <button type="button" onClick={onClose} aria-label="Close" className="p-2 text-gray-600 hover:text-gray-900">
+        <button type="button" onClick={onClose} aria-label={t("Close")} className="p-2 text-gray-600 hover:text-gray-900">
           ✕
         </button>
       </div>
@@ -231,11 +232,11 @@ export default function TaskDetails({
         {...saving}
         wrong={
           !title.trim()
-            ? "A task needs a title."
+            ? t("A task needs a title.")
             : repeat && !dueDate
-              ? "A task that repeats needs a date."
+              ? t("A task that repeats needs a date.")
               : startsTooLate
-                ? "It can't start after it is due, so it starts on that day."
+                ? t("It can't start after it is due, so it starts on that day.")
                 : ""
         }
         onGiveUp={() => {
@@ -252,7 +253,7 @@ export default function TaskDetails({
         <Notes text={description} onChange={setDescription} />
 
         <div className="space-y-3">
-          <Row label="Due">
+          <Row label={t("Due")}>
             {(id) => (
               <input id={id} type="date" value={dueDate} onChange={(e) => changeDue(e.target.value)} className={FIELD} />
             )}
@@ -267,12 +268,12 @@ export default function TaskDetails({
                   onClick={() => changeDue(day)}
                   className="px-2.5 py-1 text-xs text-gray-700 border border-gray-300 rounded-full hover:bg-gray-100"
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
           </div>
 
-          <Row label="Repeat">
+          <Row label={t("Repeat")}>
             {(id) => (
               <RepeatFields
                 id={id}
@@ -286,7 +287,7 @@ export default function TaskDetails({
               />
             )}
           </Row>
-          <Row label="Not before">
+          <Row label={t("Not before")}>
             {(id) => (
               <input
                 id={id}
@@ -298,7 +299,7 @@ export default function TaskDetails({
             )}
           </Row>
           {startDate > localDayKey(new Date()) && !startsTooLate && (
-            <p className="pl-[7.25rem] text-xs text-gray-600">Until then it is left out of your tasks.</p>
+            <p className="pl-[7.25rem] text-xs text-gray-600">{t("Until then it is left out of your tasks.")}</p>
           )}
         </div>
 
@@ -318,7 +319,7 @@ export default function TaskDetails({
 
         <fieldset className="grid grid-cols-[6.5rem_1fr] items-center gap-3">
           <legend className="contents">
-            <span className="text-sm text-gray-700">Priority</span>
+            <span className="text-sm text-gray-700">{t("Priority")}</span>
           </legend>
           <div className="flex rounded-lg border border-gray-300 overflow-hidden">
             {PRIORITIES.map(([value, label]) => (
@@ -334,14 +335,14 @@ export default function TaskDetails({
                   onChange={() => setPriority(value)}
                   className="sr-only"
                 />
-                {label}
+                {t(label)}
               </label>
             ))}
           </div>
         </fieldset>
 
         <div className="space-y-3">
-          <Row label="Status">
+          <Row label={t("Status")}>
             {(id) => (
               <select
                 id={id}
@@ -350,14 +351,14 @@ export default function TaskDetails({
                 disabled={busy}
                 className={FIELD}
               >
-                <option value="todo">To do</option>
-                <option value="in-progress">In progress</option>
-                <option value="completed">Completed</option>
-                <option value="wont-do">Won&apos;t do</option>
+                <option value="todo">{t("To do")}</option>
+                <option value="in-progress">{t("In progress")}</option>
+                <option value="completed">{t("Completed")}</option>
+                <option value="wont-do">{t("Won't do")}</option>
               </select>
             )}
           </Row>
-          <Row label="Time it takes">
+          <Row label={t("Time it takes")}>
             {(id) => (
               <div className="flex items-center gap-2 text-sm text-gray-700">
                 <input
@@ -368,11 +369,11 @@ export default function TaskDetails({
                   onChange={(e) => setTimeEstimateMin(e.target.value)}
                   className={`${FIELD} !w-20`}
                 />
-                minutes
+                {t("minutes")}
               </div>
             )}
           </Row>
-          <Row label="Pomodoros">
+          <Row label={t("Pomodoros")}>
             {(id) => (
               <input
                 id={id}
@@ -386,17 +387,20 @@ export default function TaskDetails({
           </Row>
           {actual > 0 && (
             <p className="pl-[7.25rem] text-sm text-gray-700">
-              {formatMinutes(actual)} spent
-              {estimate !== null &&
-                (actual === estimate
-                  ? ", as planned"
-                  : `, ${formatMinutes(Math.abs(actual - estimate))} ${actual > estimate ? "over" : "left"}`)}
+              {estimate === null
+                ? t("{spent} spent", { spent: t.minutes(actual) })
+                : actual === estimate
+                  ? t("{spent} spent, as planned", { spent: t.minutes(actual) })
+                  : t(actual > estimate ? "{spent} spent, {time} over" : "{spent} spent, {time} left", {
+                      spent: t.minutes(actual),
+                      time: t.minutes(Math.abs(actual - estimate)),
+                    })}
             </p>
           )}
-          <Row label="List">
+          <Row label={t("List")}>
             {(id) => (
               <select id={id} value={listId} onChange={(e) => setListId(e.target.value)} className={FIELD}>
-                <option value="">Inbox</option>
+                <option value="">{t("Inbox")}</option>
                 {lists.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.name}
@@ -406,10 +410,10 @@ export default function TaskDetails({
             )}
           </Row>
           {(goals.length > 0 || goalId) && (
-            <Row label="Goal">
+            <Row label={t("Goal")}>
               {(id) => (
                 <select id={id} value={goalId} onChange={(e) => setGoalId(e.target.value)} className={FIELD}>
-                  <option value="">No goal</option>
+                  <option value="">{t("No goal")}</option>
                   {goals.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.icon} {g.title}
@@ -419,7 +423,7 @@ export default function TaskDetails({
               )}
             </Row>
           )}
-          <Row label="Tags">
+          <Row label={t("Tags")}>
             {(id) => (
               <input
                 id={id}
@@ -430,7 +434,7 @@ export default function TaskDetails({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") setWholeTags(tags)
                 }}
-                placeholder="work, urgent"
+                placeholder={t("work, urgent")}
                 className={FIELD}
               />
             )}
@@ -464,7 +468,7 @@ export default function TaskDetails({
           disabled={busy}
           className="text-sm text-danger-700 hover:underline disabled:opacity-50"
         >
-          Delete this task
+          {t("Delete this task")}
         </button>
       </div>
     </>
@@ -473,8 +477,9 @@ export default function TaskDetails({
 
 /** Shown as it is meant, with links that work, until somebody goes to change it. */
 function Notes({ text, onChange }: { text: string; onChange: (text: string) => void }) {
+  const t = useT()
   const [writing, setWriting] = useState(false)
-  const heading = <span className="text-sm font-medium text-gray-700">Notes</span>
+  const heading = <span className="text-sm font-medium text-gray-700">{t("Notes")}</span>
 
   if (text.trim() && !writing) {
     return (
@@ -482,7 +487,7 @@ function Notes({ text, onChange }: { text: string; onChange: (text: string) => v
         <div className="flex items-center justify-between">
           {heading}
           <button type="button" onClick={() => setWriting(true)} className="text-sm text-primary-700 hover:underline">
-            Edit notes
+            {t("Edit notes")}
           </button>
         </div>
         <div
@@ -508,7 +513,7 @@ function Notes({ text, onChange }: { text: string; onChange: (text: string) => v
         onBlur={() => setWriting(false)}
         onKeyDown={(e) => markdown(e, onChange)}
         rows={Math.min(14, Math.max(3, text.split("\n").length + 1))}
-        placeholder="Markdown works, and Ctrl+B and Ctrl+I"
+        placeholder={t("Markdown works, and Ctrl+B and Ctrl+I")}
         className={`${FIELD} mt-1`}
       />
     </label>
@@ -546,6 +551,7 @@ function AskAI({
   fields: Fields
   set: (fields: Partial<Fields>) => void
 }) {
+  const t = useT()
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState("")
   const [did, setDid] = useState<{ said: string; before: Partial<Fields> } | null>(null)
@@ -585,10 +591,12 @@ function AskAI({
         return
       }
       // It answers with all the tags there are to be, and may have forgotten one.
-      const left = next.tags === undefined ? [] : names(next.tags).map((t) => t.toLowerCase())
-      const lost = next.tags === undefined ? [] : tags.filter((t) => !left.includes(t.toLowerCase()))
+      const left = next.tags === undefined ? [] : names(next.tags).map((tag) => tag.toLowerCase())
+      const lost = next.tags === undefined ? [] : tags.filter((tag) => !left.includes(tag.toLowerCase()))
       setDid({
-        said: keys.map((key) => (key === "tags" && lost.length ? `Tags (without ${lost.join(", ")})` : SAID[key])).join(", "),
+        said: keys
+          .map((key) => (key === "tags" && lost.length ? t("Tags (without {names})", { names: lost.join(", ") }) : t(SAID[key])))
+          .join(", "),
         before: Object.fromEntries(keys.map((key) => [key, fields[key]])),
       })
       set(next)
@@ -603,7 +611,7 @@ function AskAI({
   return (
     <div>
       <label htmlFor="task-ai" className="text-sm font-medium text-gray-700">
-        ✨ Tell the AI what to change
+        ✨ {t("Tell the AI what to change")}
       </label>
       <div className="flex gap-2 mt-1">
         <input
@@ -615,7 +623,7 @@ function AskAI({
             if (e.key === "Enter") void ask()
           }}
           readOnly={thinking}
-          placeholder="Push to next Friday and make it urgent"
+          placeholder={t("Push to next Friday and make it urgent")}
           className={FIELD}
         />
         <button
@@ -624,17 +632,17 @@ function AskAI({
           disabled={thinking || !wish.trim()}
           className="px-3 py-2 text-sm text-primary-700 rounded-lg hover:bg-primary-50 disabled:opacity-50 whitespace-nowrap"
         >
-          {thinking ? "Thinking…" : "Apply"}
+          {t(thinking ? "Thinking…" : "Apply")}
         </button>
       </div>
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger-700">
-          {error}
+          {t.said(error)}
         </p>
       )}
       {did && (
         <p role="status" className="mt-2 text-sm text-gray-700">
-          Changed: {did.said}.{" "}
+          {t("Changed: {fields}.", { fields: did.said })}{" "}
           <button
             type="button"
             onClick={() => {
@@ -643,7 +651,7 @@ function AskAI({
             }}
             className="font-semibold text-primary-700 underline"
           >
-            Undo
+            {t("Undo")}
           </button>
         </p>
       )}

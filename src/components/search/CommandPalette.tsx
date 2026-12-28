@@ -6,6 +6,7 @@ import { globalSearch, type SearchHit } from "@/app/actions/search"
 import { answered } from "@/lib/answered"
 import { openTask } from "@/lib/openTask"
 import Modal from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 /**
  * Cmd/Ctrl-K search across tasks, goals, habits and lists.
@@ -25,8 +26,14 @@ const TYPE_LABEL: Record<SearchHit["type"], string> = {
   list: "List",
 }
 
+const OPEN = "open-search"
+
+/** For whoever has no Ctrl key, such as a phone. */
+export const openSearch = () => void window.dispatchEvent(new Event(OPEN))
+
 export default function CommandPalette() {
   const router = useRouter()
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [hits, setHits] = useState<SearchHit[]>([])
@@ -44,8 +51,13 @@ export default function CommandPalette() {
         setOpen((o) => !o)
       }
     }
+    const onAsked = () => setOpen(true)
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    window.addEventListener(OPEN, onAsked)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener(OPEN, onAsked)
+    }
   }, [])
 
   useEffect(() => {
@@ -67,7 +79,7 @@ export default function CommandPalette() {
     }
     setLoading(true)
     const seq = ++seqRef.current
-    const t = setTimeout(async () => {
+    const wait = setTimeout(async () => {
       const res = await answered(globalSearch(q))
       if (seq !== seqRef.current) return
       setHits("error" in res ? [] : res)
@@ -75,7 +87,7 @@ export default function CommandPalette() {
       setActive(0)
       setLoading(false)
     }, 250)
-    return () => clearTimeout(t)
+    return () => clearTimeout(wait)
   }, [query, open])
 
   const go = useCallback(
@@ -116,7 +128,7 @@ export default function CommandPalette() {
 
   return (
     <Modal
-      label="Search"
+      label={t("Search")}
       onClose={() => setOpen(false)}
       className="max-w-xl self-start mt-[calc(12vh-1rem)]"
     >
@@ -126,20 +138,20 @@ export default function CommandPalette() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={onInputKey}
-        placeholder="Search tasks, goals, habits, lists…"
-        aria-label="Search everything"
+        placeholder={t("Search tasks, goals, habits, lists…")}
+        aria-label={t("Search everything")}
         className="w-full px-4 py-3 text-base outline-none border-b border-gray-100 text-gray-800 placeholder:text-gray-400"
       />
 
       <div className="max-h-80 overflow-y-auto">
         {query.trim().length < 2 ? (
           <p className="px-4 py-6 text-sm text-gray-400">
-            Type at least two characters.
+            {t("Type at least two characters.")}
           </p>
         ) : loading ? (
-          <p className="px-4 py-6 text-sm text-gray-400">Searching…</p>
+          <p className="px-4 py-6 text-sm text-gray-400">{t("Searching…")}</p>
         ) : hits.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-gray-400">{error || "No matches."}</p>
+          <p className="px-4 py-6 text-sm text-gray-400">{error ? t.said(error) : t("No matches.")}</p>
         ) : (
           <ul role="listbox" className="py-1">
             {hits.map((hit, i) => (
@@ -166,7 +178,7 @@ export default function CommandPalette() {
                     )}
                   </span>
                   <span className="text-[10px] uppercase tracking-wide text-gray-400">
-                    {TYPE_LABEL[hit.type]}
+                    {t(TYPE_LABEL[hit.type])}
                   </span>
                 </button>
               </li>
@@ -176,9 +188,9 @@ export default function CommandPalette() {
       </div>
 
       <div className="px-4 py-2 border-t border-gray-100 text-[11px] text-gray-400 flex gap-4">
-        <span>↑↓ navigate</span>
-        <span>↵ open</span>
-        <span>esc close</span>
+        <span>{t("↑↓ navigate")}</span>
+        <span>{t("↵ open")}</span>
+        <span>{t("esc close")}</span>
       </div>
     </Modal>
   )

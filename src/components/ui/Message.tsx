@@ -1,4 +1,7 @@
+"use client"
+
 import type { ReactNode } from "react"
+import { useT } from "@/lib/i18n/client"
 
 const BUTTON = "px-4 py-2 rounded-lg text-sm font-medium"
 
@@ -13,6 +16,7 @@ interface MessageProps {
 
 /** A page that has nothing to show but why, and where to go from there. */
 export default function Message({ title, children, retry, action }: MessageProps) {
+  const t = useT()
   return (
     <main className="min-h-[70vh] flex items-center justify-center bg-gray-50 px-4">
       <div className="max-w-md">
@@ -21,7 +25,7 @@ export default function Message({ title, children, retry, action }: MessageProps
         <div className="mt-6 flex flex-wrap gap-2">
           {retry && (
             <button type="button" onClick={retry} className={`${BUTTON} bg-primary-600 text-white hover:bg-primary-700`}>
-              Try again
+              {t("Try again")}
             </button>
           )}
           <a

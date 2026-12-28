@@ -9,6 +9,7 @@ import { putBehind } from "@/lib/behind"
 import { closeTask, taskIsClosed } from "@/lib/openTask"
 import { useTaskUpdates } from "@/hooks/useTaskUpdates"
 import TaskDetails, { type LoadedTask, type OpenForm } from "./TaskDetails"
+import { useT } from "@/lib/i18n/client"
 
 /** Beside the page from here on, and in front of it on anything smaller. */
 const BESIDE = "(min-width: 1024px)"
@@ -25,6 +26,7 @@ export default function TaskPanel() {
 }
 
 function OpenTask({ id }: { id: string }) {
+  const t = useT()
   const panel = useRef<HTMLElement>(null)
   const [loaded, setLoaded] = useState<LoadedTask | null>(null)
   const [error, setError] = useState("")
@@ -99,12 +101,12 @@ function OpenTask({ id }: { id: string }) {
   return (
     <aside
       ref={panel}
-      aria-label="Task details"
+      aria-label={t("Task details")}
       tabIndex={-1}
       onBlur={(e) => {
         if (stale.current && !e.currentTarget.contains(e.relatedTarget)) void load({ again: true })
       }}
-      className="fixed inset-0 z-50 flex flex-col bg-white outline-none lg:left-auto lg:top-16 lg:bottom-[var(--dock,0px)] lg:z-30 lg:w-[26rem] lg:border-l lg:border-gray-200"
+      className="fixed inset-0 z-50 flex flex-col bg-white outline-none lg:left-auto lg:top-0 lg:bottom-[var(--dock,0px)] lg:z-30 lg:w-[26rem] lg:border-l lg:border-gray-200"
     >
       {loaded ? (
         <TaskDetails
@@ -118,18 +120,18 @@ function OpenTask({ id }: { id: string }) {
         />
       ) : (
         <div className="p-5">
-          <button type="button" onClick={closeTask} aria-label="Close" className="float-right text-gray-500 hover:text-gray-700">
+          <button type="button" onClick={closeTask} aria-label={t("Close")} className="float-right text-gray-500 hover:text-gray-700">
             ✕
           </button>
           {error ? (
             <p role="alert" className="text-danger-700">
-              {error}{" "}
+              {t.said(error)}{" "}
               <button type="button" onClick={() => load()} className="underline">
-                Try again
+                {t("Try again")}
               </button>
             </p>
           ) : (
-            <p className="text-gray-600">Loading…</p>
+            <p className="text-gray-600">{t("Loading…")}</p>
           )}
         </div>
       )}

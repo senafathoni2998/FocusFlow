@@ -2,20 +2,20 @@
 
 import { useState } from "react"
 import Markdown from "@/components/ui/Markdown"
-import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
 import { once } from "@/lib/once"
 import { openTask } from "@/lib/openTask"
-import { recurrenceLabel } from "@/lib/recurrence"
 import { subtaskProgress } from "@/lib/subtasks"
+import { PRIORITY_SAID } from "@/lib/taskConstants"
 import { finishTask, reopenTask } from "@/lib/taskActions"
-import { shortDay } from "@/lib/today"
 import NotBefore from "./NotBefore"
 import type { Task } from "@/types/task"
 import FinishButton from "./FinishButton"
+import { useT } from "@/lib/i18n/client"
 
 /** A task on the Tasks page. Its title opens it; finishing it can be taken back. */
 export default function TaskCard({ task, subtasks }: { task: Task; subtasks?: Task[] }) {
+  const t = useT()
   /** Until the server has answered. */
   const [pressed, setPressed] = useState(false)
   const { done, total } = subtaskProgress(subtasks)
@@ -59,30 +59,28 @@ export default function TaskCard({ task, subtasks }: { task: Task; subtasks?: Ta
         )}
 
         <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-gray-600">
-          {task.dueDate && <span>{shortDay(localDayKey(new Date(task.dueDate)))}</span>}
+          {task.dueDate && <span>{t.day(localDayKey(new Date(task.dueDate)))}</span>}
           <NotBefore task={task} />
           {task.priority !== "none" && (
             <span className={task.priority === "high" ? undefined : "sr-only"}>
-              {task.priority[0].toUpperCase() + task.priority.slice(1)} priority
+              {t(PRIORITY_SAID[task.priority])}
             </span>
           )}
           {(estimate != null || actual > 0) && (
             <span className={estimate != null && actual > estimate ? "text-warning-700" : undefined}>
-              {actual > 0 && `${formatMinutes(actual)} spent`}
-              {actual > 0 && estimate != null && " of "}
-              {estimate != null && formatMinutes(estimate)}
+              {actual === 0
+                ? t.minutes(estimate!)
+                : estimate != null
+                  ? t("{spent} spent of {estimate}", { spent: t.minutes(actual), estimate: t.minutes(estimate) })
+                  : t("{spent} spent", { spent: t.minutes(actual) })}
             </span>
           )}
           {total > 0 && (
-            <span>
-              {done}/{total} steps
-            </span>
+            <span>{t("{done}/{total} steps", { done, total })}</span>
           )}
-          {task.recurrence && <span>{recurrenceLabel(task.recurrence)}</span>}
+          {task.recurrence && <span>{t.repeat(task.recurrence)}</span>}
           {(task.reminders?.length ?? 0) > 0 && (
-            <span>
-              {task.reminders!.length} reminder{task.reminders!.length > 1 && "s"}
-            </span>
+            <span>{t.count(task.reminders!.length, "1 reminder", "{n} reminders")}</span>
           )}
           {task.tags?.map((tag) => (
             <span key={tag.id} className="text-primary-700">

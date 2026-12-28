@@ -6,7 +6,7 @@ import { localDayKey } from "@/lib/habitStats"
 import { sayError, showNote } from "@/lib/note"
 import { rolling } from "@/lib/rolling"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
-import { shortDay } from "@/lib/today"
+import { clientT } from "@/lib/i18n/client"
 import type { Task } from "@/types/task"
 
 /**
@@ -33,12 +33,12 @@ export async function finishTask(task: Named) {
   const { before, next } = res
   if (before) {
     showNote({
-      text: `Finished “${task.title}”. Next: ${shortDay(next!)}`,
+      text: clientT()("Finished “{title}”. Next: {day}", { title: task.title, day: clientT().day(next!) }),
       undo: () => change<Answer>(undoCompleteTask(task.id, before)),
     })
   } else {
     showNote({
-      text: `Finished “${task.title}”`,
+      text: clientT()("Finished “{title}”", { title: task.title }),
       undo: () => change<Answer>(updateTask(task.id, { status: task.status })),
     })
   }
@@ -52,6 +52,6 @@ export async function reopenTask(task: Pick<Named, "id">) {
 export async function removeTask(task: Pick<Named, "id" | "title">) {
   const res = await change(deleteTask(task.id))
   if (!("success" in res)) return false
-  showNote({ text: `Deleted “${task.title}”`, undo: () => change<Answer>(restoreTask(res.trashId!)) })
+  showNote({ text: clientT()("Deleted “{title}”", { title: task.title }), undo: () => change<Answer>(restoreTask(res.trashId!)) })
   return true
 }

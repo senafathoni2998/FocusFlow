@@ -9,17 +9,17 @@ import FocusGoal from "@/components/timer/FocusGoal"
 import { useTaskChanges } from "@/hooks/useTaskChanges"
 import { useTaskUpdates } from "@/hooks/useTaskUpdates"
 import { useToday } from "@/hooks/useToday"
-import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
 import { moving, undone } from "@/lib/moves"
 import { sayError, showNote } from "@/lib/note"
 import { once } from "@/lib/once"
 import { groupSubtasksByParent } from "@/lib/subtasks"
-import { longDay, planFor, shortDay } from "@/lib/today"
+import { planFor } from "@/lib/today"
 import type { Habit } from "@/types/habit"
 import type { ListSummary, Task } from "@/types/task"
 import TodayHabits from "./TodayHabits"
 import TodayTask, { finishId } from "./TodayTask"
+import { useT } from "@/lib/i18n/client"
 
 interface TodayViewProps {
   /** The day it is, as the server knows it. */
@@ -41,6 +41,7 @@ const dayOf = (task: Task) => localDayKey(new Date(task.dueDate!))
  */
 export default function TodayView({ day: serverDay, tasks: fromServer, lists, habits, focus, toDecide }: TodayViewProps) {
   const router = useRouter()
+  const t = useT()
   const today = useToday() ?? serverDay
   const [showDone, setShowDone] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -77,7 +78,7 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
   const finish = async (task: Task) => {
     goOnFrom(task)
     const asked = completeTask(task.id, dayOf(task))
-    const sayFinished = () => say(`Finished “${task.title}”`, () => reopen(task, task.status))
+    const sayFinished = () => say(t("Finished “{title}”", { title: task.title }), () => reopen(task, task.status))
     if (!task.recurrence) {
       sayFinished()
       change({ [task.id]: { status: "completed", completedAt: new Date() } }, asked)
@@ -90,7 +91,7 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
     if (!("success" in res) || turn.current !== mine) return
     const { before, next } = res
     if (!before) return sayFinished() // that was the last one
-    say(`Finished “${task.title}”. Next: ${shortDay(next!)}`, () =>
+    say(t("Finished “{title}”. Next: {day}", { title: task.title, day: t.day(next!) }), () =>
       change({ [task.id]: task }, undoCompleteTask(task.id, before)),
     )
   }
@@ -107,7 +108,7 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
   const moveOne = (task: Task, to: string | null) => {
     if (to === dayOf(task)) return
     goOnFrom(task)
-    move([task], to, to ? `Moved “${task.title}” to ${shortDay(to)}` : `“${task.title}” has no date now`)
+    move([task], to, to ? t("Moved “{title}” to {day}", { title: task.title, day: t.day(to) }) : t("“{title}” has no date now", { title: task.title }))
   }
 
   const lines = (tasksOfSection: Task[]) => (
@@ -127,19 +128,24 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
   )
 
   const open = plan.overdue.length + plan.today.length
+  // A sentence with a link in it is translated whole, and cut where the link goes.
+  const addOr = t("Add something above, or look at the {link}.").split("{link}")
+  const putOff = t("{link}: put off for too long.").split("{link}")
 
   return (
     <div className="space-y-6">
       <div>
         <h1 ref={heading} tabIndex={-1} className="text-2xl sm:text-3xl font-bold text-gray-900 outline-none">
-          {longDay(today)}
+          {t.longDay(today)}
         </h1>
         <p className="text-gray-600 mt-1">
           {open === 0
             ? plan.done.length > 0
-              ? "All done for today."
-              : "Nothing is due today."
-            : `${open} task${open === 1 ? "" : "s"}${plan.minutes ? `, ${formatMinutes(plan.minutes)} planned` : ""}`}
+              ? t("All done for today.")
+              : t("Nothing is due today.")
+            : plan.minutes
+              ? t.count(open, "1 task, {time} planned", "{n} tasks, {time} planned", { time: t.minutes(plan.minutes) })
+              : t.count(open, "1 task", "{n} tasks|due")}
         </p>
         <div className="mt-2">
           <FocusGoal {...focus} />
@@ -152,18 +158,18 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
         <section aria-labelledby="today-overdue">
           <div className="flex items-baseline justify-between gap-4 mb-2">
             <h2 id="today-overdue" className="font-semibold text-danger-700">
-              Overdue <span className="font-normal">{plan.overdue.length}</span>
+              {t("Overdue")} <span className="font-normal">{plan.overdue.length}</span>
             </h2>
             <button
               type="button"
               onClick={() => {
                 const n = plan.overdue.length
                 heading.current?.focus() // this button goes with the section
-                move(plan.overdue, today, `Moved ${n === 1 ? `“${plan.overdue[0].title}”` : `${n} tasks`} to today`)
+                move(plan.overdue, today, n === 1 ? t("Moved “{title}” to today", { title: plan.overdue[0].title }) : t("Moved {n} tasks to today", { n }))
               }}
               className="text-sm text-primary-700 hover:text-primary-900"
             >
-              Move {plan.overdue.length > 1 && "all "}to today
+              {t(plan.overdue.length > 1 ? "Move all to today" : "Move to today")}
             </button>
           </div>
           {lines(plan.overdue)}
@@ -173,7 +179,7 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
       {plan.today.length > 0 && (
         <section aria-labelledby="today-today">
           <h2 id="today-today" className="font-semibold text-gray-900 mb-2">
-            Today <span className="font-normal text-gray-600">{plan.today.length}</span>
+            {t("Today")} <span className="font-normal text-gray-600">{plan.today.length}</span>
           </h2>
           {lines(plan.today)}
         </section>
@@ -181,11 +187,11 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
 
       {open === 0 && (
         <p className="text-gray-600">
-          Add something above, or look at the{" "}
+          {addOr[0]}
           <Link href="/tasks?horizon=next7days" className="text-primary-700 hover:text-primary-900 underline">
-            next 7 days
+            {t("next 7 days")}
           </Link>
-          .
+          {addOr[1]}
         </p>
       )}
 
@@ -193,10 +199,11 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
 
       {toDecide > 0 && (
         <p className="text-sm text-gray-600">
+          {putOff[0]}
           <Link href="/dashboard#decide" className="text-primary-700 hover:text-primary-900 underline">
-            {toDecide} task{toDecide === 1 ? " needs" : "s need"} a decision
+            {t.count(toDecide, "1 task needs a decision", "{n} tasks need a decision")}
           </Link>
-          : put off for too long.
+          {putOff[1]}
         </p>
       )}
 
@@ -208,7 +215,7 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
             aria-expanded={showDone}
             className="text-sm text-gray-600 hover:text-gray-900"
           >
-            {plan.done.length} done today
+            {t("{n} done today", { n: plan.done.length })}
           </button>
           {showDone && (
             <ul className="mt-2 bg-white rounded-lg border border-gray-200 divide-y divide-gray-100">
@@ -217,7 +224,7 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
                   <button
                     type="button"
                     {...once(() => reopen(task, "todo"))}
-                    aria-label={`Reopen ${task.title}`}
+                    aria-label={t("Reopen {title}", { title: task.title })}
                     className="p-2 rounded-lg shrink-0"
                   >
                     <span className="block w-6 h-6 rounded-full bg-success-500 text-white text-xs leading-6">✓</span>

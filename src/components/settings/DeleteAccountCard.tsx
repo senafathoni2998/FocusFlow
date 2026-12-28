@@ -5,6 +5,7 @@ import { signOut } from "next-auth/react"
 import Card from "@/components/ui/Card"
 import { deleteMyAccount } from "@/app/actions/account"
 import { answered } from "@/lib/answered"
+import { useT } from "@/lib/i18n/client"
 
 /**
  * The end of the account, on the account's own settings page.
@@ -16,6 +17,7 @@ import { answered } from "@/lib/answered"
  * "type DELETE to confirm" theatre — the password already proves intent.
  */
 export default function DeleteAccountCard({ email }: { email?: string | null }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
@@ -37,14 +39,15 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
     await signOut({ callbackUrl: "/" })
   }
 
+  const gone = t("Permanently deletes {account} and everything in it: tasks, habits and check-ins, goals, focus sessions, reminders, tags and saved views. This happens immediately and cannot be undone. Download your data first if you want a copy.").split("{account}")
+
   return (
     <Card className="mt-6 p-6 border-danger-200">
-      <h2 className="text-lg font-semibold text-gray-900">Delete account</h2>
+      <h2 className="text-lg font-semibold text-gray-900">{t("Delete account")}</h2>
       <p className="mt-1 text-sm text-gray-500">
-        Permanently deletes {email ? <strong>{email}</strong> : "this account"} and everything
-        in it: tasks, habits and check-ins, goals, focus sessions, reminders, tags and saved
-        views. This happens immediately and cannot be undone. Download your data first if
-        you want a copy.
+        {gone[0]}
+        {email ? <strong>{email}</strong> : t("this account")}
+        {gone[1]}
       </p>
 
       {!open ? (
@@ -53,12 +56,12 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
           onClick={() => setOpen(true)}
           className="mt-4 inline-flex items-center rounded-lg border border-danger-300 px-4 py-2 text-sm font-medium text-danger-700 hover:bg-danger-50"
         >
-          Delete my account…
+          {t("Delete my account…")}
         </button>
       ) : (
         <form onSubmit={handleDelete} className="mt-4 space-y-3">
           <label className="block text-sm font-medium text-gray-700" htmlFor="delete-password">
-            Enter your password to confirm
+            {t("Enter your password to confirm")}
           </label>
           <input
             id="delete-password"
@@ -75,7 +78,7 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
               disabled={busy || !password}
               className="inline-flex items-center rounded-lg bg-danger-600 px-4 py-2 text-sm font-medium text-white hover:bg-danger-700 disabled:opacity-60"
             >
-              {busy ? "Deleting…" : "Delete my account permanently"}
+              {t(busy ? "Deleting…" : "Delete my account permanently")}
             </button>
             <button
               type="button"
@@ -87,12 +90,12 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
               disabled={busy}
               className="inline-flex items-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
             >
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
           {error && (
             <p role="alert" className="text-sm text-danger-600">
-              {error}
+              {t.said(error)}
             </p>
           )}
         </form>

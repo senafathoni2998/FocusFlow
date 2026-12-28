@@ -9,6 +9,16 @@ export async function toldLanguage(): Promise<Language | undefined> {
 
 /** The language of whoever asks: the first of the ones their browser names that is here. */
 export async function chosenLanguage(): Promise<Language> {
+  try {
+    return await asked()
+  } catch (error) {
+    // Next says with a `digest` that a page is not one to be made ahead of time.
+    if ((error as { digest?: string }).digest) throw error
+    return "en" // no request: nobody to ask
+  }
+}
+
+async function asked(): Promise<Language> {
   const told = await toldLanguage()
   if (told) return told
   const wanted = (await headers()).get("accept-language") ?? ""

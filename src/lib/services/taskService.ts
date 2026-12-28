@@ -16,7 +16,7 @@ import { parseDateInput, startBy } from "@/lib/dateInput"
 import { localDayKey } from "@/lib/habitStats"
 import { NEW_TASK, recurrenceSchema, writeRule } from "@/lib/services/recurrenceService"
 import { focusToday } from "@/lib/services/sessionService"
-import { moveToTrash } from "@/lib/services/trashService"
+import { moveToTrash, trashIdOf } from "@/lib/services/trashService"
 import { shortDay } from "@/lib/today"
 import { recordTombstone } from "@/lib/tombstones"
 import { userClock, type UserClock } from "@/lib/userClock"
@@ -783,7 +783,12 @@ export async function moveTasks(userId: string, input: unknown) {
 /** Returns what restoreTask in trashService.ts needs to take it back. */
 export async function deleteTask(userId: string, id: string) {
   const gone = await moveToTrash(userId, id)
-  if (!gone) throw notFound("Task not found")
+  if (!gone) {
+    // The same answer as the first time, or it could not be taken back any more.
+    const trashId = await trashIdOf(userId, id)
+    if (!trashId) throw notFound("Task not found")
+    return { success: true, trashId }
+  }
   // A client holds each step as its own row, so each needs its own tombstone.
   await recordTombstone(userId, "task", gone.taskIds)
   return { success: true, trashId: gone.trashId }

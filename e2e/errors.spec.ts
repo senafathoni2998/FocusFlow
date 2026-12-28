@@ -14,7 +14,7 @@ test("a page that fails says so, with the menu still there, and can be tried aga
   await withoutTasks(async () => {
     await page.goto("/upcoming")
     await expect(page.getByRole("heading", { name: "This page didn't load" })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Habits" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Habits" })).toBeVisible()
   })
   await page.reload()
   await expect(page.getByRole("heading", { name: "Upcoming" })).toBeVisible()

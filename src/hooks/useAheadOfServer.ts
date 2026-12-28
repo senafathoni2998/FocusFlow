@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { answered } from "@/lib/answered"
+import { clientT } from "@/lib/i18n/client"
 
-const inAlert = (error: string) => alert(error)
+const inAlert = (error: string) => alert(clientT().said(error))
 
 /**
  * Rows from the server on which a change shows before the server has it. When the

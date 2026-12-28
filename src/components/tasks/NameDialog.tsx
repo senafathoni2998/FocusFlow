@@ -4,6 +4,7 @@ import { useState } from "react"
 import { answered } from "@/lib/answered"
 import FormError from "@/components/ui/FormError"
 import Modal, { useUnsaved } from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 const COLOURS: [string, string][] = [
   ["Gray", "#6b7280"], ["Red", "#dc2626"], ["Orange", "#ea580c"], ["Amber", "#d97706"], ["Green", "#16a34a"],
@@ -23,14 +24,16 @@ interface NameDialogProps {
 
 /** The name and colour of a list or a tag. */
 export default function NameDialog(props: NameDialogProps) {
+  const t = useT()
   return (
-    <Modal label={`Edit ${props.what}`} onClose={props.onClose} className="max-w-sm p-5">
+    <Modal label={t(props.what === "list" ? "Edit list" : "Edit tag")} onClose={props.onClose} className="max-w-sm p-5">
       <Form {...props} />
     </Modal>
   )
 }
 
 function Form({ what, name: was, color: had, onDelete, onSave, onClose }: NameDialogProps) {
+  const t = useT()
   const [name, setName] = useState(was)
   const [color, setColor] = useState(had ?? null)
   const [error, setError] = useState("")
@@ -56,7 +59,7 @@ function Form({ what, name: was, color: had, onDelete, onSave, onClose }: NameDi
       <FormError message={error} />
       <div>
         <label htmlFor="edit-name" className="block text-sm font-medium text-gray-700 mb-1">
-          Name of the {what}
+          {t(what === "list" ? "Name of the list" : "Name of the tag")}
         </label>
         <input
           id="edit-name"
@@ -69,14 +72,14 @@ function Form({ what, name: was, color: had, onDelete, onSave, onClose }: NameDi
         />
       </div>
       <fieldset>
-        <legend className="text-sm font-medium text-gray-700 mb-1">Colour</legend>
+        <legend className="text-sm font-medium text-gray-700 mb-1">{t("Colour")}</legend>
         <div className="flex flex-wrap gap-2">
           {COLOURS.map(([label, value]) => (
             <label key={value} className="cursor-pointer">
               <input
                 type="radio"
                 name="colour"
-                aria-label={label}
+                aria-label={t(label)}
                 checked={color === value}
                 onChange={() => setColor(value)}
                 className="sr-only peer"
@@ -98,17 +101,17 @@ function Form({ what, name: was, color: had, onDelete, onSave, onClose }: NameDi
           }}
           className="mr-auto text-sm text-danger-700 hover:underline disabled:opacity-50"
         >
-          Delete {what}
+          {t(what === "list" ? "Delete list" : "Delete tag")}
         </button>
         <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100">
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           type="submit"
           disabled={busy || !name.trim()}
           className="px-4 py-2 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
         >
-          Save
+          {t("Save")}
         </button>
       </div>
     </form>

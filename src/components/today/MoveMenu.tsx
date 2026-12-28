@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
-import { otherDays, shortDay } from "@/lib/today"
+import { otherDays } from "@/lib/today"
+import { useT } from "@/lib/i18n/client"
 
 interface MoveMenuProps {
   /** Of the task. */
@@ -20,6 +21,7 @@ const ITEM =
 
 /** Puts a task on another day without opening its form. */
 export default function MoveMenu({ title, day, today, repeats, onMove }: MoveMenuProps) {
+  const t = useT()
   const [open, setOpen] = useState<"days" | "date" | null>(null)
   const [above, setAbove] = useState(false)
   const [toRight, setToRight] = useState(false)
@@ -79,7 +81,7 @@ export default function MoveMenu({ title, day, today, repeats, onMove }: MoveMen
           setToRight(at.right < 260) // on the left of the page it would begin outside it
           setOpen(open ? null : "days")
         }}
-        aria-label={`Move ${title}`}
+        aria-label={t("Move {title}", { title })}
         aria-haspopup="menu"
         aria-expanded={open !== null}
         className="w-10 h-10 rounded-lg text-xl leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-700"
@@ -90,23 +92,23 @@ export default function MoveMenu({ title, day, today, repeats, onMove }: MoveMen
       {open === "days" && (
         <div
           role="menu"
-          aria-label={`Move ${title}`}
+          aria-label={t("Move {title}", { title })}
           className={`${BOX} ${place} w-60 py-1`}
         >
           {otherDays(today)
             .filter((other) => other.day !== day)
             .map((other) => (
               <button key={other.day} type="button" role="menuitem" onClick={() => move(other.day)} className={ITEM}>
-                <span>{other.label}</span>
-                <span className="text-gray-500">{shortDay(other.day)}</span>
+                <span>{t(other.label)}</span>
+                <span className="text-gray-500">{t.day(other.day)}</span>
               </button>
             ))}
           <button type="button" role="menuitem" onClick={() => setOpen("date")} className={ITEM}>
-            Pick a date…
+            {t("Pick a date…")}
           </button>
           {!repeats && day && (
             <button type="button" role="menuitem" onClick={() => move(null)} className={ITEM}>
-              No date
+              {t("No date")}
             </button>
           )}
         </div>
@@ -127,14 +129,14 @@ export default function MoveMenu({ title, day, today, repeats, onMove }: MoveMen
             name="date"
             required
             defaultValue={day ?? today}
-            aria-label={`New date for ${title}`}
+            aria-label={t("New date for {title}", { title })}
             className="px-2 py-1.5 text-sm text-gray-900 border border-gray-300 rounded-lg"
           />
           <button
             type="submit"
             className="px-3 py-1.5 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition"
           >
-            Move
+            {t("Move")}
           </button>
         </form>
       )}

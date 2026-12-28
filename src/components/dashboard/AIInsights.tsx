@@ -1,8 +1,10 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useT } from "@/lib/i18n/client"
 
 export default function AIInsights() {
+  const t = useT()
   const [insights, setInsights] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -48,20 +50,20 @@ export default function AIInsights() {
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl">🤖</span>
-          <h3 className="text-lg font-semibold text-gray-900">AI Insights</h3>
+          <h3 className="text-lg font-semibold text-gray-900">{t("AI Insights")}</h3>
         </div>
         <button
           onClick={handleRefresh}
           disabled={refreshing}
           className="text-primary-600 hover:text-primary-700 disabled:opacity-50 text-sm font-medium"
         >
-          {refreshing ? "Refreshing..." : "Refresh"}
+          {t(refreshing ? "Refreshing..." : "Refresh")}
         </button>
       </div>
 
       {error && (
         <div className="bg-warning-50 border border-warning-200 text-warning-800 px-4 py-3 rounded-lg mb-4 text-sm">
-          {error}
+          {t.said(error)}
         </div>
       )}
 
@@ -86,12 +88,12 @@ export default function AIInsights() {
           ))}
         </ul>
       ) : (
-        <p className="text-gray-500 text-sm">No insights available yet. Start tracking your tasks and sessions!</p>
+        <p className="text-gray-500 text-sm">{t("No insights available yet. Start tracking your tasks and sessions!")}</p>
       )}
 
       <div className="mt-4 pt-4 border-t border-gray-200">
         <p className="text-xs text-gray-500">
-          Insights are generated based on your tasks and focus sessions. Add more data to get personalized recommendations.
+          {t("Insights are generated based on your tasks and focus sessions. Add more data to get personalized recommendations.")}
         </p>
       </div>
     </div>
