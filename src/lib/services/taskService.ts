@@ -45,16 +45,23 @@ function parseDateInput(input?: string | null): Date | null {
 const MAX_TAG_LEN = 50
 const MAX_TAGS_PER_TASK = 50
 
-function tagCreateInput(tagNames: string[] | undefined, userId: string) {
-  const names = Array.from(
-    new Set(
-      (tagNames ?? [])
-        // Comma-stripping mirrors the web action: the task forms and the ?tags=
-        // filter are comma-delimited, so a comma inside a name corrupts both.
-        .map((t) => normalizeTagName(t))
-        .filter((t) => t.length > 0 && t.length <= MAX_TAG_LEN)
-    )
-  ).slice(0, MAX_TAGS_PER_TASK)
+/**
+ * Build the nested TaskTag create input from a list of tag names (deduped,
+ * trimmed). Each tag is connected if the user has it already, otherwise created.
+ * What goes over a limit is refused: a tag that was left out would only be missed
+ * later.
+ */
+export function tagCreateInput(tagNames: string[] | undefined, userId: string) {
+  // normalizeTagName also strips commas: the web forms and the ?tags= filter are
+  // comma-delimited, so a name containing one gets split into two tags on the next
+  // save and detaches from the task.
+  const names = Array.from(new Set((tagNames ?? []).map((t) => normalizeTagName(t)).filter(Boolean)))
+  if (names.some((name) => name.length > MAX_TAG_LEN)) {
+    throw badRequest(`A tag can have at most ${MAX_TAG_LEN} characters.`)
+  }
+  if (names.length > MAX_TAGS_PER_TASK) {
+    throw badRequest(`A task can have at most ${MAX_TAGS_PER_TASK} tags.`)
+  }
   return names.map((name) => ({
     tag: {
       connectOrCreate: {

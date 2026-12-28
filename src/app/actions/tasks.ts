@@ -14,7 +14,6 @@ import {
   ORDER_STEP,
 } from "@/lib/taskConstants"
 import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
-import { normalizeTagName } from "@/lib/tags"
 import { userClock } from "@/lib/userClock"
 import { startOfDay } from "date-fns"
 
@@ -47,35 +46,6 @@ function parseDateInput(input?: string | null): Date | null {
   }
   const d = new Date(input)
   return isNaN(d.getTime()) ? null : d
-}
-
-/**
- * Build the nested TaskTag create input from a list of tag names (deduped,
- * trimmed). Each tag is connected if it already exists for the user (by the
- * unique userId+name), otherwise created.
- */
-const MAX_TAG_LEN = 50
-const MAX_TAGS_PER_TASK = 50
-
-function tagCreateInput(tagNames: string[] | undefined, userId: string) {
-  const names = Array.from(
-    new Set(
-      (tagNames ?? [])
-        // normalizeTagName also strips commas — the web forms and the ?tags= filter
-        // are comma-delimited, so a name containing one gets split into two tags on
-        // the next save and detaches from the task.
-        .map((t) => normalizeTagName(t))
-        .filter((t) => t.length > 0 && t.length <= MAX_TAG_LEN)
-    )
-  ).slice(0, MAX_TAGS_PER_TASK)
-  return names.map((name) => ({
-    tag: {
-      connectOrCreate: {
-        where: { userId_name: { userId, name } },
-        create: { name, userId },
-      },
-    },
-  }))
 }
 
 /**
@@ -186,7 +156,7 @@ export async function createTask(data: {
       _max: { order: true },
     })
     const nextOrder = (maxOrder._max.order ?? 0) + 10
-    const tagInput = tagCreateInput(validated.tags, session.user.id)
+    const tagInput = taskService.tagCreateInput(validated.tags, session.user.id)
     const reminderInput = taskService.reminderCreateInput(validated.reminders, session.user.id)
 
     // Create the recurrence rule up front (if any) and link it by scalar id, so
@@ -392,7 +362,7 @@ export async function updateTask(
       // Replace the full tag set: clear existing joins, then connect/create.
       updateData.tags = {
         deleteMany: {},
-        create: tagCreateInput(data.tags, session.user.id),
+        create: taskService.tagCreateInput(data.tags, session.user.id),
       }
     }
 

@@ -192,16 +192,29 @@ describe("taskService.reorderTask", () => {
   })
 })
 
-describe("more reminders than a task can have", () => {
+describe("more than a task can have", () => {
   const days = Array.from({ length: 21 }, (_, i) => new Date(Date.UTC(2026, 6, 1 + i)).toISOString())
-  const refused = { status: 400, message: "A task can have at most 20 reminders." }
+  const tags = Array.from({ length: 50 }, (_, i) => `tag ${i}`)
 
-  it("are refused, not cut short", async () => {
+  it.each([
+    ["reminders", { reminders: days }, "A task can have at most 20 reminders."],
+    ["tags", { tags: [...tags, "one more"] }, "A task can have at most 50 tags."],
+    ["letters in a tag", { tags: ["work", "x".repeat(51)] }, "A tag can have at most 50 characters."],
+  ])("is refused, not left out: %s", async (_, given, message) => {
     prisma.task.findFirst.mockResolvedValue({ id: "t1", reminders: [] })
-    await expect(createTask("u1", { title: "T", reminders: days })).rejects.toMatchObject(refused)
-    await expect(updateTask("u1", "t1", { reminders: days })).rejects.toMatchObject(refused)
+    await expect(createTask("u1", { title: "T", ...given })).rejects.toMatchObject({ status: 400, message })
+    await expect(updateTask("u1", "t1", given)).rejects.toMatchObject({ status: 400, message })
     expect(prisma.task.create).not.toHaveBeenCalled()
     expect(prisma.task.update).not.toHaveBeenCalled()
+  })
+
+  it("does not count a tag twice, nor the space around it", async () => {
+    prisma.task.create.mockResolvedValue({ id: "t1", tags: [] })
+    const long = "x".repeat(50)
+    await createTask("u1", { title: "T", tags: [...tags.slice(1), "tag 1", " ", `  ${long} `] })
+    const saved = prisma.task.create.mock.calls[0][0].data.tags.create
+    expect(saved).toHaveLength(50)
+    expect(saved[49].tag.connectOrCreate.create).toEqual({ name: long, userId: "u1" })
   })
 })
 
