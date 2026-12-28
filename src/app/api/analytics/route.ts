@@ -52,17 +52,21 @@ export async function GET(request: Request) {
     })
     const focusSessionStarts = streakSessions.map((s) => s.startTime.toISOString())
 
+    // Focus time is pomodoros that ran to the end. Breaks are rest, and a cancelled
+    // session is one the user took back: both used to be added up here as focus.
+    const focusSessions = sessions.filter((s) => s.type === "pomodoro")
+    const finished = focusSessions.filter((s) => s.status === "completed")
+    const minutesOf = (s: (typeof sessions)[number]) =>
+      s.endTime ? Math.floor((new Date(s.endTime).getTime() - s.startTime.getTime()) / 60000) : 0
+
     // Calculate daily focus time
     const dailyFocusTime: Record<string, number> = {}
     const sessionsPerDay: Record<string, number> = {}
 
-    sessions.forEach((session) => {
+    finished.forEach((session) => {
       const dateKey = session.startTime.toISOString().split("T")[0]
-      const duration = session.endTime
-        ? Math.floor((new Date(session.endTime).getTime() - session.startTime.getTime()) / 1000 / 60)
-        : 0
 
-      dailyFocusTime[dateKey] = (dailyFocusTime[dateKey] || 0) + duration
+      dailyFocusTime[dateKey] = (dailyFocusTime[dateKey] || 0) + minutesOf(session)
       sessionsPerDay[dateKey] = (sessionsPerDay[dateKey] || 0) + 1
     })
 
@@ -86,24 +90,17 @@ export async function GET(request: Request) {
 
     // Session stats
     const sessionStats = {
-      total: sessions.length,
-      completed: sessions.filter((s) => s.status === "completed").length,
-      cancelled: sessions.filter((s) => s.status === "cancelled").length,
-      totalMinutes: sessions.reduce((acc, s) => {
-        if (s.endTime) {
-          return acc + Math.floor((new Date(s.endTime).getTime() - s.startTime.getTime()) / 1000 / 60)
-        }
-        return acc
-      }, 0)
+      total: focusSessions.length,
+      completed: finished.length,
+      cancelled: focusSessions.filter((s) => s.status === "cancelled").length,
+      totalMinutes: finished.reduce((acc, s) => acc + minutesOf(s), 0)
     }
 
     // Peak productivity hours
     const hourlyData: Record<number, number> = {}
-    sessions.forEach((session) => {
-      if (session.status === "completed") {
-        const hour = session.startTime.getHours()
-        hourlyData[hour] = (hourlyData[hour] || 0) + 1
-      }
+    finished.forEach((session) => {
+      const hour = session.startTime.getHours()
+      hourlyData[hour] = (hourlyData[hour] || 0) + 1
     })
 
     const peakHours = Object.entries(hourlyData)

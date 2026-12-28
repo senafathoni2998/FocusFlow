@@ -57,6 +57,33 @@ export async function readSeries(title: string) {
   return rows[0] as { status: string; due: string; done: number }
 }
 
+/** A reminder that is due now, for a task that is already there. */
+export async function remindNow(title: string) {
+  await db().query(
+    `INSERT INTO "Reminder" (id, "userId", "taskId", "triggerAt")
+     SELECT 'e2e-reminder-now', "userId", id, now() at time zone 'utc' FROM "Task" WHERE title = $1`,
+    [title],
+  )
+}
+
+/** Every focus session, oldest first: "pomodoro completed 25 min". */
+export async function readFocusSessions(): Promise<string[]> {
+  const { rows } = await db().query(
+    `SELECT concat_ws(' ', type, status,
+              floor(extract(epoch FROM "endTime" - "startTime") / 60)::int || ' min') AS line
+     FROM "FocusSession" ORDER BY "createdAt"`,
+  )
+  return rows.map((r) => r.line as string)
+}
+
+/** Let time pass for the sessions under way: `interval` as Postgres reads it. */
+export async function ageFocusSessions(interval: string) {
+  await db().query(
+    `UPDATE "FocusSession" SET "startTime" = "startTime" - $1::interval WHERE status = 'running'`,
+    [interval],
+  )
+}
+
 export interface SeedTask {
   title: string
   order: number

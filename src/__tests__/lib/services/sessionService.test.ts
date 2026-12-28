@@ -22,10 +22,7 @@ const prisma = (global as any).__mockPrismaClient
 // value queued by one test can never leak into the next.
 beforeEach(() => {
   jest.resetAllMocks()
-  // startSession first closes out the caller's OWN running sessions whose planned
-  // end has already passed, so these two are on its path. Default to "nothing to
-  // reap" and let individual tests override.
-  prisma.focusSession.findMany.mockResolvedValue([])
+  // startSession first closes the caller's OWN abandoned sessions.
   prisma.focusSession.updateMany = prisma.focusSession.updateMany ?? jest.fn()
   prisma.focusSession.updateMany.mockResolvedValue({ count: 0 })
 })
@@ -161,6 +158,22 @@ describe("sessionService.startSession", () => {
     await expect(startSession("u1", {})).rejects.toBeDefined()
     expect(prisma.focusSession.create).not.toHaveBeenCalled()
   })
+
+  it("closes a session only once nobody can report its end any more", async () => {
+    // A timer can be paused, a phone can finish one without signal, a laptop can
+    // close on it. All of them report late, and a closed session cannot be completed:
+    // starting one here used to throw away the one just finished over there.
+    prisma.focusSession.create.mockResolvedValue({ id: "s4" })
+
+    await startSession("u1", { duration: 1500 })
+
+    const { where, data } = prisma.focusSession.updateMany.mock.calls[0][0]
+    expect(where).toMatchObject({ userId: "u1", status: "running" })
+    const days = (Date.now() - where.startTime.lt.getTime()) / 86_400_000
+    expect(days).toBeCloseTo(14, 1) // when the phone's queue gives up
+    // And with no end: it is not known, and "now" would make it weeks long.
+    expect(data).toEqual({ status: "cancelled" })
+  })
 })
 
 describe("sessionService.completeSession", () => {
@@ -221,15 +234,26 @@ describe("sessionService — only a running session can be closed", () => {
     expect(prisma.focusSession.update).not.toHaveBeenCalled()
   })
 
-  it("refuses to re-complete a finished session, which would re-derive its endTime", async () => {
+  it("answers a repeated completion with the session as it is", async () => {
+    // The first answer can get lost on the way: refusing the second told people that
+    // a session which does count was not saved. Not completed again, though: that
+    // would re-derive its endTime.
+    const done = { id: "s1", startTime: new Date(), duration: 1500, status: "completed" }
+    prisma.focusSession.findFirst.mockResolvedValue(done)
+
+    await expect(completeSession("u1", "s1")).resolves.toEqual(done)
+    expect(prisma.focusSession.update).not.toHaveBeenCalled()
+  })
+
+  it("answers a repeated cancellation the same way", async () => {
     prisma.focusSession.findFirst.mockResolvedValue({
       id: "s1",
       startTime: new Date(),
       duration: 1500,
-      status: "completed",
+      status: "cancelled",
     })
 
-    await expect(completeSession("u1", "s1")).rejects.toMatchObject({ status: 409 })
+    await expect(cancelSession("u1", "s1")).resolves.toEqual({ success: true })
     expect(prisma.focusSession.update).not.toHaveBeenCalled()
   })
 

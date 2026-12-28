@@ -68,7 +68,7 @@ describe("Analytics API Route", () => {
     {
       id: "session-2",
       userId: "user-123",
-      type: "break",
+      type: "short-break",
       status: "completed",
       startTime: new Date("2024-01-15T14:30:00Z"),
       endTime: new Date("2024-01-15T14:35:00Z"),
@@ -327,7 +327,7 @@ describe("Analytics API Route", () => {
           endTime: new Date("2024-01-15T10:25:00Z") // 25 minutes
         },
         {
-          ...mockSessions[1],
+          ...mockSessions[0],
           startTime: new Date("2024-01-15T14:00:00Z"),
           endTime: new Date("2024-01-15T14:30:00Z") // 30 minutes
         }
@@ -351,7 +351,7 @@ describe("Analytics API Route", () => {
           endTime: new Date("2024-01-15T10:25:00Z")
         },
         {
-          ...mockSessions[1],
+          ...mockSessions[0],
           startTime: new Date("2024-01-15T14:00:00Z"),
           endTime: new Date("2024-01-15T14:30:00Z")
         }
@@ -471,7 +471,7 @@ describe("Analytics API Route", () => {
       const response = await GET(request)
       const data = await response.json()
 
-      expect(data.sessionStats.total).toBe(3)
+      expect(data.sessionStats.total).toBe(2) // the break is not a focus session
     })
 
     it("should count completed sessions", async () => {
@@ -483,7 +483,7 @@ describe("Analytics API Route", () => {
       const response = await GET(request)
       const data = await response.json()
 
-      expect(data.sessionStats.completed).toBe(2)
+      expect(data.sessionStats.completed).toBe(1)
     })
 
     it("should count cancelled sessions", async () => {
@@ -507,7 +507,7 @@ describe("Analytics API Route", () => {
           endTime: new Date("2024-01-15T10:25:00Z") // 25 minutes
         },
         {
-          ...mockSessions[1],
+          ...mockSessions[0],
           startTime: new Date("2024-01-15T14:00:00Z"),
           endTime: new Date("2024-01-15T14:35:00Z") // 35 minutes
         }
@@ -519,6 +519,21 @@ describe("Analytics API Route", () => {
       const data = await response.json()
 
       expect(data.sessionStats.totalMinutes).toBe(60)
+    })
+
+    it("counts only focus that ran to the end: no breaks, nothing that was cancelled", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.focusSession.findMany.mockResolvedValue(mockSessions) // 25 focus, 5 break, 10 cancelled
+      mockPrisma.task.findMany.mockResolvedValue([])
+
+      const response = await GET(new Request("http://localhost:3000/api/analytics"))
+      const data = await response.json()
+
+      expect(data.sessionStats.totalMinutes).toBe(25)
+      expect(data.dailyData).toEqual([{ date: "2024-01-15", minutes: 25, sessions: 1 }])
+      expect(data.peakHours).toEqual([
+        { hour: new Date("2024-01-15T10:00:00Z").getHours(), count: 1 },
+      ])
     })
 
     it("should exclude sessions without endTime from total minutes", async () => {
@@ -580,13 +595,13 @@ describe("Analytics API Route", () => {
           status: "completed"
         },
         {
-          ...mockSessions[1],
+          ...mockSessions[0],
           startTime: date2, // hour 9
           endTime: new Date(date2.getTime() + 25 * 60 * 1000),
           status: "completed"
         },
         {
-          ...mockSessions[2],
+          ...mockSessions[0],
           startTime: date3, // hour 14
           endTime: new Date(date3.getTime() + 25 * 60 * 1000),
           status: "completed"
@@ -677,7 +692,7 @@ describe("Analytics API Route", () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.focusSession.findMany.mockResolvedValue([
         { ...mockSessions[0], startTime: new Date("2024-01-15T10:00:00Z"), status: "completed" },
-        { ...mockSessions[1], startTime: new Date("2024-01-15T10:30:00Z"), status: "completed" },
+        { ...mockSessions[0], startTime: new Date("2024-01-15T10:30:00Z"), status: "completed" },
         { ...mockSessions[0], startTime: new Date("2024-01-15T09:00:00Z"), status: "completed" },
       ])
       mockPrisma.task.findMany.mockResolvedValue([])
@@ -831,7 +846,7 @@ describe("Analytics API Route", () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.focusSession.findMany.mockResolvedValue([
         {
-          ...mockSessions[1],
+          ...mockSessions[0],
           task: null
         }
       ])
@@ -847,7 +862,7 @@ describe("Analytics API Route", () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.focusSession.findMany.mockResolvedValue([
         { ...mockSessions[0], startTime: new Date("2024-01-14T10:00:00Z"), endTime: new Date("2024-01-14T10:25:00Z") },
-        { ...mockSessions[1], startTime: new Date("2024-01-15T14:00:00Z"), endTime: new Date("2024-01-15T14:30:00Z") },
+        { ...mockSessions[0], startTime: new Date("2024-01-15T14:00:00Z"), endTime: new Date("2024-01-15T14:30:00Z") },
       ])
       mockPrisma.task.findMany.mockResolvedValue([])
       const request = new Request("http://localhost:3000/api/analytics")

@@ -6,6 +6,7 @@ import Providers from "@/components/Providers";
 import ChatWidget from "@/components/chat/ChatWidget";
 import ReminderDispatcher from "@/components/reminders/ReminderDispatcher";
 import CommandPalette from "@/components/search/CommandPalette";
+import FocusDock from "@/components/timer/FocusDock";
 
 export const metadata: Metadata = {
   title: "FocusFlow - Productivity Dashboard",
@@ -25,6 +26,7 @@ export default async function RootLayout({
         <Providers>
           <Navigation />
           {children}
+          {session?.user && <FocusDock userId={session.user.id} />}
           {session?.user && <ChatWidget />}
           {session?.user && <ReminderDispatcher />}
           {session?.user && <CommandPalette />}

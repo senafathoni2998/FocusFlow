@@ -21,6 +21,7 @@ jest.mock("@/lib/prisma", () => ({
       create: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       findMany: jest.fn(),
     },
     task: {
@@ -194,17 +195,17 @@ describe("Session Actions", () => {
 
       const result = await startSession(null, "custom", 60)
 
-      expect(result).toEqual({ error: "Invalid session type" })
+      expect(result).toEqual({ error: "Invalid input" })
       expect(mockPrisma.focusSession.create).not.toHaveBeenCalled()
     })
 
     it("rejects a non-positive or absurd duration", async () => {
       mockAuth.mockResolvedValue(mockSession)
 
-      expect(await startSession(null, "pomodoro", 0)).toEqual({ error: "Invalid duration" })
-      expect(await startSession(null, "pomodoro", -1)).toEqual({ error: "Invalid duration" })
-      expect(await startSession(null, "pomodoro", 25.5)).toEqual({ error: "Invalid duration" })
-      expect(await startSession(null, "pomodoro", 24 * 60 * 60 + 1)).toEqual({ error: "Invalid duration" })
+      expect(await startSession(null, "pomodoro", 0)).toEqual({ error: "Invalid input" })
+      expect(await startSession(null, "pomodoro", -1)).toEqual({ error: "Invalid input" })
+      expect(await startSession(null, "pomodoro", 25.5)).toEqual({ error: "Invalid input" })
+      expect(await startSession(null, "pomodoro", 24 * 60 * 60 + 1)).toEqual({ error: "Invalid input" })
       expect(mockPrisma.focusSession.create).not.toHaveBeenCalled()
     })
 
@@ -225,7 +226,7 @@ describe("Session Actions", () => {
     it("should return unauthorized when no session exists", async () => {
       mockAuth.mockResolvedValue(null)
 
-      const result = await completeSession("session-1", endTime)
+      const result = await completeSession("session-1", "user-123")
 
       expect(result).toEqual({ error: "Unauthorized" })
       expect(mockPrisma.focusSession.findFirst).not.toHaveBeenCalled()
@@ -234,7 +235,7 @@ describe("Session Actions", () => {
     it("should return unauthorized when session has no user", async () => {
       mockAuth.mockResolvedValue({} as any)
 
-      const result = await completeSession("session-1", endTime)
+      const result = await completeSession("session-1", "user-123")
 
       expect(result).toEqual({ error: "Unauthorized" })
     })
@@ -243,18 +244,28 @@ describe("Session Actions", () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.focusSession.findFirst.mockResolvedValue(null)
 
-      const result = await completeSession("session-1", endTime)
+      const result = await completeSession("session-1", "user-123")
 
-      expect(result).toEqual({ error: "Session not found" })
+      expect(result).toEqual({ error: "Session not found", final: true })
     })
 
     it("should return error when session belongs to different user", async () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.focusSession.findFirst.mockResolvedValue(null)
 
-      const result = await completeSession("session-1", endTime)
+      const result = await completeSession("session-1", "user-123")
 
-      expect(result).toEqual({ error: "Session not found" })
+      // "final": the timer keeps trying to report a session, but not this one.
+      expect(result).toEqual({ error: "Session not found", final: true })
+    })
+
+    it("leaves the timer of another account for when that one is back", async () => {
+      mockAuth.mockResolvedValue(mockSession) // signed in since, from another tab
+
+      const result = await completeSession("session-1", "user-999")
+
+      expect(result).toEqual({ error: "Unauthorized" }) // and not "final"
+      expect(mockPrisma.focusSession.findFirst).not.toHaveBeenCalled()
     })
 
     it("should complete session when ownership verified", async () => {
@@ -272,7 +283,7 @@ describe("Session Actions", () => {
       }
       mockPrisma.focusSession.update.mockResolvedValue(updatedSession)
 
-      const result = await completeSession("session-1")
+      const result = await completeSession("session-1", "user-123")
 
       expect(mockPrisma.focusSession.findFirst).toHaveBeenCalledWith({
         where: { id: "session-1", userId: "user-123" }
@@ -291,11 +302,15 @@ describe("Session Actions", () => {
 
     it("ignores any endTime the caller tries to supply", async () => {
       mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.focusSession.findFirst.mockResolvedValue({ id: "session-1", userId: "user-123" })
+      mockPrisma.focusSession.findFirst.mockResolvedValue({ id: "session-1", userId: "user-123", status: "running" })
       mockPrisma.focusSession.update.mockResolvedValue({ id: "session-1" })
 
       const forged = new Date("2030-01-01T00:00:00Z")
-      await (completeSession as unknown as (id: string, end?: Date) => Promise<unknown>)("session-1", forged)
+      await (completeSession as unknown as (id: string, userId: string, end?: Date) => Promise<unknown>)(
+        "session-1",
+        "user-123",
+        forged,
+      )
 
       const call = mockPrisma.focusSession.update.mock.calls.at(-1)![0]
       expect(call.data.endTime).not.toEqual(forged)
@@ -314,7 +329,7 @@ describe("Session Actions", () => {
         endTime
       })
 
-      await completeSession("session-1", endTime)
+      await completeSession("session-1", "user-123")
 
       expect(mockRevalidatePath).toHaveBeenCalledWith("/dashboard")
     })
@@ -328,7 +343,7 @@ describe("Session Actions", () => {
       })
       mockPrisma.focusSession.update.mockRejectedValue(new Error("Database error"))
 
-      const result = await completeSession("session-1", endTime)
+      const result = await completeSession("session-1", "user-123")
 
       expect(result).toEqual({ error: "Failed to complete session" })
     })
@@ -379,6 +394,38 @@ describe("Session Actions", () => {
         }
       })
       expect(result).toEqual({ success: true })
+    })
+
+    it("does not turn a finished session into a cancelled one", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.focusSession.findFirst.mockResolvedValue({
+        id: "session-1",
+        userId: "user-123",
+        status: "completed"
+      })
+
+      const result = await cancelSession("session-1")
+
+      expect(result).toEqual({ error: "Session is not running" })
+      expect(mockPrisma.focusSession.update).not.toHaveBeenCalled()
+    })
+
+    it("records no more than the planned time when cancelled hours later", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      const startTime = new Date(Date.now() - 9 * 60 * 60 * 1000)
+      mockPrisma.focusSession.findFirst.mockResolvedValue({
+        id: "session-1",
+        userId: "user-123",
+        status: "running",
+        startTime,
+        duration: 1500
+      })
+      mockPrisma.focusSession.update.mockResolvedValue({})
+
+      await cancelSession("session-1")
+
+      const { endTime } = mockPrisma.focusSession.update.mock.calls[0][0].data as any
+      expect(endTime.getTime() - startTime.getTime()).toBe(1500 * 1000)
     })
 
     it("should set end time when cancelling session", async () => {

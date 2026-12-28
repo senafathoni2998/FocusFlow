@@ -1,156 +1,49 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
-import { startSession, completeSession, cancelSession } from "@/app/actions/sessions"
+import { useState, useEffect } from "react"
 import { getTasks } from "@/app/actions/tasks"
+import { formatTime, TIMER_DURATIONS, TIMER_LABELS, useFocusTimer, type TimerType } from "./useFocusTimer"
 
 interface Task {
   id: string
   title: string
 }
 
-type TimerType = "pomodoro" | "short-break" | "long-break"
-type TimerStatus = "idle" | "running" | "paused"
+const UNSAVED = "This session is over, but not saved yet. Throw it away?"
 
-const TIMER_DURATIONS = {
-  "pomodoro": 25 * 60, // 25 minutes
-  "short-break": 5 * 60, // 5 minutes
-  "long-break": 15 * 60 // 15 minutes
-}
-
-const TIMER_LABELS = {
-  "pomodoro": "Focus Time",
-  "short-break": "Short Break",
-  "long-break": "Long Break"
-}
-
-export default function PomodoroTimer() {
-  const [type, setType] = useState<TimerType>("pomodoro")
-  const [status, setStatus] = useState<TimerStatus>("idle")
-  const [timeLeft, setTimeLeft] = useState(TIMER_DURATIONS.pomodoro)
+export default function PomodoroTimer({ userId }: { userId: string }) {
+  const { timer, secondsLeft, error, start, pause, resume, stop } = useFocusTimer(userId)
   const [tasks, setTasks] = useState<Task[]>([])
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
-  const intervalRef = useRef<NodeJS.Timeout | null>(null)
+  // What Start will start. A session under way has its own type and task.
+  const [chosenType, setChosenType] = useState<TimerType>("pomodoro")
+  const [chosenTaskId, setChosenTaskId] = useState("")
+
+  const type = timer?.type ?? chosenType
+  const timeLeft = timer ? secondsLeft : TIMER_DURATIONS[type]
+  const progress = ((TIMER_DURATIONS[type] - timeLeft) / TIMER_DURATIONS[type]) * 100
 
   // Load tasks on mount
   useEffect(() => {
     loadTasks()
   }, [])
 
-  // Timer effect
-  useEffect(() => {
-    if (status === "running" && timeLeft > 0) {
-      intervalRef.current = setInterval(() => {
-        setTimeLeft((prev) => prev - 1)
-      }, 1000)
-    } else if (timeLeft === 0 && status === "running") {
-      handleTimerComplete()
-    }
-
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-      }
-    }
-  }, [status, timeLeft])
-
   const loadTasks = async () => {
     const userTasks = await getTasks()
     setTasks(userTasks.filter((t: any) => t.status !== "completed"))
   }
 
-  const handleTypeChange = async (newType: TimerType) => {
-    if (status === "running") {
-      if (!confirm("Timer is running. Switch anyway?")) return
+  const handleTypeChange = (newType: TimerType) => {
+    if (timer) {
+      const state = timer.endsAt ? "running" : "paused"
+      if (!confirm(timer.rang ? UNSAVED : `Timer is ${state}. Switch anyway?`)) return
+      stop()
     }
-
-    // Cancel the in-flight session first. Without this the row stayed
-    // status="running" with endTime=null forever — its id was dropped here and
-    // overwritten by the next Start — so it never became completed or cancelled,
-    // and leaked into the session counts and the AI insights payload. A paused
-    // session has the same problem and does not even get the confirm above.
-    if (currentSessionId) {
-      await cancelSession(currentSessionId)
-      setCurrentSessionId(null)
-    }
-
-    setType(newType)
-    setStatus("idle")
-    setTimeLeft(TIMER_DURATIONS[newType])
-    if (intervalRef.current) clearInterval(intervalRef.current)
+    setChosenType(newType)
   }
 
-  const handleStart = async () => {
-    const result = await startSession(selectedTaskId, type, TIMER_DURATIONS[type])
-
-    if (result.success && result.session) {
-      setCurrentSessionId(result.session.id)
-      setStatus("running")
-    }
+  const handleReset = () => {
+    if (!timer?.rang || confirm(UNSAVED)) stop()
   }
-
-  const handlePause = () => {
-    setStatus("paused")
-    if (intervalRef.current) clearInterval(intervalRef.current)
-  }
-
-  const handleResume = () => {
-    setStatus("running")
-  }
-
-  const handleReset = async () => {
-    if (currentSessionId) {
-      await cancelSession(currentSessionId)
-    }
-
-    setStatus("idle")
-    setTimeLeft(TIMER_DURATIONS[type])
-    setCurrentSessionId(null)
-    if (intervalRef.current) clearInterval(intervalRef.current)
-  }
-
-  const handleTimerComplete = async () => {
-    setStatus("idle")
-
-    if (currentSessionId) {
-      await completeSession(currentSessionId)
-    }
-
-    setCurrentSessionId(null)
-    setTimeLeft(TIMER_DURATIONS[type])
-
-    // Play notification sound
-    if (typeof window !== "undefined" && "AudioContext" in window) {
-      try {
-        const audioContext = new AudioContext()
-        const oscillator = audioContext.createOscillator()
-        const gainNode = audioContext.createGain()
-
-        oscillator.connect(gainNode)
-        gainNode.connect(audioContext.destination)
-
-        oscillator.frequency.value = 800
-        oscillator.type = "sine"
-
-        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime)
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5)
-
-        oscillator.start(audioContext.currentTime)
-        oscillator.stop(audioContext.currentTime + 0.5)
-      } catch (error) {
-        console.error("Could not play sound:", error)
-      }
-    }
-  }
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
-  }
-
-  const progress = ((TIMER_DURATIONS[type] - timeLeft) / TIMER_DURATIONS[type]) * 100
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -199,12 +92,16 @@ export default function PomodoroTimer() {
             Associated Task (Optional)
           </label>
           <select
-            value={selectedTaskId || ""}
-            onChange={(e) => setSelectedTaskId(e.target.value || null)}
-            disabled={status === "running"}
+            value={timer ? timer.task?.id ?? "" : chosenTaskId}
+            onChange={(e) => setChosenTaskId(e.target.value)}
+            disabled={!!timer}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <option value="">No task selected</option>
+            {/* Completed since, or the list is still on its way. */}
+            {timer?.task && !tasks.some((t) => t.id === timer.task?.id) && (
+              <option value={timer.task.id}>{timer.task.title}</option>
+            )}
             {tasks.map((task) => (
               <option key={task.id} value={task.id}>
                 {task.title}
@@ -251,42 +148,40 @@ export default function PomodoroTimer() {
           </svg>
         </div>
 
+        {error && (
+          <p role="alert" className="mb-4 text-center text-danger-700">
+            {error}
+          </p>
+        )}
+
         {/* Controls */}
         <div className="flex justify-center gap-4">
-          {status === "idle" && (
+          {!timer ? (
             <button
-              onClick={handleStart}
+              onClick={() => start(type, tasks.find((t) => t.id === chosenTaskId) ?? null)}
               className="px-8 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium text-lg"
             >
               Start
             </button>
-          )}
-
-          {status === "running" && (
+          ) : (
             <>
-              <button
-                onClick={handlePause}
-                className="px-8 py-3 bg-warning-600 text-white rounded-lg hover:bg-warning-700 transition font-medium text-lg"
-              >
-                Pause
-              </button>
-              <button
-                onClick={handleReset}
-                className="px-8 py-3 bg-danger-600 text-white rounded-lg hover:bg-danger-700 transition font-medium text-lg"
-              >
-                Reset
-              </button>
-            </>
-          )}
-
-          {status === "paused" && (
-            <>
-              <button
-                onClick={handleResume}
-                className="px-8 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium text-lg"
-              >
-                Resume
-              </button>
+              {timer.endsAt === null ? (
+                <button
+                  onClick={resume}
+                  className="px-8 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium text-lg"
+                >
+                  Resume
+                </button>
+              ) : (
+                !timer.rang && (
+                  <button
+                    onClick={pause}
+                    className="px-8 py-3 bg-warning-600 text-white rounded-lg hover:bg-warning-700 transition font-medium text-lg"
+                  >
+                    Pause
+                  </button>
+                )
+              )}
               <button
                 onClick={handleReset}
                 className="px-8 py-3 bg-danger-600 text-white rounded-lg hover:bg-danger-700 transition font-medium text-lg"

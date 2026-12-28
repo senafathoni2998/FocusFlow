@@ -214,7 +214,8 @@ Notes worth knowing before you enable it:
 
 ### 5. Use the Pomodoro Timer
 - Go to **Timer**, pick Focus (25 min), Short Break (5 min), or Long Break (15 min)
-- Optionally associate a task, then Start; a sound plays when the session completes
+- Optionally associate a task, then Start. The session goes on while you use other pages, close the tab or let the laptop sleep: a bar at the bottom of every page shows it
+- A sound plays when it completes. Only completed Focus sessions count as focus time
 
 ### 6. Review Analytics & Ask the Assistant
 - The **Dashboard** shows focus time, sessions, task-completion stats, AI insights, and goals/habits widgets
@@ -340,7 +341,7 @@ vercel --prod
 ## Configuration
 
 ### Timer Durations
-Edit `src/components/timer/PomodoroTimer.tsx`:
+Edit `src/components/timer/useFocusTimer.ts`:
 ```typescript
 const TIMER_DURATIONS = {
   "pomodoro": 25 * 60,      // 25 minutes

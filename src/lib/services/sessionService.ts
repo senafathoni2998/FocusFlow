@@ -4,8 +4,8 @@ import { ApiError, notFound } from "@/lib/apiResponse"
 import { cappedEndTime } from "@/lib/sessionTiming"
 
 /**
- * Focus (pomodoro) sessions for the mobile API — mirrors `src/app/actions/sessions.ts`.
- * Enables a mobile focus timer and feeds each task's derived `actualMin`.
+ * Focus (pomodoro) sessions, for the web timer (`src/app/actions/sessions.ts`) and
+ * the mobile API alike. Feeds each task's derived `actualMin`.
  */
 
 const startSchema = z.object({
@@ -35,17 +35,7 @@ export async function startSession(userId: string, input: unknown) {
     const task = await prisma.task.findFirst({ where: { id: v.taskId, userId }, select: { id: true } })
     if (!task) throw notFound("Task not found")
   }
-  // Close out the caller's OWN sessions whose planned end has already passed.
-  // Nothing reaps them otherwise, so a flaky client that retries a start leaves
-  // "running" rows that are never completed or cancelled and quietly inflate the
-  // session counts and the AI-insights payload.
-  //
-  // Bounded by startTime + duration rather than sweeping every running row: a
-  // session still inside its own window may be genuinely running on another
-  // device, and cancelling that would be worse than the leak. One past its
-  // planned end can never become a valid completion anyway — cappedEndTime would
-  // clamp it to exactly this instant.
-  await reapExpiredRunning(userId)
+  await closeAbandoned(userId)
 
   return prisma.focusSession.create({
     data: {
@@ -81,34 +71,39 @@ function clampedStart(raw: string | undefined): Date {
 }
 
 /**
- * Cancel this user's running sessions that are already past `startTime + duration`.
- * Uses a raw comparison because Prisma cannot filter one column against another.
+ * How long a running session is left alone: as long as somebody may still report
+ * its end. A paused timer, a laptop closed on one and a phone that finished one
+ * without signal all report late, the last of them by up to the 14 days its queue
+ * keeps trying. A session closed here can no longer be completed, so doing it as
+ * soon as the planned end had passed threw away focus time that was real.
  */
-async function reapExpiredRunning(userId: string) {
-  const stale = await prisma.focusSession.findMany({
-    where: { userId, status: "running" },
-    select: { id: true, startTime: true, duration: true },
-  })
-  const now = Date.now()
-  const expired = stale
-    .filter((s) => new Date(s.startTime).getTime() + s.duration * 1000 <= now)
-    .map((s) => s.id)
-  if (expired.length === 0) return
+const ABANDONED_AFTER_MS = 14 * 24 * 60 * 60 * 1000
 
+/**
+ * Close this user's sessions that nobody will report any more, or they stay
+ * "running" for good. When they ended is not known, so no endTime is made up.
+ */
+async function closeAbandoned(userId: string) {
   await prisma.focusSession.updateMany({
-    where: { id: { in: expired }, userId, status: "running" },
-    data: { status: "cancelled", endTime: new Date() },
+    where: {
+      userId,
+      status: "running",
+      startTime: { lt: new Date(Date.now() - ABANDONED_AFTER_MS) },
+    },
+    data: { status: "cancelled" },
   })
 }
 
 export async function completeSession(userId: string, id: string) {
   const existing = await prisma.focusSession.findFirst({ where: { id, userId } })
   if (!existing) throw notFound("Session not found")
+  // Asked before, and the answer got lost: it is done, so say so. Completing it
+  // again would re-derive its endTime.
+  if (existing.status === "completed") return existing
   // Only a RUNNING session can be completed. Without this, completing an already
   // cancelled session flipped it to "completed" and stamped an endTime — and
   // focus metrics filter on status "completed", so a session the user explicitly
-  // abandoned started counting as focus time. Re-completing a finished one also
-  // re-derived its endTime on every call.
+  // abandoned started counting as focus time.
   if (existing.status !== "running") {
     throw new ApiError(409, "Session is not running")
   }
@@ -128,6 +123,7 @@ export async function cancelSession(userId: string, id: string) {
   if (!existing) throw notFound("Session not found")
   // Symmetrical with completeSession: cancelling a finished session would
   // otherwise rewrite a completed row's status and endTime.
+  if (existing.status === "cancelled") return { success: true }
   if (existing.status !== "running") {
     throw new ApiError(409, "Session is not running")
   }

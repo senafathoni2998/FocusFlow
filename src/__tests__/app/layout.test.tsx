@@ -36,6 +36,12 @@ jest.mock("@/components/chat/ChatWidget", () => {
   }
 })
 
+jest.mock("@/components/timer/FocusDock", () => {
+  return function FocusDock() {
+    return <div data-testid="focus-dock">FocusDock</div>
+  }
+})
+
 // Mock globals.css
 jest.mock("@/app/globals.css", () => ({}))
 

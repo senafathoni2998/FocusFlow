@@ -20,6 +20,11 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* The focus bar runs along the bottom of every page. What floats there moves up. */
+body:has(#focus-dock) {
+  --dock: 4rem;
+}
+
 @layer utilities {
   .text-balance {
     text-wrap: balance;
