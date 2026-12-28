@@ -1,16 +1,22 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { createTask } from "@/app/actions/tasks"
 import { answered } from "@/lib/answered"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
+import { formatMinutes } from "@/lib/duration"
 import { parseQuickAdd, hasDateHint } from "@/lib/quickAddParser"
+import { RECURRENCE_LABELS } from "@/lib/recurrence"
+import { shortDay } from "@/lib/today"
+import type { ListSummary } from "@/types/task"
 
 interface QuickAddBarProps {
   /** Called after a task is created so the workspace can refresh. */
   onCreated?: () => void
   /** When set (a list is being viewed), new quick-adds go into that list. */
   listId?: string | null
+  /** The user's lists, for "~name". */
+  lists?: ListSummary[]
   /** For what names no date of its own, as yyyy-mm-dd: it would vanish from a page about one day. */
   defaultDate?: string
 }
@@ -22,7 +28,9 @@ const PRIORITY_CHIP: Record<string, string> = {
   none: "bg-gray-100 text-gray-600",
 }
 
-export default function QuickAddBar({ onCreated, listId, defaultDate }: QuickAddBarProps) {
+const NO_LISTS: ListSummary[] = []
+
+export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defaultDate }: QuickAddBarProps) {
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -31,7 +39,8 @@ export default function QuickAddBar({ onCreated, listId, defaultDate }: QuickAdd
   const inFlight = useRef(false)
 
   // Live, instant preview of what the deterministic parser sees as you type.
-  const preview = useMemo(() => parseQuickAdd(value), [value])
+  const read = useCallback((line: string) => parseQuickAdd(line, new Date(), lists.map((l) => l.name)), [lists])
+  const preview = useMemo(() => read(value), [read, value])
   const willAskAI = !preview.matchedDate && hasDateHint(preview.title)
   const previewDate = preview.dueDate ?? (willAskAI ? undefined : defaultDate)
 
@@ -42,7 +51,7 @@ export default function QuickAddBar({ onCreated, listId, defaultDate }: QuickAdd
     setBusy(true)
     setError("")
     try {
-      const parsed = parseQuickAdd(raw)
+      const parsed = read(raw)
       let title = parsed.title
       let dueDate = parsed.dueDate
 
@@ -68,13 +77,19 @@ export default function QuickAddBar({ onCreated, listId, defaultDate }: QuickAdd
 
       if (!title) return
 
+      dueDate ??= defaultDate
+      if (parsed.time && !dueDate) title += ` ${parsed.time}` // no day to be told on
       const result = await answered(
         createTask({
           title,
-          dueDate: dueDate ?? defaultDate,
+          dueDate,
           tags: parsed.tags,
           priority: parsed.priority,
-          listId: listId ?? undefined,
+          listId: lists.find((l) => l.name === parsed.list)?.id ?? listId ?? undefined,
+          timeEstimateMin: parsed.minutes,
+          recurrence: parsed.repeat,
+          // A task has a day and no hour, so the hour is when to be told.
+          reminders: parsed.time && dueDate ? [new Date(`${dueDate}T${parsed.time}`).toISOString()] : undefined,
         }),
       )
 
@@ -109,7 +124,7 @@ export default function QuickAddBar({ onCreated, listId, defaultDate }: QuickAdd
           readOnly={busy} // disabled, it would lose the focus, and the next task be typed nowhere
           aria-label="Quick add a task"
           aria-busy={busy}
-          placeholder="Quick add — e.g. Pay rent tomorrow #home !high"
+          placeholder="Add a task, e.g. Pay rent tomorrow 9am 15m #home !high"
           className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400 read-only:opacity-50"
         />
         <button
@@ -129,13 +144,26 @@ export default function QuickAddBar({ onCreated, listId, defaultDate }: QuickAdd
           <span className="font-medium text-gray-700">{preview.title || "(no title yet)"}</span>
           {previewDate && (
             <span className="rounded-full bg-primary-50 px-2 py-0.5 text-primary-700">
-              📅 {previewDate}
+              📅 {shortDay(previewDate)}
             </span>
           )}
           {!previewDate && willAskAI && (
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-500">
               📅 AI will read the date
             </span>
+          )}
+          {[
+            preview.time && `🔔 ${preview.time}`,
+            preview.minutes && `⏱ ${formatMinutes(preview.minutes)}`,
+            preview.repeat && `🔁 ${RECURRENCE_LABELS[preview.repeat]}`,
+            preview.list && `📁 ${preview.list}`,
+          ].map(
+            (said) =>
+              said && (
+                <span key={said} className="rounded-full bg-primary-50 px-2 py-0.5 text-primary-700">
+                  {said}
+                </span>
+              ),
           )}
           {preview.priority && (
             <span

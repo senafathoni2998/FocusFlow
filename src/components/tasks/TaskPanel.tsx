@@ -1,0 +1,131 @@
+"use client"
+
+import { useCallback, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { useSearchParams } from "next/navigation"
+import { getTaskDetails } from "@/app/actions/tasks"
+import { answered } from "@/lib/answered"
+import { putBehind } from "@/lib/behind"
+import { closeTask, taskIsClosed } from "@/lib/openTask"
+import { useTaskUpdates } from "@/hooks/useTaskUpdates"
+import TaskDetails, { type LoadedTask } from "./TaskDetails"
+
+/** Beside the page from here on, and in front of it on anything smaller. */
+const BESIDE = "(min-width: 1024px)"
+
+/** The task that is open, on whatever page: see lib/openTask.ts. */
+export default function TaskPanel() {
+  const id = useSearchParams().get("task")
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  useEffect(() => {
+    if (!id) taskIsClosed()
+  }, [id])
+  return mounted && id ? createPortal(<OpenTask key={id} id={id} />, document.body) : null
+}
+
+function OpenTask({ id }: { id: string }) {
+  const panel = useRef<HTMLElement>(null)
+  const [loaded, setLoaded] = useState<LoadedTask | null>(null)
+  const [error, setError] = useState("")
+  /** Counts how often the form starts over with what the server has. */
+  const [round, setRound] = useState(0)
+  /** Saves what is left. Says whether the form can go. */
+  const settle = useRef<() => Promise<boolean>>(async () => true)
+
+  const load = useCallback(
+    async ({ again = false } = {}) => {
+      const res = await answered(getTaskDetails(id))
+      if ("task" in res && res.task) {
+        setLoaded(res as LoadedTask)
+        setError("")
+        if (again) setRound((n) => n + 1)
+      } else {
+        setError(res.error ?? "")
+      }
+    },
+    [id],
+  )
+  useEffect(() => void load(), [load])
+
+  // Changed elsewhere, by the assistant or from its line on the page. Not under the hands
+  // of somebody who is at work in here.
+  useTaskUpdates(
+    ({ task }) => {
+      if (task?.by !== "panel") void load({ again: !panel.current?.contains(document.activeElement) })
+    },
+    [load],
+  )
+
+  const close = useCallback(async () => {
+    if (await settle.current()) closeTask()
+  }, [])
+
+  // The rest of the page makes room, or is out of reach on a phone.
+  useEffect(() => {
+    const self = panel.current!
+    const opener = document.activeElement
+    const wide = window.matchMedia(BESIDE)
+    let undo = () => {}
+    const place = () => {
+      undo()
+      undo = wide.matches ? () => {} : putBehind(self)
+    }
+    place()
+    document.documentElement.style.setProperty("--panel", "26rem")
+    self.focus({ preventScroll: true })
+    wide.addEventListener("change", place)
+    return () => {
+      wide.removeEventListener("change", place)
+      undo()
+      document.documentElement.style.removeProperty("--panel")
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
+    }
+  }, [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const here = panel.current!.contains(e.target as Node) || e.target === document.body
+      if (e.key === "Escape" && here && !panel.current!.hasAttribute("inert")) void close()
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [close])
+
+  return (
+    <aside
+      ref={panel}
+      aria-label="Task details"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex flex-col bg-white outline-none lg:left-auto lg:top-16 lg:bottom-[var(--dock,0px)] lg:z-30 lg:w-[26rem] lg:border-l lg:border-gray-200"
+    >
+      {loaded ? (
+        <TaskDetails
+          key={round}
+          {...loaded}
+          asked={id}
+          settle={settle}
+          onStepsChanged={() => load()}
+          onClose={close}
+          onGone={closeTask}
+        />
+      ) : (
+        <div className="p-5">
+          <button type="button" onClick={closeTask} aria-label="Close" className="float-right text-gray-500 hover:text-gray-700">
+            ✕
+          </button>
+          {error ? (
+            <p role="alert" className="text-danger-700">
+              {error}{" "}
+              <button type="button" onClick={() => load()} className="underline">
+                Try again
+              </button>
+            </p>
+          ) : (
+            <p className="text-gray-600">Loading…</p>
+          )}
+        </div>
+      )}
+    </aside>
+  )
+}

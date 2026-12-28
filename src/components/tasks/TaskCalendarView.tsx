@@ -3,15 +3,13 @@
 import { useEffect, useMemo, useState } from "react"
 import type { Task } from "@/types/task"
 import { isTerminalStatus } from "@/lib/taskConstants"
-import EditTaskForm from "./EditTaskForm"
 import Modal from "@/components/ui/Modal"
+import { openTask } from "@/lib/openTask"
 
 interface TaskCalendarViewProps {
   tasks: Task[]
   /** Client-side "now"; null until mounted (the whole view is date-dependent). */
   now: Date | null
-  onUpdate?: () => void
-  subtasksByParent?: Record<string, Task[]>
 }
 
 const PRIORITY_DOT: Record<string, string> = {
@@ -37,9 +35,8 @@ function dayKey(d: Date): string {
  * counted in a footer (not placeable). Chips open the task's edit form. Entirely
  * date-dependent, so it renders a skeleton until `now` is set (no hydration risk).
  */
-export default function TaskCalendarView({ tasks, now, onUpdate, subtasksByParent }: TaskCalendarViewProps) {
+export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) {
   const [monthAnchor, setMonthAnchor] = useState<Date | null>(null)
-  const [editing, setEditing] = useState<Task | null>(null)
   const [dayDetail, setDayDetail] = useState<{ label: string; tasks: Task[] } | null>(null)
 
   useEffect(() => {
@@ -158,7 +155,7 @@ export default function TaskCalendarView({ tasks, now, onUpdate, subtasksByParen
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setEditing(t)}
+                    onClick={() => openTask(t.id)}
                     title={t.title}
                     className={`flex items-center gap-1 text-left text-xs px-1 py-0.5 rounded hover:bg-gray-100 min-w-0 ${
                       isTerminalStatus(t.status) ? "text-gray-400 line-through" : "text-gray-700"
@@ -203,18 +200,7 @@ export default function TaskCalendarView({ tasks, now, onUpdate, subtasksByParen
         </p>
       )}
 
-      {editing && (
-        <Modal label="Edit task" onClose={() => setEditing(null)} className="max-w-lg p-6">
-          <EditTaskForm
-            task={editing as any}
-            subtasks={subtasksByParent?.[editing.id]}
-            onClose={() => setEditing(null)}
-            onUpdate={onUpdate}
-          />
-        </Modal>
-      )}
-
-      {dayDetail && !editing && (
+      {dayDetail && (
         <Modal label={dayDetail.label} onClose={() => setDayDetail(null)} className="max-w-sm p-5">
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-semibold text-gray-900">{dayDetail.label}</h3>
@@ -234,7 +220,7 @@ export default function TaskCalendarView({ tasks, now, onUpdate, subtasksByParen
                 type="button"
                 onClick={() => {
                   setDayDetail(null)
-                  setEditing(t)
+                  openTask(t.id)
                 }}
                 className={`flex items-center gap-2 w-full text-left text-sm px-2 py-1.5 rounded hover:bg-gray-100 ${
                   isTerminalStatus(t.status) ? "text-gray-400 line-through" : "text-gray-700"

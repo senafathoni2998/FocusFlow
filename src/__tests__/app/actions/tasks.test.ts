@@ -777,83 +777,39 @@ describe("Task Actions", () => {
   })
 
   describe("deleteTask", () => {
+    const theirs = (tasks: unknown[]) =>
+      (mockPrisma.task.findMany as jest.Mock).mockImplementation(async ({ where }: any) => (where.id ? tasks : []))
     beforeEach(() => {
-      mockPrisma.task.findMany.mockResolvedValue([]) // no subtasks
+      mockAuth.mockResolvedValue(mockSession)
+      theirs([{ id: "task-1", userId: "user-123" }])
+      ;(mockPrisma as any).trash = { create: jest.fn().mockResolvedValue({ id: "k1" }), deleteMany: jest.fn() }
+      ;(mockPrisma.recurrenceRule as any).deleteMany = jest.fn()
+      ;(mockPrisma.$transaction as jest.Mock).mockImplementation((ops: unknown[]) => Promise.all(ops))
+      ;(mockPrisma.task.delete as jest.Mock).mockResolvedValue({})
     })
 
-    it("should return unauthorized when no session exists", async () => {
+    it("is refused without a session", async () => {
       mockAuth.mockResolvedValue(null)
-
-      const result = await deleteTask("task-1")
-
-      expect(result).toEqual({ error: "Unauthorized" })
-    })
-
-    it("should return error when task not found", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.task.findFirst.mockResolvedValue(null)
-
-      const result = await deleteTask("task-1")
-
-      expect(result).toEqual({ error: "Task not found" })
-    })
-
-    it("should delete task when ownership verified", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      const existingTask = {
-        id: "task-1",
-        userId: "user-123",
-        title: "Task to delete"
-      }
-      mockPrisma.task.findFirst.mockResolvedValue(existingTask)
-      mockPrisma.task.delete.mockResolvedValue(existingTask)
-
-      const result = await deleteTask("task-1")
-
-      expect(mockPrisma.task.findFirst).toHaveBeenCalledWith({
-        where: { id: "task-1", userId: "user-123" }
-      })
-      expect(mockPrisma.task.delete).toHaveBeenCalledWith({
-        where: { id: "task-1" }
-      })
-      expect(result).toEqual({ success: true })
-    })
-
-    it("should revalidate paths after deleting task", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.task.findFirst.mockResolvedValue({
-        id: "task-1",
-        userId: "user-123"
-      })
-      mockPrisma.task.delete.mockResolvedValue({})
-
-      await deleteTask("task-1")
-
-      expect(mockRevalidatePath).toHaveBeenCalledWith("/tasks")
-      expect(mockRevalidatePath).toHaveBeenCalledWith("/dashboard")
-    })
-
-    it("should return error on delete failure", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.task.findFirst.mockResolvedValue({
-        id: "task-1",
-        userId: "user-123"
-      })
-      mockPrisma.task.delete.mockRejectedValue(new Error("Database error"))
-
-      const result = await deleteTask("task-1")
-
-      expect(result).toEqual({ error: "Failed to delete task" })
-    })
-
-    it("should verify task ownership before delete", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.task.findFirst.mockResolvedValue(null)
-
-      const result = await deleteTask("task-1")
-
+      expect(await deleteTask("task-1")).toEqual({ error: "Unauthorized" })
       expect(mockPrisma.task.delete).not.toHaveBeenCalled()
-      expect(result).toEqual({ error: "Task not found" })
+    })
+
+    it("deletes nothing that is not the user's", async () => {
+      theirs([])
+      expect(await deleteTask("task-1")).toEqual({ error: "Task not found" })
+      expect((mockPrisma.task.findMany as jest.Mock).mock.calls[0][0].where).toEqual({ id: "task-1", userId: "user-123" })
+      expect(mockPrisma.task.delete).not.toHaveBeenCalled()
+    })
+
+    it("says how to take it back", async () => {
+      expect(await deleteTask("task-1")).toEqual({ success: true, trashId: "k1" })
+      expect(mockPrisma.task.delete).toHaveBeenCalledWith({ where: { id: "task-1" } })
+      for (const page of ["/today", "/tasks", "/dashboard"]) expect(mockRevalidatePath).toHaveBeenCalledWith(page)
+    })
+
+    it("says so when it fails", async () => {
+      ;(mockPrisma.task.delete as jest.Mock).mockRejectedValue(new Error("Database error"))
+      expect(await deleteTask("task-1")).toEqual({ error: "Failed to delete task" })
     })
   })
 

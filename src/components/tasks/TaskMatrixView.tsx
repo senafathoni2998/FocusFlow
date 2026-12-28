@@ -9,7 +9,6 @@ interface TaskMatrixViewProps {
   tasks: Task[]
   /** Client-side "now"; null until mounted (urgency is relative to today). */
   now: Date | null
-  onUpdate?: () => void
   subtasksByParent?: Record<string, Task[]>
 }
 
@@ -44,7 +43,7 @@ function daysUntil(due: Date, now: Date): number {
  * every task keeps its full interactions. Urgency is relative to today, so it
  * renders a skeleton until `now` is set (no hydration mismatch).
  */
-export default function TaskMatrixView({ tasks, now, onUpdate, subtasksByParent }: TaskMatrixViewProps) {
+export default function TaskMatrixView({ tasks, now, subtasksByParent }: TaskMatrixViewProps) {
   const groups = useMemo(() => {
     const g: Record<QuadKey, Task[]> = { doFirst: [], schedule: [], delegate: [], later: [] }
     if (!now) return g
@@ -95,7 +94,6 @@ export default function TaskMatrixView({ tasks, now, onUpdate, subtasksByParent 
                     key={t.id}
                     task={t}
                     subtasks={subtasksByParent?.[t.id]}
-                    onUpdate={onUpdate}
                   />
                 ))}
               </div>

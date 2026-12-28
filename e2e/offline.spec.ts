@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { closeDb, E2E_EMAIL, E2E_PASSWORD, readColumn, seed } from "./support/db"
-import { signIn } from "./support/board"
+import { openTask, signIn } from "./support/board"
 
 /**
  * The connection goes while the page is open. What matters only shows in a real
@@ -12,22 +12,20 @@ test.afterAll(async () => {
   await closeDb()
 })
 
-test("a form keeps what was typed, and saves it once the connection is back", async ({ page, context }) => {
+test("an open task keeps what was typed, and saves it by itself once the connection is back", async ({ page, context }) => {
   await seed([{ title: "ALPHA", order: 10 }])
   await signIn(page)
   await page.goto("/tasks")
-  await page.getByRole("button", { name: "Edit", exact: true }).click()
-  await page.getByLabel("Title *").fill("BRAVO")
-  const save = page.getByRole("button", { name: "Save Changes", exact: true })
+  const panel = await openTask(page, "ALPHA")
 
   await context.setOffline(true)
-  await save.click()
-  await expect(page.getByText(/couldn't reach the server/i)).toBeVisible()
-  await expect(page.getByLabel("Title *")).toHaveValue("BRAVO")
+  await page.getByLabel("Title", { exact: true }).fill("BRAVO")
+  await expect(panel.getByText(/couldn't reach the server/i)).toBeVisible()
+  await page.keyboard.press("Escape") // it is not to be lost by closing it
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("BRAVO")
 
   await context.setOffline(false)
-  await save.click()
-  await expect(page.getByRole("dialog")).toBeHidden()
+  await expect(panel.getByText("Saved", { exact: true })).toBeVisible()
   expect(await readColumn()).toEqual([["BRAVO", 10]])
 })
 
@@ -52,10 +50,9 @@ test("what could not be sent is changed back, and the page stays", async ({ page
   await context.setOffline(false)
   await page.goto("/tasks")
   await context.setOffline(true)
-  const status = page.locator("select", { has: page.locator("option[value=in-progress]") }).first()
-  await status.selectOption("in-progress")
-  await expect.poll(() => said.length).toBe(4)
-  await expect(status).toHaveValue("todo")
+  await page.getByRole("button", { name: "Finish ALPHA" }).click()
+  await expect(page.getByRole("alert").filter({ hasText: /couldn't reach the server/i })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Finish ALPHA" })).toBeEnabled()
   await expect(page).toHaveURL(/tasks$/)
 })
 

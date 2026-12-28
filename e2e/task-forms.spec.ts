@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { closeDb, readReminders, readSeries, seed } from "./support/db"
-import { signIn } from "./support/board"
+import { openTask, signIn } from "./support/board"
 
 /**
  * The task forms, where what matters is out of a unit test's reach: a browser in
@@ -16,17 +16,20 @@ test.describe("reminders, for someone in Jakarta (UTC+7)", () => {
   // Tall, so that what fits on a laptop is the other describe's business.
   test.use({ timezoneId: "Asia/Jakarta", viewport: { width: 1280, height: 1200 } })
 
-  test("saving a task without touching it leaves its reminder where it was", async ({ page }) => {
+  test("changing a task leaves its reminder where it was, and one more means what it said", async ({ page }) => {
     await seed([{ title: "ALPHA", order: 10, reminder: "2026-12-30 02:00" }]) // 09:00 in Jakarta
     await signIn(page)
     await page.goto("/tasks")
 
-    for (let save = 1; save <= 2; save++) {
-      await page.getByRole("button", { name: "Edit", exact: true }).click()
-      await page.getByRole("button", { name: "Save Changes", exact: true }).click()
-      await expect(page.getByRole("heading", { name: "Edit Task" })).toBeHidden()
-      expect(await readReminders(), `after save ${save}`).toEqual(["2026-12-30 02:00"])
-    }
+    const panel = await openTask(page, "ALPHA")
+    await panel.getByLabel("Notes").fill("By phone")
+    await expect(panel.getByText("Saved", { exact: true })).toBeVisible()
+    expect(await readReminders()).toEqual(["2026-12-30 02:00"])
+
+    await panel.getByLabel("Reminder time").fill("2026-12-31T09:00")
+    await page.keyboard.press("Escape")
+    await expect(panel).toBeHidden()
+    expect(await readReminders()).toEqual(["2026-12-30 02:00", "2026-12-31 02:00"])
   })
 
   test("a time left in the input is saved, and means what it said", async ({ page }) => {
@@ -61,9 +64,9 @@ test.describe("on a 1366x768 laptop", () => {
     await expect(why).toBeInViewport({ ratio: 1 })
 
     await page.goto("/tasks")
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
+    await openTask(page, "ALPHA")
     await page.getByLabel(/^Tags/).fill("x".repeat(51))
-    await page.getByRole("button", { name: "Save Changes", exact: true }).click()
+    await page.keyboard.press("Enter")
     await expect(why).toBeInViewport({ ratio: 1 })
   })
 
@@ -93,11 +96,11 @@ test.describe("a due date, for someone in New York (UTC-5)", () => {
     await signIn(page)
     await page.goto("/tasks")
 
-    await expect(page.getByText("Due: Dec 30")).toHaveCount(2)
-    await page.getByRole("button", { name: "Edit", exact: true }).first().click()
-    await expect(page.getByLabel("Due Date")).toHaveValue("2026-12-30")
-    await page.getByRole("button", { name: "Save Changes", exact: true }).click()
-    await expect(page.getByRole("heading", { name: "Edit Task" })).toBeHidden()
+    await expect(page.getByText("Wed, Dec 30")).toHaveCount(2)
+    const panel = await openTask(page, "ALPHA")
+    await expect(panel.getByLabel("Due", { exact: true })).toHaveValue("2026-12-30")
+    await panel.getByLabel("Notes").fill("By phone")
+    await expect(panel.getByText("Saved", { exact: true })).toBeVisible()
     expect(await readSeries("ALPHA")).toMatchObject({ due: "2026-12-30" })
 
     await page.goto("/goals")

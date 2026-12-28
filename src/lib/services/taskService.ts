@@ -11,6 +11,7 @@ import {
 } from "@/lib/taskConstants"
 import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
 import { normalizeTagName } from "@/lib/tags"
+import { moveToTrash } from "@/lib/services/trashService"
 import { recordTombstone } from "@/lib/tombstones"
 import { userClock, type UserClock } from "@/lib/userClock"
 
@@ -286,6 +287,11 @@ export async function tasksForToday(userId: string, clock: UserClock) {
     ],
   }
   return taskRows(userId, { OR: [{ parentTaskId: null, ...wanted }, { parentTask: wanted }] })
+}
+
+export async function tasksByIds(userId: string, ids: string[]) {
+  const tasks = await prisma.task.findMany({ where: { userId, id: { in: ids } }, include: TASK_INCLUDE })
+  return serializeTasksFor(userId, tasks)
 }
 
 export async function getTaskById(userId: string, id: string) {
@@ -717,22 +723,13 @@ export async function moveTasks(userId: string, input: unknown) {
   await prisma.$transaction(writes)
 }
 
+/** Returns what restoreTask in trashService.ts needs to take it back. */
 export async function deleteTask(userId: string, id: string) {
-  const existing = await prisma.task.findFirst({ where: { id, userId } })
-  if (!existing) throw notFound("Task not found")
-
-  // Capture the subtasks BEFORE the delete: the cascade removes them too, and a
-  // client holds each one as its own row, so each needs its own tombstone.
-  const subtaskIds = (
-    await prisma.task.findMany({ where: { parentTaskId: id, userId }, select: { id: true } })
-  ).map((t) => t.id)
-
-  await prisma.task.delete({ where: { id } })
-  if (existing.recurrenceId) {
-    await prisma.recurrenceRule.delete({ where: { id: existing.recurrenceId } }).catch(() => {})
-  }
-  await recordTombstone(userId, "task", [id, ...subtaskIds])
-  return { success: true }
+  const gone = await moveToTrash(userId, id)
+  if (!gone) throw notFound("Task not found")
+  // A client holds each step as its own row, so each needs its own tombstone.
+  await recordTombstone(userId, "task", gone.taskIds)
+  return { success: true, trashId: gone.trashId }
 }
 
 export async function reorderTask(userId: string, input: unknown) {

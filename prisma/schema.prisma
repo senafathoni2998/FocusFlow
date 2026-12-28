@@ -27,6 +27,7 @@ model User {
   reminders  Reminder[]
   savedFilters SavedFilter[]
   tombstones Tombstone[]
+  trash      Trash[]
   idempotencyKeys IdempotencyKey[]
   pushSubscriptions PushSubscription[]
 }
@@ -321,6 +322,18 @@ model Tombstone {
   // The sync query is always "this user's tombstones since <cursor>".
   @@index([userId, deletedAt])
   @@unique([userId, entityType, entityId])
+}
+
+/// What a deleted task was, with its steps, tags, reminders and sessions, so that
+/// deleting one can be taken back. See lib/services/trashService.ts.
+model Trash {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks     Json
+  deletedAt DateTime @default(now())
+
+  @@index([userId, deletedAt])
 }
 
 /// Makes a retried write safe to replay.

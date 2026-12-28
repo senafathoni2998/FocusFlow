@@ -241,7 +241,7 @@ describe("Tasks Page", () => {
 
       const { container } = render(await TasksPage())
 
-      const containerDiv = container.querySelector(".px-4.sm\\:px-6.lg\\:px-8.py-8")
+      const containerDiv = container.querySelector(".px-4.sm\\:px-6.lg\\:px-8")
       expect(containerDiv).toBeInTheDocument()
     })
   })
@@ -451,18 +451,6 @@ describe("Tasks Page", () => {
       const { container } = render(await TasksPage())
 
       const contentDiv = container.querySelector(".max-w-7xl")
-      expect(contentDiv).toBeInTheDocument()
-    })
-
-    it("should apply py-8 to container", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      mockGetTasks.mockResolvedValue([])
-
-      const { container } = render(await TasksPage())
-
-      const contentDiv = container.querySelector(".py-8")
       expect(contentDiv).toBeInTheDocument()
     })
   })

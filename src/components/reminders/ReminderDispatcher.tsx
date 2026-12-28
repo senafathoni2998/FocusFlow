@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { getDueReminders, markRemindersDispatched } from "@/app/actions/reminders"
+import { openTask } from "@/lib/openTask"
 
 /**
  * Delivers reminders while the app is open in a browser tab (the no-infra
@@ -29,13 +30,18 @@ const MAX_BANNERS = 5
 interface FiredReminder {
   id: string
   title: string
+  taskId?: string
 }
 
-function showBrowserNotification(title: string) {
+function showBrowserNotification({ title, taskId }: FiredReminder) {
   if (typeof window === "undefined" || !("Notification" in window)) return
   if (Notification.permission !== "granted") return
   try {
-    new Notification("FocusFlow reminder", { body: title })
+    const shown = new Notification("FocusFlow reminder", { body: title })
+    shown.onclick = () => {
+      window.focus()
+      if (taskId) openTask(taskId)
+    }
   } catch {
     // Some browsers only allow notifications via a service worker — ignore and
     // rely on the in-app banner.
@@ -96,8 +102,9 @@ export default function ReminderDispatcher() {
         const shown: FiredReminder[] = fresh.map((r) => ({
           id: r.id,
           title: r.task?.title ?? "Task",
+          taskId: r.task?.id,
         }))
-        shown.forEach((r) => showBrowserNotification(r.title))
+        shown.forEach(showBrowserNotification)
         // Keep only the most recent few on screen. The stack is bottom-anchored and
         // fixed, so anything beyond a handful is clipped past the top of the
         // viewport and can be neither read nor dismissed.
@@ -138,7 +145,20 @@ export default function ReminderDispatcher() {
           </span>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-gray-900">Reminder</p>
-            <p className="text-sm text-gray-600 truncate">{b.title}</p>
+            {b.taskId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  dismiss(b.id)
+                  openTask(b.taskId!)
+                }}
+                className="block max-w-full text-sm text-gray-700 truncate underline"
+              >
+                {b.title}
+              </button>
+            ) : (
+              <p className="text-sm text-gray-600 truncate">{b.title}</p>
+            )}
           </div>
           <button
             type="button"

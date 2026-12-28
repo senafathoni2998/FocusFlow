@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { putBehind } from "@/lib/behind"
 
 interface ModalProps {
   /** What it is, for a screen reader. */
@@ -50,13 +51,10 @@ export default function Modal({ label, onClose, className = "", children }: Moda
 
   useEffect(() => {
     const self = backdrop.current!
-    const page = [...document.body.children].filter(
-      (el) => el !== self && !el.hasAttribute("inert") && !el.hasAttribute("data-over-modals"),
-    )
-    page.forEach((el) => el.setAttribute("inert", ""))
+    const undo = putBehind(self)
     if (!self.contains(document.activeElement)) (self.firstElementChild as HTMLElement).focus()
     return () => {
-      page.forEach((el) => el.removeAttribute("inert"))
+      undo()
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
     }
   }, [opener])

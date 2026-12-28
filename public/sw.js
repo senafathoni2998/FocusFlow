@@ -59,12 +59,9 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()
-  // Lands on the task list, not on the task. The workspace opens a task for
-  // editing from per-view local state and reads no id from the URL, so a
-  // `?task=` here would be a parameter nothing consumes — a deep link that
-  // looks like it works. `taskId` stays in the notification's data so a real
-  // one can be wired later without touching this worker.
-  const url = "/tasks"
+  // `?task=` opens it on whatever page there is: see src/lib/openTask.ts.
+  const { taskId } = event.notification.data ?? {}
+  const url = taskId ? `/today?task=${encodeURIComponent(taskId)}` : "/today"
 
   event.waitUntil(
     // Focus an existing tab rather than opening a new one every time. Someone

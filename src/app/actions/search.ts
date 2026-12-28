@@ -21,8 +21,6 @@ export interface SearchHit {
   /** Secondary line: status, progress, streak — whatever orients the user. */
   subtitle?: string
   icon?: string
-  /** For a step: the title of its task. The tasks page shows it in there. */
-  of?: string
 }
 
 const PER_TYPE = 5
@@ -76,7 +74,7 @@ export async function globalSearch(rawQuery: string): Promise<SearchHit[]> {
         type: "task" as const,
         title: t.title,
         ...(t.parentTask
-          ? { subtitle: `Step of ${t.parentTask.title}`, of: t.parentTask.title }
+          ? { subtitle: `Step of ${t.parentTask.title}` }
           : { subtitle: t.status }),
       })),
       ...goals.map((g) => ({

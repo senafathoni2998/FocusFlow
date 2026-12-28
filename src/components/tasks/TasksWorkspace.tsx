@@ -17,9 +17,9 @@ import { useAheadOfServer } from "@/hooks/useAheadOfServer"
 import { useToday } from "@/hooks/useToday"
 import { answered } from "@/lib/answered"
 import { reorderTask, renumberTasks } from "@/app/actions/tasks"
-import { createList, deleteList } from "@/app/actions/lists"
+import { createList, deleteList, updateList } from "@/app/actions/lists"
 import { createSavedFilter, deleteSavedFilter } from "@/app/actions/savedFilters"
-import { deleteTag } from "@/app/actions/tags"
+import { deleteTag, updateTag } from "@/app/actions/tags"
 import { groupSubtasksByParent, topLevelTasks } from "@/lib/subtasks"
 import TaskBoard from "./TaskBoard"
 import TaskListView from "./TaskListView"
@@ -28,8 +28,9 @@ import TaskMatrixView from "./TaskMatrixView"
 import SmartListSidebar from "./SmartListSidebar"
 import FilterBar, { type ViewMode } from "./FilterBar"
 import CreateTaskForm from "./CreateTaskForm"
+import NameDialog from "./NameDialog"
 import QuickAddBar from "./QuickAddBar"
-import { rolling } from "./rolling"
+import { rolling } from "@/lib/rolling"
 import Modal from "@/components/ui/Modal"
 
 const SORT_KEYS: SortKey[] = ["manual", "due", "priority", "title"]
@@ -104,6 +105,7 @@ export default function TasksWorkspace({
   const now = useMemo(() => (today ? new Date() : null), [today])
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
+  const [editing, setEditing] = useState<({ what: "list" | "tag" } & ListSummary) | null>(null)
 
   useTaskUpdates(() => {
     setIsRefreshing(true)
@@ -232,26 +234,15 @@ export default function TasksWorkspace({
     [settle]
   )
 
-  const handleDeleteList = useCallback(
-    (id: string) => {
-      if (!window.confirm("Delete this list? Its tasks move to the Inbox.")) return
-      settle(deleteList(id)).then((gone) => {
-        if (gone && filters.listId === id) setParam({ list: null })
-      })
+  /** What is said when the dialog is done with the list or tag that is being edited. */
+  const see = useCallback(
+    async <R extends { error?: string }>(asked: Promise<R>, gone?: () => void) => {
+      const res = await answered(asked)
+      if (!res.error) gone?.()
+      if (!("unreachable" in res)) router.refresh()
+      return res
     },
-    [settle, filters.listId, setParam]
-  )
-
-  const handleDeleteTag = useCallback(
-    (id: string) => {
-      if (!window.confirm("Delete this tag? It will be removed from all tasks.")) return
-      settle(deleteTag(id)).then((gone) => {
-        if (gone && filters.tags.includes(id)) {
-          setParam({ tags: filters.tags.filter((t) => t !== id).join(",") || null })
-        }
-      })
-    },
-    [settle, filters.tags, setParam]
+    [router]
   )
 
   // Save the current view under a name. Returns the action result so the sidebar
@@ -348,13 +339,12 @@ export default function TasksWorkspace({
   }, [router])
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex justify-between items-center gap-4">
         <div className="flex items-center gap-3">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Tasks</h1>
-            <p className="text-gray-600 mt-1">Manage and track your tasks</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Tasks</h1>
           </div>
           {isRefreshing && (
             <div className="flex items-center gap-2 text-sm text-primary-600 animate-pulse">
@@ -375,9 +365,9 @@ export default function TasksWorkspace({
         </button>
       </div>
 
-      <QuickAddBar onCreated={handleUpdate} listId={filters.listId} />
+      <QuickAddBar onCreated={handleUpdate} lists={lists} listId={filters.listId} />
 
-      <div className="flex flex-col lg:flex-row gap-6">
+      <div className="flex flex-col lg:flex-row gap-3 lg:gap-6">
         <SmartListSidebar
           tasks={topLevel}
           now={now}
@@ -387,7 +377,7 @@ export default function TasksWorkspace({
           activeListId={filters.listId}
           onSelectList={handleSelectList}
           onCreateList={handleCreateList}
-          onDeleteList={handleDeleteList}
+          onEditList={(list) => setEditing({ what: "list", ...list })}
           savedFilters={savedFilters}
           activeSavedId={activeSavedId}
           onSaveFilter={handleSaveFilter}
@@ -402,7 +392,7 @@ export default function TasksWorkspace({
             onChange={handleFilterChange}
             onViewChange={handleViewChange}
             allTags={allTags}
-            onDeleteTag={handleDeleteTag}
+            onEditTag={(tag) => setEditing({ what: "tag", ...tag })}
           />
 
           {view === "board" ? (
@@ -410,7 +400,6 @@ export default function TasksWorkspace({
               tasks={visible}
               onReorder={handleReorder}
               onRenumber={handleRenumber}
-              onUpdate={handleUpdate}
               reorderable={reorderable}
               subtasksByParent={subtasksByParent}
             />
@@ -418,26 +407,43 @@ export default function TasksWorkspace({
             <TaskListView
               tasks={visible}
               now={now}
-              onUpdate={handleUpdate}
               subtasksByParent={subtasksByParent}
             />
           ) : view === "calendar" ? (
-            <TaskCalendarView
-              tasks={visible}
-              now={now}
-              onUpdate={handleUpdate}
-              subtasksByParent={subtasksByParent}
-            />
+            <TaskCalendarView tasks={visible} now={now} />
           ) : (
             <TaskMatrixView
               tasks={visible}
               now={now}
-              onUpdate={handleUpdate}
               subtasksByParent={subtasksByParent}
             />
           )}
         </div>
       </div>
+
+      {editing && (
+        <NameDialog
+          {...editing}
+          onClose={() => setEditing(null)}
+          onSave={(changed) => see((editing.what === "list" ? updateList : updateTag)(editing.id, changed))}
+          onDelete={
+            editing.what === "list"
+              ? {
+                  says: "Delete this list? Its tasks move to the Inbox.",
+                  run: () =>
+                    see(deleteList(editing.id), () => filters.listId === editing.id && setParam({ list: null })),
+                }
+              : {
+                  says: "Delete this tag? It will be removed from all tasks.",
+                  run: () =>
+                    see(deleteTag(editing.id), () => {
+                      const rest = filters.tags.filter((id) => id !== editing.id)
+                      if (rest.length < filters.tags.length) setParam({ tags: rest.join(",") || null })
+                    }),
+                }
+          }
+        />
+      )}
 
       {showCreate && (
         <Modal label="Create new task" onClose={() => setShowCreate(false)} className="max-w-lg p-6">

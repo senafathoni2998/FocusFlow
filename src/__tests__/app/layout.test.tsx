@@ -42,6 +42,8 @@ jest.mock("@/components/timer/FocusDock", () => {
   }
 })
 
+jest.mock("@/components/tasks/TaskPanel", () => () => null)
+
 // Mock globals.css
 jest.mock("@/app/globals.css", () => ({}))
 

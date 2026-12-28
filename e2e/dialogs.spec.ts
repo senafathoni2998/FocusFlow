@@ -1,10 +1,10 @@
-import { test, expect, type Page } from "@playwright/test"
+import { test, expect } from "@playwright/test"
 import { closeDb, readColumn, seed } from "./support/db"
-import { signIn } from "./support/board"
+import { openTask, signIn } from "./support/board"
 
 /**
- * Editing on the board, with a real pointer, a real keyboard and real layout: a
- * dialog is drawn over its card, and what is done in it used to reach the card.
+ * What is drawn in front of the page or beside it, with a real pointer, a real keyboard
+ * and real layout.
  */
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -13,20 +13,13 @@ test.afterAll(async () => {
   await closeDb()
 })
 
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Edit task" })
-
-async function edit(page: Page) {
+test("selecting text in an open task does not drag its card", async ({ page }) => {
+  await seed([{ title: "ALPHA beta gamma delta", order: 10 }, { title: "BRAVO", order: 20 }])
   await signIn(page)
   await page.goto("/tasks")
-  await page.getByRole("button", { name: "Edit", exact: true }).first().click()
-  await expect(dialog(page)).toBeVisible()
-}
+  await openTask(page, "ALPHA beta gamma delta")
 
-test("selecting text in the form does not drag the card behind it", async ({ page }) => {
-  await seed([{ title: "ALPHA beta gamma delta", order: 10 }, { title: "BRAVO", order: 20 }])
-  await edit(page)
-
-  const title = page.getByLabel("Title *")
+  const title = page.getByLabel("Title", { exact: true })
   const box = (await title.boundingBox())!
   const y = box.y + box.height / 2
   await page.mouse.move(box.x + 200, y)
@@ -34,26 +27,16 @@ test("selecting text in the form does not drag the card behind it", async ({ pag
   await page.mouse.move(box.x + 14, y, { steps: 15 })
   await page.mouse.up()
   expect(await title.evaluate((i: HTMLInputElement) => i.selectionEnd! - i.selectionStart!)).toBeGreaterThan(5)
-
-  await page.getByRole("button", { name: "Save Changes", exact: true }).click()
-  await expect(dialog(page)).toBeHidden()
   expect(await readColumn()).toEqual([["ALPHA beta gamma delta", 10], ["BRAVO", 20]])
 })
 
-test("the form of a finished task is not see-through like its card", async ({ page }) => {
-  await seed([{ title: "ALPHA", order: 10, status: "completed" }])
-  await edit(page)
-  const opacity = await page.getByLabel("Title *").evaluate((el) => {
-    let seen = 1
-    for (let e: Element | null = el; e; e = e.parentElement) seen *= Number(getComputedStyle(e).opacity)
-    return seen
-  })
-  expect(opacity).toBe(1)
-})
-
-test("with the keyboard alone", async ({ page }) => {
+test("a form in front of the page, with the keyboard alone", async ({ page }) => {
   await seed([{ title: "ALPHA", order: 10 }])
-  await edit(page)
+  await signIn(page)
+  await page.goto("/tasks")
+  const dialog = page.getByRole("dialog", { name: "Create new task" })
+  const opener = page.getByRole("button", { name: "+ New Task" })
+  await opener.click()
 
   // Tab goes round in the dialog. The page behind it is out of reach.
   for (let i = 0; i < 40; i++) {
@@ -67,36 +50,36 @@ test("with the keyboard alone", async ({ page }) => {
 
   // Nothing was typed: Escape closes it, back to the button that opened it.
   await page.keyboard.press("Escape")
-  await expect(dialog(page)).toBeHidden()
-  await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeFocused()
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
 
   // Something was: it asks first.
   await page.keyboard.press("Enter")
-  await page.getByLabel("Title *").fill("ALPHA, and more")
+  await page.getByLabel("Title *").fill("BRAVO")
   page.once("dialog", (question) => question.dismiss())
   await page.keyboard.press("Escape")
-  await expect(page.getByLabel("Title *")).toHaveValue("ALPHA, and more")
+  await expect(page.getByLabel("Title *")).toHaveValue("BRAVO")
   page.once("dialog", (question) => question.accept())
   await page.keyboard.press("Escape")
-  await expect(dialog(page)).toBeHidden()
+  await expect(dialog).toBeHidden()
 })
 
 for (const width of [1024, 1440]) {
-  test(`a card keeps its buttons inside at ${width} px`, async ({ page }) => {
+  test(`a card keeps what it says inside at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await seed([{
-      title: "ALPHA", order: 10, due: "2026-12-30", repeats: "weekly",
-      reminder: "2026-12-30 02:00", estimateMin: 120,
+      title: "A title that is long enough to go on for more than one line of a card, and then some", order: 10,
+      due: "2026-12-30", repeats: "weekly", reminder: "2026-12-30 02:00", estimateMin: 120, tag: "errand",
     }])
     await signIn(page)
     await page.goto("/tasks")
-    const card = page.locator("div.bg-white", { has: page.getByRole("heading", { name: "ALPHA" }) }).last()
+    const card = page.locator("div.bg-white", { has: page.getByRole("heading", { name: /^A title/ }) }).last()
     const edges = async (l: typeof card) => {
       const b = (await l.boundingBox())!
       return { left: b.x, right: b.x + b.width }
     }
     const inside = await edges(card)
-    for (const part of [card.getByRole("button", { name: "Delete" }), card.getByText(/Due:/), card.getByTitle("Repeats")]) {
+    for (const part of [card.getByRole("heading"), card.getByText("Wed, Dec 30"), card.getByText("Weekly"), card.getByText("#errand")]) {
       const at = await edges(part)
       expect(at.left).toBeGreaterThanOrEqual(inside.left)
       expect(at.right).toBeLessThanOrEqual(inside.right)

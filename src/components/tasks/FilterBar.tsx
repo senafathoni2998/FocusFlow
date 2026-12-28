@@ -12,6 +12,7 @@ const STATUS_OPTIONS = [
   { value: "todo", label: "To Do" },
   { value: "in-progress", label: "In Progress" },
   { value: "completed", label: "Completed" },
+  { value: "wont-do", label: "Won't do" },
 ]
 
 const PRIORITY_OPTIONS = [
@@ -34,7 +35,7 @@ interface FilterBarProps {
   onChange: (patch: Partial<TaskFilters>) => void
   onViewChange: (view: ViewMode) => void
   allTags: TagSummary[]
-  onDeleteTag?: (id: string) => void
+  onEditTag?: (tag: TagSummary) => void
 }
 
 const toYMD = (d?: Date | null): string =>
@@ -49,7 +50,7 @@ const fromYMD = (s: string): Date | null => {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null
 }
 
-export default function FilterBar({ filters, view, onChange, onViewChange, allTags, onDeleteTag }: FilterBarProps) {
+export default function FilterBar({ filters, view, onChange, onViewChange, allTags, onEditTag }: FilterBarProps) {
   const toggle = (arr: string[], v: string) =>
     arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]
 
@@ -80,8 +81,13 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
     return () => clearTimeout(t)
   }, [draftQuery, onChange])
 
+  const [open, setOpen] = useState(false)
+  const active =
+    filters.statuses.length + filters.priorities.length + filters.tags.length + (filters.custom ? 1 : 0)
+
   return (
-    <div className="flex flex-wrap items-center gap-2 mb-6">
+    <div className="mb-4">
+    <div className="flex flex-wrap items-center gap-2">
       {/* View switcher */}
       <div className="inline-flex rounded-lg border border-gray-200 overflow-hidden">
         {VIEW_MODES.map((v) => (
@@ -108,9 +114,26 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
         onChange={(e) => setDraftQuery(e.target.value)}
         placeholder="Search tasks…"
         aria-label="Search tasks"
-        className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700 placeholder:text-gray-400"
+        className="flex-1 min-w-[9rem] sm:max-w-xs px-3 py-1.5 text-sm border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700 placeholder:text-gray-500"
       />
 
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-controls="task-filters"
+        className={`px-3 py-1.5 text-sm rounded-lg border ${
+          active ? "border-primary-600 text-primary-800 bg-primary-50" : "border-gray-200 text-gray-700 bg-white hover:bg-gray-50"
+        }`}
+      >
+        Filter{active > 0 && ` (${active})`}
+      </button>
+    </div>
+
+    <div
+      id="task-filters"
+      className={`${open ? "flex" : "hidden"} flex-wrap items-center gap-x-4 gap-y-2 mt-2 p-3 bg-white border border-gray-200 rounded-lg`}
+    >
       {/* Status pills */}
       <div className="flex gap-1">
         {STATUS_OPTIONS.map((o) => {
@@ -175,14 +198,14 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
                 >
                   #{tag.name}
                 </button>
-                {onDeleteTag && (
+                {onEditTag && (
                   <button
                     type="button"
-                    onClick={() => onDeleteTag(tag.id)}
-                    aria-label={`Delete tag ${tag.name}`}
-                    className="pr-2 pl-0.5 opacity-60 hover:opacity-100"
+                    onClick={() => onEditTag(tag)}
+                    aria-label={`Edit tag ${tag.name}`}
+                    className="pr-2 pl-1 py-1.5"
                   >
-                    ✕
+                    ⋯
                   </button>
                 )}
               </span>
@@ -232,6 +255,17 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
           />
         </div>
       )}
+
+      {active > 0 && (
+        <button
+          type="button"
+          onClick={() => onChange({ statuses: [], priorities: [], tags: [], custom: undefined })}
+          className="text-sm text-primary-700 hover:underline"
+        >
+          Clear
+        </button>
+      )}
+    </div>
     </div>
   )
 }

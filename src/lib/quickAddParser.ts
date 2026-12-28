@@ -1,18 +1,16 @@
-import { addDays, addWeeks, nextDay, startOfDay, type Day } from "date-fns"
+import { addDays, addMinutes, addMonths, addWeeks, addYears, format, nextDay, startOfDay, startOfMonth, type Day } from "date-fns"
+import type { RecurrenceFreq } from "@/lib/recurrence"
 
 /**
- * Deterministic quick-add parser. Extracts TickTick-style tokens from a natural
- * language line — `#tag`, `!priority`, and common date words — instantly, with no
- * AI call. Whatever it can't resolve about a DATE is left for the AI fallback
- * (`hasDateHint` tells the caller when it's worth asking the model).
+ * Reads a line such as "Pay rent tomorrow 9am 45m #home !high ~Side projects", in
+ * English and in Indonesian, at once and without the AI. What it can't resolve about a
+ * DATE is left for that: `hasDateHint` says when it is worth asking.
  *
- *   "Pay rent tomorrow #home !high"
- *     -> { title: "Pay rent", dueDate: <tomorrow>, tags: ["home"], priority: "high", matchedDate: true }
+ * Only what is UNAMBIGUOUS is taken out of the title. "sun cream", "John 3:16" and "next
+ * friday" stay as they were typed.
  *
- * Bias: only resolve a token deterministically when it is UNAMBIGUOUS. Ambiguous
- * forms (bare 3-letter weekdays, year-less M/D, "next friday") are deliberately
- * left unmatched so they can't silently rewrite a title — the AI fallback handles
- * the genuine dates among them.
+ * The app on the phone has the same one in Dart. What both are to understand is in
+ * src/__tests__/lib/quickAdd.cases.json.
  */
 
 export type ParsedPriority = "none" | "low" | "medium" | "high"
@@ -21,120 +19,89 @@ export interface ParsedQuickAdd {
   title: string
   tags: string[]
   priority?: ParsedPriority
-  /** Local YYYY-MM-DD, only when a date token was recognized. */
+  /** Local YYYY-MM-DD, only when the line names a date, or a time that implies one. */
   dueDate?: string
-  /** True when a date token was recognized deterministically. */
   matchedDate: boolean
+  /** "HH:MM", to be reminded at. */
+  time?: string
+  /** How long it will take. */
+  minutes?: number
+  repeat?: RecurrenceFreq
+  /** The name of one of the lists that were given. */
+  list?: string
 }
 
-const WEEKDAYS: Record<string, Day> = {
-  sunday: 0,
-  monday: 1,
-  tuesday: 2,
-  wednesday: 3,
-  thursday: 4,
-  friday: 5,
-  saturday: 6,
+const DAYS: Record<string, Day> = {
+  sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6,
+  ahad: 0, senin: 1, selasa: 2, rabu: 3, kamis: 4, jumat: 5, "jum'at": 5, sabtu: 6,
 }
+// Not "minggu": that is a week as well, unless it says "hari minggu". And no short forms:
+// "sun cream", "SAT scores".
+const DAY = Object.keys(DAYS).join("|")
 
-const PRIORITY_WORDS: Record<string, ParsedPriority> = {
-  high: "high", urgent: "high",
-  medium: "medium", med: "medium",
-  low: "low",
+const MONTH_NAMES = [
+  "january|januari|jan", "february|februari|feb", "march|maret|mar", "april|apr", "may|mei", "june|juni|jun",
+  "july|juli|jul", "august|agustus|aug|agu", "september|sept|sep", "october|oktober|oct|okt",
+  "november|nov", "december|desember|dec|des",
+]
+const MONTH = MONTH_NAMES.join("|")
+const monthOf = (name: string) => MONTH_NAMES.findIndex((m) => m.split("|").includes(name.toLowerCase()))
+
+const PRIORITY: Record<string, ParsedPriority> = {
+  high: "high", urgent: "high", tinggi: "high", penting: "high",
+  medium: "medium", med: "medium", sedang: "medium",
+  low: "low", rendah: "low",
   none: "none",
 }
+
+const EVERY = "every|each|setiap|tiap"
 
 // Largest "in N days/weeks" offset we resolve deterministically — beyond this we
 // leave it (a fat-fingered huge N would otherwise overflow to an Invalid Date).
 const MAX_IN_DAYS = 3650
+/** A task is not planned for longer: "24 hour race". */
+const MAX_MINUTES = 12 * 60
 
-function ymd(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate(),
-  ).padStart(2, "0")}`
+const ymd = (d: Date) => format(d, "yyyy-MM-dd")
+
+/** Of a list, for "~sideprojects" to be "Side projects". */
+const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+
+/** A real calendar day, so not 2026-02-30. */
+function realDay(y: number, month: number, d: number): Date | null {
+  const day = new Date(y, month - 1, d)
+  return day.getFullYear() === y && day.getMonth() === month - 1 && day.getDate() === d ? day : null
 }
 
-// A real calendar day (rejects 2026-02-30 etc.).
-function validYmdParts(y: number, m: number, d: number): Date | null {
-  const dt = new Date(y, m - 1, d)
-  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
-    ? dt
-    : null
-}
-
-function upcomingWeekday(from: Date, day: Day): Date {
-  const base = startOfDay(from)
+function upcoming(from: Date, day: Day): Date {
   // Today counts if it already is that weekday; otherwise the next occurrence.
-  return base.getDay() === day ? base : nextDay(base, day)
+  return from.getDay() === day ? from : nextDay(from, day)
 }
 
-/**
- * Resolve a single UNAMBIGUOUS date token in `text`. Returns the ISO date and the
- * matched substring (so the caller can strip it), or null. `text` is assumed to
- * have single-spaced whitespace. Patterns are tried most-specific first.
- */
-function extractDate(
-  text: string,
-  now: Date,
-): { iso: string; match: string; index: number } | null {
+/** The hour of the day for "7" and "malam", or null when that makes no sense. */
+function hourOf(hour: number, part?: string): number | null {
+  if (hour > 23) return null
+  if (hour === 0 || hour > 12) return hour
+  switch (part?.toLowerCase()) {
+    case "am":
+      return hour % 12
+    case "pm":
+      return (hour % 12) + 12
+    case "pagi":
+      return hour < 12 ? hour : null
+    case "siang":
+      return hour >= 10 ? hour : hour + 12
+    case "sore":
+      return hour < 12 ? hour + 12 : null
+    case "malam":
+      return hour === 12 ? null : hour < 5 ? hour : hour + 12
+    default:
+      return hour < 7 ? hour + 12 : hour // nobody plans for two at night without saying so
+  }
+}
+
+export function parseQuickAdd(input: string, now: Date = new Date(), lists: string[] = []): ParsedQuickAdd {
   const today = startOfDay(now)
-
-  // ISO YYYY-MM-DD
-  let m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text)
-  if (m) {
-    const dt = validYmdParts(Number(m[1]), Number(m[2]), Number(m[3]))
-    if (dt) return { iso: ymd(dt), match: m[0], index: m.index }
-  }
-
-  // M/D/YY(YY) — an explicit YEAR is required. Year-less "1/2" is ambiguous with
-  // fractions/scores ("1/2 gallon", "score 3/4") so we never treat it as a date.
-  m = /\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/.exec(text)
-  if (m) {
-    let year = Number(m[3])
-    if (year < 100) year += 2000
-    const dt = validYmdParts(year, Number(m[1]), Number(m[2]))
-    if (dt) return { iso: ymd(dt), match: m[0], index: m.index }
-  }
-
-  // in N days / in N weeks (bounded)
-  m = /\bin\s+(\d+)\s+(days?|weeks?)\b/i.exec(text)
-  if (m) {
-    const n = Number(m[1])
-    if (n <= MAX_IN_DAYS) {
-      const dt = /^week/i.test(m[2]) ? addWeeks(today, n) : addDays(today, n)
-      return { iso: ymd(dt), match: m[0], index: m.index }
-    }
-  }
-
-  // today / tonight
-  m = /\b(today|tonight)\b/i.exec(text)
-  if (m) return { iso: ymd(today), match: m[0], index: m.index }
-
-  // tomorrow
-  m = /\b(tomorrow|tmr|tmrw)\b/i.exec(text)
-  if (m) return { iso: ymd(addDays(today, 1)), match: m[0], index: m.index }
-
-  // next week
-  m = /\bnext\s+week\b/i.exec(text)
-  if (m) return { iso: ymd(addDays(today, 7)), match: m[0], index: m.index }
-
-  // (this) weekend -> the upcoming Saturday
-  m = /\b(?:this\s+)?weekend\b/i.exec(text)
-  if (m) return { iso: ymd(upcomingWeekday(today, 6)), match: m[0], index: m.index }
-
-  // A bare FULL-name weekday (not "next <weekday>" — that's ambiguous, defer to AI).
-  // 3-letter forms (sun/sat/mon…) are intentionally excluded: they collide with
-  // ordinary words ("sun cream", "SAT scores") and would silently rewrite titles.
-  m = /(?<!next\s)\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i.exec(text)
-  if (m) {
-    const day = WEEKDAYS[m[1].toLowerCase()]
-    if (day !== undefined) return { iso: ymd(upcomingWeekday(today, day)), match: m[0], index: m.index }
-  }
-
-  return null
-}
-
-export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuickAdd {
   let text = ` ${input} `
 
   // 1) Tags: #word (unicode letters/digits/_/-). Collected, deduped, stripped whole
@@ -150,42 +117,164 @@ export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuic
   // 2) Priority: word form (!high) and exclamation shorthand (!!! / !! / !), scanned
   //    positionally so the LAST one the user typed wins regardless of form.
   let priority: ParsedPriority | undefined
-  const priScan = /(?:^|\s)(?:!(high|urgent|medium|med|low|none)\b|(!{1,3})(?=\s))/gi
-  let pm: RegExpExecArray | null
-  while ((pm = priScan.exec(text)) !== null) {
-    if (pm[1]) priority = PRIORITY_WORDS[pm[1].toLowerCase()]
-    else if (pm[2]) priority = pm[2].length === 3 ? "high" : pm[2].length === 2 ? "medium" : "low"
-  }
-  text = text
-    .replace(/(?:^|\s)!(?:high|urgent|medium|med|low|none)\b/gi, " ")
-    .replace(/(?:^|\s)!{1,3}(?=\s)/g, " ")
+  const words = new RegExp(`(?<=\\s)(?:!(${Object.keys(PRIORITY).join("|")})\\b|(!{1,3})(?=\\s))`, "gi")
+  text = text.replace(words, (_, word?: string, marks?: string) => {
+    priority = word ? PRIORITY[word.toLowerCase()] : (["low", "medium", "high"] as const)[marks!.length - 1]
+    return " "
+  })
 
-  // Collapse whitespace before date extraction so fixed-width lookbehind
-  // ("next <weekday>") and word boundaries behave even after token removal.
+  // 3) A list, if there is one of that name. Otherwise it stays in the title, where it is seen.
+  let list: string | undefined
+  text = text.replace(/(?<=\s)~([\p{L}\p{N}_-]+)/gu, (all, name: string) => {
+    const found = lists.find((l) => plain(l) === plain(name))
+    list = found ?? list
+    return found ? " " : all
+  })
+
   text = text.replace(/\s+/g, " ")
 
-  // 3) Date: at most one deterministic token, stripped from the title.
-  let dueDate: string | undefined
-  const dateHit = extractDate(text, now)
-  if (dateHit) {
-    dueDate = dateHit.iso
-    const before = text.slice(0, dateHit.index)
-    // Cut at the matched OFFSET, not by value. `String.replace(string, …)` hits the
-    // first textual occurrence, which is not necessarily the one the regex matched:
-    // the weekday pattern deliberately skips "Monday" in "next Monday" via a
-    // lookbehind, but replace() then deleted that very word — "Reschedule next
-    // Monday meeting to Monday" saved as "Reschedule next meeting to Monday".
-    // Embedded substrings broke the same way ("Buy todays paper today").
-    //
-    // "every monday" says more than the date does, so there it stays.
-    if (!/\b(every|each)\s(other\s)?$/i.test(before)) {
-      text = before + " " + text.slice(dateHit.index + dateHit.match.length)
-    }
+  /**
+   * Cut `pattern` out of the line, unless `read` says that it is not what it looked like.
+   * At the OFFSET of the match, not by its text: "Reschedule next Monday meeting to Monday"
+   * lost the first of the two.
+   */
+  const take = (pattern: string, read: (m: RegExpExecArray) => boolean) => {
+    const m = new RegExp(pattern, "i").exec(text)
+    if (!m || !read(m)) return false
+    text = `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, " ")
+    return true
   }
 
-  const title = text.replace(/\s+/g, " ").trim()
+  let due: Date | undefined
+  const on = (day: Date | null) => {
+    if (!day) return false
+    due = day
+    return true
+  }
+  let time: string | undefined
+  let minutes: number | undefined
+  let repeat: RecurrenceFreq | undefined
+  const every = (freq: RecurrenceFreq) => () => {
+    repeat = freq
+    return true
+  }
 
-  return { title, tags, priority, dueDate, matchedDate: !!dateHit }
+  // 4) So long from now.
+  const MIN = "minutes?|mins?|menit|mnt"
+  const HOUR = "hours?|hrs?|jam"
+  const soon = (m: RegExpExecArray) => {
+    const n = Number(m[1]) * (new RegExp(`^(?:${HOUR})$`, "i").test(m[2]) ? 60 : 1)
+    if (n > 24 * 60) return false
+    const at = addMinutes(now, n)
+    time = format(at, "HH:mm")
+    return on(startOfDay(at))
+  }
+  take(`\\b(?:in|dalam) (\\d+) (${HOUR}|${MIN})\\b`, soon) || take(`\\b(\\d+) (${HOUR}|${MIN}) lagi\\b`, soon)
+
+  // 5) Repeats. The day in "every monday" is left for the date below.
+  take(`\\b(?:${EVERY}) (?:hari )?(?=(?:${DAY})\\b)`, every("weekly")) ||
+    take(`\\b(?:${EVERY}) (?=hari minggu\\b)`, every("weekly")) ||
+    take(`\\b(?:${EVERY}) (?=(?:tanggal|tgl) \\d)`, every("monthly")) ||
+    take(`\\b(?:${EVERY}) (?:day|morning|evening|night|hari|pagi|siang|sore|malam)\\b`, every("daily")) ||
+    take(`\\b(?:${EVERY}) (?:week|minggu)\\b`, every("weekly")) ||
+    take(`\\b(?:${EVERY}) (?:month|bulan)\\b`, every("monthly")) ||
+    take(`\\b(?:${EVERY}) (?:year|tahun)\\b`, every("yearly")) ||
+    take(`\\b(?:${EVERY}) (?=\\d{1,2} (?:${MONTH})\\b)`, every("yearly"))
+
+  // 6) The date: at most one, most specific first.
+  const ON = "(?:(?:on|by|pada) )?"
+  const inDays = (m: RegExpExecArray) => {
+    const n = Number(m[1])
+    return n <= MAX_IN_DAYS && on(/^(week|minggu)/i.test(m[2]) ? addWeeks(today, n) : addDays(today, n))
+  }
+  /** That day of the month, in the year that was given or the next that has it. */
+  const inYear = (d: string, name: string, year?: string) => {
+    const month = monthOf(name) + 1
+    const day = realDay(Number(year ?? today.getFullYear()), month, Number(d))
+    return on(!year && day && day < today ? addYears(day, 1) : day)
+  }
+  const other = new RegExp(`\\bevery other (${DAY})\\b`, "i").exec(text)
+  const matched =
+    due !== undefined ||
+    // More than the date says, so there it stays.
+    (other !== null && on(upcoming(today, DAYS[other[1].toLowerCase()]))) ||
+    take(`\\b${ON}(\\d{4})-(\\d{2})-(\\d{2})\\b`, (m) => on(realDay(+m[1], +m[2], +m[3]))) ||
+    // An explicit YEAR is required: "1/2 gallon", "score 3/4". With 25/12 there is only
+    // one way to read it.
+    take(`\\b${ON}(\\d{1,2})/(\\d{1,2})/(\\d{2,4})\\b`, (m) => {
+      const year = Number(m[3]) < 100 ? Number(m[3]) + 2000 : Number(m[3])
+      return on(realDay(year, +m[1], +m[2]) ?? realDay(year, +m[2], +m[1]))
+    }) ||
+    take(`\\b${ON}(\\d{1,2})(?:st|nd|rd|th)? (${MONTH})(?: (\\d{4}))?\\b`, (m) => inYear(m[1], m[2], m[3])) ||
+    take(`\\b${ON}(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?\\b(?![:/.]\\d)`, (m) => inYear(m[2], m[1], m[3])) ||
+    take(`\\b(?:pada )?(?:tanggal|tgl) (\\d{1,2})\\b`, (m) => {
+      // In this month or the next that has such a day.
+      const months = [0, 1, 2].map((n) => addMonths(startOfMonth(today), n))
+      const days = months.map((first) => realDay(first.getFullYear(), first.getMonth() + 1, +m[1]))
+      return on(days.find((day) => day && day >= today) ?? null)
+    }) ||
+    take("\\b(?:in|dalam) (\\d+) (days?|weeks?|hari|minggu)\\b", inDays) ||
+    take("\\b(\\d+) (hari|minggu) lagi\\b", inDays) ||
+    take("\\b(?:today|tonight|hari ini|malam ini|nanti malam)\\b", () => on(today)) ||
+    take("\\b(?:besok lusa|lusa)\\b", () => on(addDays(today, 2))) ||
+    take("\\b(?:tomorrow|tmr|tmrw|besok)\\b", () => on(addDays(today, 1))) ||
+    take("\\b(?:next week|minggu depan)\\b", () => on(addDays(today, 7))) ||
+    take("\\b(?:(?:this )?weekend|akhir pekan(?: ini)?)\\b", () => on(upcoming(today, 6))) ||
+    take(`\\b${ON}hari minggu\\b(?! (?:depan|lalu))`, () => on(upcoming(today, 0))) ||
+    // Not "next friday", nor "senin depan": people mean different days by it.
+    take(`\\b${ON}(?:hari )?(?<!(?:next|other) )(${DAY})\\b(?! (?:depan|lalu|kemarin))`, (m) =>
+      on(upcoming(today, DAYS[m[1].toLowerCase()])),
+    )
+
+  // 7) How long it takes. "2 jam 15 menit", but "gate 3 jam 9" is a gate and a time.
+  const takes = (h: string, m = "0") => {
+    const n = Math.round(Number(h.replace(",", ".")) * 60) + Number(m)
+    if (n < 1 || n > MAX_MINUTES) return false
+    minutes = n
+    return true
+  }
+  take(`\\b(\\d{1,2})(?:h|j| ?(?:${HOUR})) ?(\\d{1,2})(?:m| (?:${MIN}))\\b`, (m) => takes(m[1], m[2])) ||
+    take(`\\b(\\d{1,2}(?:[.,]\\d)?)(?:h|j| ?(?:${HOUR}))\\b(?! (?:\\d|tangan|dinding))`, (m) => takes(m[1])) ||
+    take(`\\b(\\d{1,3})(?:m| ?(?:${MIN}))\\b`, (m) => takes("0", m[1]))
+
+  // 8) When.
+  const at = (m: RegExpExecArray) => {
+    const hour = hourOf(Number(m[1]), m[3])
+    if (hour === null || Number(m[2] ?? 0) > 59) return false
+    time = `${String(hour).padStart(2, "0")}:${m[2] ?? "00"}`
+    return true
+  }
+  const plainly = (m: RegExpExecArray) => {
+    time = `${m[1].padStart(2, "0")}:${m[2]}`
+    return Number(m[1]) < 24 && Number(m[2]) < 60
+  }
+  if (!time) {
+    take("\\b(?:at )?(\\d{1,2})(?:[:.](\\d{2}))? ?(am|pm)\\b", at) ||
+      take("\\b(?:jam|pukul) (\\d{1,2})(?:[:.](\\d{2}))?(?: (pagi|siang|sore|malam))?\\b(?! malam| ?-)", at) ||
+      take("\\bat (\\d{1,2}):(\\d{2})\\b", plainly) ||
+      take("(?<![\\d.:])\\b([01]\\d|2[0-3]):([0-5]\\d)\\b(?! ?-)", plainly)
+  }
+
+  const title = text.trim()
+
+  // A time without a day is the next one, unless the AI is to say which day it is.
+  if (!matched && time && !hasDateHint(title)) {
+    const next = new Date(`${ymd(today)}T${time}`)
+    due = next > now ? today : addDays(today, 1)
+  }
+  if (repeat && !due) due = today
+
+  return {
+    title,
+    tags,
+    priority,
+    dueDate: due && ymd(due),
+    matchedDate: due !== undefined,
+    time,
+    minutes,
+    repeat,
+    list,
+  }
 }
 
 // Temporal phrases the deterministic parser does NOT resolve, ANCHORED so ordinary
@@ -204,6 +293,9 @@ const DATE_HINT_PATTERNS: RegExp[] = [
   /\b(?:end|start|beginning)\s+of\s+(?:the\s+)?(?:week|month|quarter|year)\b/i,
   /\b(?:tomorrow|today|tonight|tmr|tmrw|payday)\b/i,
   /\bin\s+\d+\s+(?:days?|weeks?|months?|years?)\b/i,
+  new RegExp(`\\b(?:${DAY}|bulan|tahun)\\s+depan\\b`, "i"),
+  /\b(?:awal|pertengahan|akhir)\s+(?:minggu|bulan|tahun)\b/i,
+  /\b(?:gajian|\d+\s+(?:bulan|tahun)\s+lagi)\b/i,
 ]
 
 export function hasDateHint(text: string): boolean {

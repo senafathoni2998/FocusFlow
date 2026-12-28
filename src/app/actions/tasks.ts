@@ -5,6 +5,10 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { ApiError } from "@/lib/apiResponse"
 import * as taskService from "@/lib/services/taskService"
+import * as trashService from "@/lib/services/trashService"
+import { getLists } from "@/app/actions/lists"
+import { getGoalOptions } from "@/app/actions/goals"
+import { dayForBrowser } from "@/lib/userClock"
 import { z } from "zod"
 import {
   TASK_STATUSES,
@@ -449,11 +453,9 @@ export async function deleteTask(id: string) {
   }
 
   try {
-    await taskService.deleteTask(session.user.id, id)
-
+    const { trashId } = await taskService.deleteTask(session.user.id, id)
     tasksChanged()
-
-    return { success: true }
+    return { success: true, trashId }
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Failed to delete task" }
   }
@@ -474,6 +476,40 @@ export async function completeTask(id: string) {
     return { success: true, recurred, before, next: before && localDayKey(before.rolledTo.dueDate), task }
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Failed to complete task" }
+  }
+}
+
+/** Take back deleteTask, with what it returned. */
+export async function restoreTask(trashId: string) {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+
+  try {
+    await trashService.restoreTask(session.user.id, trashId)
+    tasksChanged()
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Failed to undo" }
+  }
+}
+
+/** A task with its steps, or the task of a step. */
+export async function getTaskDetails(id: string) {
+  const session = await auth()
+  const userId = session?.user?.id
+  if (!userId) return { error: "Unauthorized" }
+
+  try {
+    const [found] = await taskService.taskRows(userId, { id })
+    if (!found) return { error: "This task is gone." }
+    const taskId = found.parentTaskId ?? found.id
+    const rows = await taskService.taskRows(userId, { OR: [{ id: taskId }, { parentTaskId: taskId }] })
+    const [lists, goals] = await Promise.all([getLists(), getGoalOptions()])
+    const steps = rows.filter((row) => row.id !== taskId)
+    const { dueDate, startDate, ...task } = rows.find((row) => row.id === taskId)!
+    return { task: { ...task, dueDate: dayForBrowser(dueDate), startDate: dayForBrowser(startDate) }, steps, lists, goals }
+  } catch {
+    return { error: "Couldn't load this task." }
   }
 }
 

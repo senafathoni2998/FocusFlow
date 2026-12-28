@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import TodayView from "@/components/today/TodayView"
+import NoteBar from "@/components/ui/NoteBar"
+import { showNote } from "@/lib/note"
 import type { Habit } from "@/types/habit"
 import type { Task } from "@/types/task"
 
@@ -17,12 +19,6 @@ jest.mock("@/app/actions/tasks", () => ({
   updateTask: jest.fn(),
 }))
 jest.mock("@/app/actions/habits", () => ({ checkInHabit: jest.fn() }))
-jest.mock("@/components/tasks/EditTaskForm", () => ({
-  __esModule: true,
-  default: ({ task, onUpdate, onClose }: any) => (
-    <button onClick={() => (onUpdate(), onClose())}>Save {task.title}</button>
-  ),
-}))
 const actions = jest.requireMock("@/app/actions/tasks") as Record<string, jest.Mock>
 const { checkInHabit } = jest.requireMock("@/app/actions/habits") as { checkInHabit: jest.Mock }
 
@@ -46,13 +42,19 @@ beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 11, 28, 14) })
   user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
   mockRefresh.mockReset()
+  act(() => showNote(null))
   checkInHabit.mockReset().mockResolvedValue({ success: true })
   for (const action of Object.values(actions)) action.mockReset().mockResolvedValue({ success: true })
 })
 afterEach(() => jest.useRealTimers())
 
 const open = (tasks: Task[], habits: Habit[] = []) =>
-  render(<TodayView day={DAY} tasks={tasks} lists={[{ id: "work", name: "Work" }] as any} habits={habits} />)
+  render(
+    <>
+      <TodayView day={DAY} tasks={tasks} lists={[{ id: "work", name: "Work" }] as any} habits={habits} />
+      <NoteBar />
+    </>,
+  )
 const section = (name: RegExp) => screen.getByRole("region", { name })
 const shownIn = (name: RegExp) =>
   within(section(name)).queryAllByRole("listitem").map((row) => within(row).getAllByRole("button")[1].textContent)
@@ -327,12 +329,11 @@ describe("the note with Undo", () => {
   })
 })
 
-it("opens the form of a task from its title", async () => {
+it("opens a task from its title", async () => {
+  window.history.replaceState(null, "", "/today")
   open([call])
   await user.click(screen.getByRole("button", { name: "Call home" }))
-  await user.click(within(screen.getByRole("dialog", { name: "Edit task" })).getByRole("button", { name: "Save Call home" }))
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-  expect(mockRefresh).toHaveBeenCalled()
+  expect(window.location.search).toBe("?task=Call+home")
 })
 
 it("puts a task that is typed here on today", async () => {

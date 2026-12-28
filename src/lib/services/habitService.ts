@@ -1,9 +1,10 @@
 import { z } from "zod"
+import { addDays } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { notFound, badRequest } from "@/lib/apiResponse"
 import { satisfiedDayCounts } from "@/lib/habitTotals"
-import { habitStatsAt } from "@/lib/habitStats"
-import type { Habit as HabitShape } from "@/types/habit"
+import { amountsByDay, habitStatsAt, localDayKey } from "@/lib/habitStats"
+import type { Habit as HabitShape, HabitCheckInSummary } from "@/types/habit"
 import { recordTombstone } from "@/lib/tombstones"
 import { userClock } from "@/lib/userClock"
 
@@ -93,10 +94,13 @@ export async function getHabits(userId: string) {
 export async function withHabitStats<T extends { id: string }>(habits: T[]) {
   const totals = await satisfiedDayCounts(habits as never)
   const clock = await userClock()
+  // Enough for a calendar to look back in, and to fill in what was forgotten.
+  const since = localDayKey(addDays(clock.now, -41))
   return habits.map((h) => {
-    const { checkIns, ...rest } = h as T & { checkIns?: unknown }
+    const { checkIns, ...rest } = h as T & { checkIns?: HabitCheckInSummary[] }
     return {
       ...rest,
+      recent: Object.fromEntries([...amountsByDay(checkIns)].filter(([day]) => day >= since)),
       stats: habitStatsAt(clock, {
         ...rest,
         checkIns,

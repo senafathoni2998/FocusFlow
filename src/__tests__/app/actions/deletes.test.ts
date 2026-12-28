@@ -21,6 +21,7 @@ jest.mock("@/lib/prisma", () => {
       habit: table(),
       goal: table(),
       savedFilter: table(),
+      recurrenceRule: { deleteMany: jest.fn() },
       tombstone: { upsert: jest.fn() },
       $transaction: jest.fn(),
     },
@@ -51,7 +52,9 @@ const reported = () =>
 beforeEach(() => {
   jest.resetAllMocks()
   ;(auth as jest.Mock).mockResolvedValue({ user: { id: "u1" } })
-  db.task.findMany.mockResolvedValue([]) // no subtasks
+  // The task that is asked for, and no subtasks.
+  db.task.findMany.mockImplementation(async ({ where }: any) => (where.id ? [{ id: where.id }] : []))
+  db.trash = { create: jest.fn().mockResolvedValue({ id: "k1" }), deleteMany: jest.fn() }
   db.$transaction.mockImplementation((ops: unknown[]) => Promise.all(ops))
 })
 
@@ -66,7 +69,7 @@ describe.each([
   it("tells the phone it is gone", async () => {
     db[entityType].findFirst.mockResolvedValue({ id: "x1", userId: "u1" })
 
-    expect(await remove("x1")).toEqual({ success: true })
+    expect(await remove("x1")).toMatchObject({ success: true })
 
     expect(reported()).toEqual([`${entityType} x1`])
     expect(db.tombstone.upsert.mock.calls[0][0].create.userId).toBe("u1")
@@ -84,8 +87,9 @@ describe.each([
 })
 
 it("names the subtasks that went with a task, which a phone holds as rows of their own", async () => {
-  db.task.findFirst.mockResolvedValue({ id: "t1", userId: "u1" })
-  db.task.findMany.mockResolvedValue([{ id: "s1" }, { id: "s2" }])
+  db.task.findMany
+    .mockResolvedValueOnce([{ id: "t1" }])
+    .mockResolvedValueOnce([{ id: "s1" }, { id: "s2" }])
 
   await deleteTask("t1")
 

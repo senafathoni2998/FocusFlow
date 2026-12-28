@@ -33,7 +33,7 @@ function isValidYmd(s: string): boolean {
 // cost through the shared provider key.
 const MAX_INSTRUCTION_LEN = 2000
 
-// A single tool the model must call. It mirrors the fields EditTaskForm can edit,
+// A single tool the model must call. It mirrors the fields TaskDetails can edit,
 // and — like the chat assistant's updateTask — it is a PARTIAL edit: the model
 // includes only the fields the user asked to change. We do NOT apply these to the
 // database; the endpoint returns them for the edit form to pre-fill and the user
@@ -214,7 +214,7 @@ If the instruction changes tags, return the COMPLETE resulting tag list (keep th
 
     // Whitelist + validate every field. Anything invalid is SKIPPED (not guessed),
     // so a bad suggestion can never silently corrupt a field. The returned shape
-    // matches EditTaskForm's own field state so the client can apply it directly.
+    // matches TaskDetails's own field state so the client can apply it directly.
     const changes: Record<string, unknown> = {}
 
     if (typeof args.title === "string" && args.title.trim()) {

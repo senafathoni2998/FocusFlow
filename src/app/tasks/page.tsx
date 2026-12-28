@@ -26,7 +26,7 @@ export default async function TasksPage() {
 
   return (
     <main className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 sm:pt-8">
         <Suspense fallback={<div className="text-gray-500">Loading tasks…</div>}>
           <TasksWorkspace
             tasks={tasks.map((task) => ({ ...task, dueDate: dayForBrowser(task.dueDate) }))}

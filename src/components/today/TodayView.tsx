@@ -10,12 +10,12 @@ import { useTaskUpdates } from "@/hooks/useTaskUpdates"
 import { useToday } from "@/hooks/useToday"
 import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
+import { sayError, showNote } from "@/lib/note"
+import { once } from "@/lib/once"
 import { groupSubtasksByParent } from "@/lib/subtasks"
 import { longDay, planFor, shortDay } from "@/lib/today"
 import type { Habit } from "@/types/habit"
 import type { ListSummary, Task } from "@/types/task"
-import NoteBar, { type Note } from "./NoteBar"
-import { once } from "./once"
 import TodayHabits from "./TodayHabits"
 import TodayTask, { finishId } from "./TodayTask"
 
@@ -37,14 +37,11 @@ const on = (day: string | null): Partial<Task> => ({ dueDate: day && `${day}T00:
 export default function TodayView({ day: serverDay, tasks: fromServer, lists, habits }: TodayViewProps) {
   const router = useRouter()
   const today = useToday() ?? serverDay
-  const [note, setNote] = useState<Note | null>(null)
   const [showDone, setShowDone] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   /** Counts what the user does, for an answer that comes when that is no longer the last thing. */
   const turn = useRef(0)
 
-  const sayError = useCallback((text: string) => setNote({ text, error: true }), [])
-  const closeNote = useCallback(() => setNote(null), [])
   const refresh = useCallback(() => router.refresh(), [router])
   const { tasks, change } = useTaskChanges(fromServer, sayError)
   useTaskUpdates(refresh, [refresh])
@@ -66,16 +63,10 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
     ;(next ? document.getElementById(finishId(next.id)) : heading.current)?.focus()
   }
 
-  /** Say what was done, with a way back that can be taken once. */
+  /** Say what was done, with a way back. */
   const say = (text: string, undo: () => void) => {
     turn.current++
-    setNote({
-      text,
-      undo: () => {
-        setNote(null)
-        undo()
-      },
-    })
+    showNote({ text, undo })
   }
 
   const finish = async (task: Task) => {
@@ -129,7 +120,6 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
           today={today}
           onFinish={() => finish(task)}
           onMove={(to) => moveOne(task, to)}
-          onSaved={refresh}
         />
       ))}
     </ul>
@@ -152,7 +142,7 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
         </p>
       </div>
 
-      <QuickAddBar onCreated={refresh} defaultDate={today} />
+      <QuickAddBar onCreated={refresh} lists={lists} defaultDate={today} />
 
       {plan.overdue.length > 0 && (
         <section aria-labelledby="today-overdue">
@@ -226,8 +216,6 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
           )}
         </div>
       )}
-
-      <NoteBar note={note} onClose={closeNote} />
     </div>
   )
 }

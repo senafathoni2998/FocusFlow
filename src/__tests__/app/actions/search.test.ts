@@ -76,12 +76,12 @@ describe("globalSearch", () => {
     expect(hits[0]).toEqual({ id: "t1", type: "task", title: "Write report", subtitle: "todo" })
   })
 
-  it("says which task a step is of, for that is where it is found", async () => {
+  it("says which task a step is of", async () => {
     p.task.findMany.mockResolvedValue([
       { id: "s1", title: "Find a bag", status: "todo", parentTask: { title: "Buy groceries" } },
     ])
     expect(await globalSearch("bag")).toEqual([
-      { id: "s1", type: "task", title: "Find a bag", subtitle: "Step of Buy groceries", of: "Buy groceries" },
+      { id: "s1", type: "task", title: "Find a bag", subtitle: "Step of Buy groceries" },
     ])
     expect(p.task.findMany.mock.calls[0][0].select).toHaveProperty("parentTask")
   })

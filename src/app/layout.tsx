@@ -8,6 +8,9 @@ import ReminderDispatcher from "@/components/reminders/ReminderDispatcher";
 import CommandPalette from "@/components/search/CommandPalette";
 import FocusDock from "@/components/timer/FocusDock";
 import UtcOffset from "@/components/UtcOffset";
+import TaskPanel from "@/components/tasks/TaskPanel";
+import NoteBar from "@/components/ui/NoteBar";
+import { Suspense } from "react";
 
 export const metadata: Metadata = {
   title: "FocusFlow - Productivity Dashboard",
@@ -28,11 +31,18 @@ export default async function RootLayout({
         <UtcOffset />
         <Providers>
           <Navigation />
-          {children}
+          {/* An open task stands beside the page where there is room for both. */}
+          <div className="xl:pr-[var(--panel,0px)]">{children}</div>
           {session?.user && <FocusDock userId={session.user.id} />}
           {session?.user && <ChatWidget />}
           {session?.user && <ReminderDispatcher />}
           {session?.user && <CommandPalette />}
+          {session?.user && (
+            <Suspense>
+              <TaskPanel />
+            </Suspense>
+          )}
+          <NoteBar />
         </Providers>
       </body>
     </html>

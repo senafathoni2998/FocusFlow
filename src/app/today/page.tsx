@@ -22,7 +22,7 @@ export default async function TodayPage() {
   ])
 
   return (
-    <main className="min-h-screen bg-gray-50">
+    <main className="min-h-screen bg-gray-50 lg:max-xl:pr-[var(--panel,0px)]">
       {/* Room at the end, for the last line to come out from under the chat button. */}
       <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24">
         {tasks ? (

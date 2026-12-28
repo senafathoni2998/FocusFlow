@@ -28,6 +28,20 @@ export async function getTags() {
   }
 }
 
+export async function updateTag(id: string, data: { name?: string; color?: string | null }) {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+
+  try {
+    await tagService.updateTag(session.user.id, id, data)
+    revalidatePath("/today")
+    revalidatePath("/tasks")
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Failed to update tag" }
+  }
+}
+
 export async function deleteTag(id: string) {
   const session = await auth()
 

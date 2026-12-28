@@ -127,27 +127,13 @@ describe("TaskBoard (controlled)", () => {
       expect(screen.getAllByText("1")).toHaveLength(3)
     })
 
-    it("omits tasks whose status is outside the three columns", () => {
-      render(
-        <TaskBoard
-          tasks={[{ id: "w", title: "Wont", status: "wont-do", priority: "none", order: 0 } as any]}
-          onReorder={jest.fn()}
-        />
-      )
-      expect(screen.queryByTestId("task-card-w")).not.toBeInTheDocument()
-    })
-  })
-
-  describe("Callbacks", () => {
-    it("calls onUpdate when a task card reports an update", async () => {
-      const onUpdate = jest.fn()
-      renderBoard({ onUpdate })
-      await userEvent.click(within(screen.getByTestId("task-card-task-1")).getByText("Update"))
-      expect(onUpdate).toHaveBeenCalled()
-    })
-
-    it("renders without an onUpdate callback", () => {
-      expect(() => render(<TaskBoard tasks={mockTasks} onReorder={jest.fn()} />)).not.toThrow()
+    it("has a column for what will not be done, but only while there is any", () => {
+      const wont = { id: "w", title: "Wont", status: "wont-do", priority: "none", order: 0 } as any
+      const { rerender } = render(<TaskBoard tasks={[wont]} onReorder={jest.fn()} onRenumber={jest.fn()} />)
+      expect(screen.getByRole("heading", { name: "Won't Do" })).toBeInTheDocument()
+      expect(screen.getByTestId("task-card-w")).toBeInTheDocument()
+      rerender(<TaskBoard tasks={[{ ...wont, status: "todo" }]} onReorder={jest.fn()} onRenumber={jest.fn()} />)
+      expect(screen.queryByRole("heading", { name: "Won't Do" })).not.toBeInTheDocument()
     })
   })
 

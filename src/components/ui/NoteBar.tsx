@@ -1,12 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { showNote, useNote } from "@/lib/note"
 
-export interface Note {
-  text: string
-  undo?: () => void
-  error?: boolean
-}
+const onClose = () => showNote(null)
 
 /**
  * What has just happened, at the bottom of the page, with a way back.
@@ -14,7 +11,8 @@ export interface Note {
  * It goes by itself, though not while somebody is about to use it. What went wrong
  * stays until it was read.
  */
-export default function NoteBar({ note, onClose }: { note: Note | null; onClose: () => void }) {
+export default function NoteBar() {
+  const note = useNote()
   const [held, setHeld] = useState(false)
   const undo = note?.undo
 
@@ -25,7 +23,7 @@ export default function NoteBar({ note, onClose }: { note: Note | null; onClose:
     if (!note || note.error || held) return
     const id = setTimeout(onClose, 8_000)
     return () => clearTimeout(id)
-  }, [note, held, onClose])
+  }, [note, held])
 
   useEffect(() => {
     if (!undo) return
@@ -41,7 +39,8 @@ export default function NoteBar({ note, onClose }: { note: Note | null; onClose:
   }, [undo])
 
   return (
-    <div className="fixed inset-x-4 bottom-24 sm:bottom-6 mb-[var(--dock,0px)] z-30 flex justify-center pointer-events-none">
+    <div data-over-modals // it is about what was just done in one
+      className="fixed inset-x-4 lg:right-[calc(1rem+var(--panel,0px))] bottom-24 sm:bottom-6 mb-[var(--dock,0px)] z-[60] flex justify-center pointer-events-none">
       {/* There before it has something to say, or a screen reader says nothing. */}
       <div role="status">
         {note && !note.error && (

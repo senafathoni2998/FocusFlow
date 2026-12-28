@@ -17,6 +17,13 @@ export async function openSearch(page: Page) {
   }).toPass()
 }
 
+/** Open a task from its card or line, and wait for all there is to it. */
+export async function openTask(page: Page, title: string) {
+  await page.getByRole("button", { name: title, exact: true }).click()
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title)
+  return page.getByRole("complementary", { name: "Task details" })
+}
+
 /** Signs in as the phone does, and returns the header its requests carry. */
 export async function signInAsPhone(request: APIRequestContext) {
   const login = await request.post("/api/v1/auth/login", {

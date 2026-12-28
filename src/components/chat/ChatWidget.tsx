@@ -174,7 +174,7 @@ const ChatWidget: React.FC = () => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 mb-[var(--dock,0px)] right-6 w-14 h-14 bg-primary-600 hover:bg-primary-700 text-white rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-110 z-50"
+          className="fixed bottom-6 mb-[var(--dock,0px)] right-6 lg:mr-[var(--panel,0px)] w-14 h-14 bg-primary-600 hover:bg-primary-700 text-white rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-110 z-50"
           aria-label="Open chat assistant"
         >
           <svg className="w-7 h-7" fill="currentColor" viewBox="0 0 20 20">
@@ -189,7 +189,7 @@ const ChatWidget: React.FC = () => {
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="fixed bottom-6 mb-[var(--dock,0px)] right-6 w-96 max-w-[calc(100vw-3rem)] h-[500px] max-h-[calc(100vh-6rem-var(--dock,0px))] bg-white rounded-2xl shadow-lg flex flex-col z-50 border border-gray-200 transition-all duration-300">
+        <div className="fixed bottom-6 mb-[var(--dock,0px)] right-6 lg:mr-[var(--panel,0px)] w-96 max-w-[calc(100vw-3rem)] h-[500px] max-h-[calc(100vh-6rem-var(--dock,0px))] bg-white rounded-2xl shadow-lg flex flex-col z-50 border border-gray-200 transition-all duration-300">
           {/* Header */}
           <div className="bg-primary-600 text-white px-4 py-3 rounded-t-2xl flex items-center justify-between">
             <div className="flex items-center gap-2">

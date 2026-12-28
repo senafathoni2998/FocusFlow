@@ -9,7 +9,6 @@ jest.mock("next/server", () => ({
 
 import {
   createTask,
-  deleteTask,
   completeTask,
   moveTasks,
   reorderTask,
@@ -78,25 +77,6 @@ describe("taskService.createTask", () => {
     await expect(createTask("u1", { title: "x", goalId: "foreign" })).rejects.toMatchObject({
       status: 404,
     })
-  })
-})
-
-describe("taskService.deleteTask", () => {
-  it("404s a task the user doesn't own", async () => {
-    prisma.task.findFirst.mockResolvedValue(null)
-    await expect(deleteTask("u1", "t1")).rejects.toMatchObject({ status: 404 })
-    expect(prisma.task.delete).not.toHaveBeenCalled()
-  })
-
-  it("deletes an owned task and cleans up its recurrence rule", async () => {
-    // deleteTask now looks up the subtasks the cascade will remove, so each
-    // gets its own tombstone — a client holds them as separate rows.
-    prisma.task.findMany.mockResolvedValue([])
-    prisma.task.findFirst.mockResolvedValue({ id: "t1", recurrenceId: "r1" })
-    prisma.task.delete.mockResolvedValue({})
-    const res = await deleteTask("u1", "t1")
-    expect(res).toEqual({ success: true })
-    expect(prisma.recurrenceRule.delete).toHaveBeenCalledWith({ where: { id: "r1" } })
   })
 })
 

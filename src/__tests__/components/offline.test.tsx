@@ -17,9 +17,10 @@ import Navigation from "@/components/Navigation"
 import AISettingsForm from "@/components/settings/AISettingsForm"
 import DeleteAccountCard from "@/components/settings/DeleteAccountCard"
 import CreateTaskForm from "@/components/tasks/CreateTaskForm"
-import EditTaskForm from "@/components/tasks/EditTaskForm"
+import TaskSteps from "@/components/tasks/TaskSteps"
 import QuickAddBar from "@/components/tasks/QuickAddBar"
 import TaskCard from "@/components/tasks/TaskCard"
+import NoteBar from "@/components/ui/NoteBar"
 import type { Goal } from "@/types/goal"
 import type { Habit } from "@/types/habit"
 import type { Task } from "@/types/task"
@@ -80,7 +81,6 @@ describe("a form says so, keeps what was typed, and can be sent again", () => {
   const onClose = jest.fn()
   it.each([
     ["new task", <CreateTaskForm key="" onClose={onClose} />, "Title *", "Create Task"],
-    ["task", <EditTaskForm key="" task={task} onClose={onClose} />, "Title *", "Save Changes"],
     ["habit", <HabitForm key="" onClose={onClose} />, /name/i, "Create Habit"],
     ["goal", <GoalForm key="" onClose={onClose} />, "Title *", "Create Goal"],
     ["quick add", <QuickAddBar key="" />, "Quick add a task", "Add"],
@@ -105,33 +105,36 @@ describe("a form says so, keeps what was typed, and can be sent again", () => {
   })
 })
 
-describe("the subtasks of a task", () => {
+describe("the steps of a task", () => {
   const step = { ...task, id: "s1", title: "Find a bag", parentTaskId: "t1" } as Task
+  const steps = (there: Task[], onChanged = jest.fn()) => (
+    <TaskSteps task={task} steps={there} onChanged={onChanged} settle={{ current: async () => "" }} />
+  )
 
   it("say so, and keep the one that was typed", async () => {
-    render(<EditTaskForm task={task} subtasks={[step]} />)
-    await user.type(screen.getByLabelText("Add a subtask"), "Ask the price")
+    render(steps([step]))
+    await user.type(screen.getByLabelText("Add a step"), "Ask the price")
     await user.click(screen.getByRole("button", { name: "Add" }))
     expect(await screen.findByText(SORRY)).toBeInTheDocument()
-    expect(screen.getByLabelText("Add a subtask")).toHaveValue("Ask the price")
+    expect(screen.getByLabelText("Add a step")).toHaveValue("Ask the price")
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled()
   })
 
   it("say so of the ones that the AI came up with, and keep them", async () => {
     global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ subtasks: ["Compare shops"] }) })) as never
-    render(<EditTaskForm task={task} />)
+    render(steps([]))
     await user.click(screen.getByRole("button", { name: /suggest/i }))
     await user.click(await screen.findByRole("button", { name: "Add 1 selected" }))
     expect(await screen.findByText(SORRY)).toBeInTheDocument()
     expect(screen.getByRole("checkbox", { name: /compare shops/i })).toBeInTheDocument()
   })
 
-  it.each(["Complete subtask Find a bag", "Delete subtask Find a bag"])("%s", async (name) => {
-    const onUpdate = jest.fn()
-    render(<EditTaskForm task={task} subtasks={[step]} onUpdate={onUpdate} />)
+  it.each(["Find a bag", "Delete step Find a bag"])("%s", async (name) => {
+    const onChanged = jest.fn()
+    render(steps([step], onChanged))
     await user.click(screen.getByLabelText(name))
     expect(await screen.findByText(SORRY)).toBeInTheDocument()
-    expect(onUpdate).not.toHaveBeenCalled()
+    expect(onChanged).not.toHaveBeenCalled()
   })
 })
 
@@ -176,21 +179,16 @@ describe("what was changed at once is changed back, and the page stays", () => {
     expect(onChanged).not.toHaveBeenCalled()
   })
 
-  it("a deleted task", async () => {
-    const onUpdate = jest.fn()
-    render(<TaskCard task={task} onUpdate={onUpdate} />)
-    await user.click(screen.getByRole("button", { name: "Delete" }))
-    await said()
-    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled()
-    expect(onUpdate).not.toHaveBeenCalled()
-  })
-
-  it("the status of a task", async () => {
-    const onUpdate = jest.fn()
-    render(<TaskCard task={task} onUpdate={onUpdate} />)
-    await user.selectOptions(screen.getByRole("combobox"), "completed")
-    await said()
-    expect(onUpdate).not.toHaveBeenCalled()
+  it("a task that was finished", async () => {
+    render(
+      <>
+        <TaskCard task={task} />
+        <NoteBar />
+      </>,
+    )
+    await user.click(screen.getByRole("button", { name: "Finish Buy milk" }))
+    expect(await screen.findByText(SORRY)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Finish Buy milk" })).toBeEnabled()
   })
 })
 

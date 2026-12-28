@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { globalSearch, type SearchHit } from "@/app/actions/search"
 import { answered } from "@/lib/answered"
+import { openTask } from "@/lib/openTask"
 import Modal from "@/components/ui/Modal"
 
 /**
@@ -13,11 +14,8 @@ import Modal from "@/components/ui/Modal"
  * stop the user having to first work out WHICH section a thing lives in before
  * they can look for it.
  *
- * Navigation targets are honest about what the app can address: there are no
- * per-entity detail routes, so a task jumps to the tasks list pre-filtered to its
- * title (a step: to that of its task), a list jumps to that list, and goals/habits
- * jump to their board. That is one click from the thing rather than zero, but it
- * beats the alternative of inventing routes this change has no business adding.
+ * A task opens where the user is, a step with its task. A list jumps to that list, and
+ * goals and habits to their board.
  */
 
 const TYPE_LABEL: Record<SearchHit["type"], string> = {
@@ -85,7 +83,7 @@ export default function CommandPalette() {
       setOpen(false)
       switch (hit.type) {
         case "task":
-          router.push(`/tasks?view=list&q=${encodeURIComponent(hit.of ?? hit.title)}`)
+          openTask(hit.id)
           break
         case "list":
           router.push(`/tasks?list=${encodeURIComponent(hit.id)}`)
