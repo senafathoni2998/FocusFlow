@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import type { Habit } from "@/types/habit"
 import { archiveHabit, checkInHabit, deleteHabit, getArchivedHabits } from "@/app/actions/habits"
 import { useAheadOfServer } from "@/hooks/useAheadOfServer"
+import { answered } from "@/lib/answered"
 import HabitRow from "./HabitRow"
 import HabitForm from "./HabitForm"
 import HabitDetail from "./HabitDetail"
@@ -29,6 +30,8 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
   const [detailHabit, setDetailHabit] = useState<Habit | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [archivedHabits, setArchivedHabits] = useState<Habit[]>([])
+  /** What is said in place of the archive, while there is none to show. */
+  const [archiveNote, setArchiveNote] = useState("Loading…")
 
   // Load the archived list when the section opens, and refresh it whenever the
   // active list changes — a habit just archived has to leave one and join the
@@ -36,12 +39,11 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
   useEffect(() => {
     if (!showArchived) return
     let cancelled = false
-    getArchivedHabits().then(
-      (h) => {
-        if (!cancelled) setArchivedHabits(h as Habit[])
-      },
-      () => {},
-    )
+    answered(getArchivedHabits()).then((h) => {
+      if (cancelled) return
+      if (Array.isArray(h)) setArchivedHabits(h as Habit[])
+      setArchiveNote("error" in h ? h.error : "No archived habits.")
+    })
     return () => {
       cancelled = true
     }
@@ -158,7 +160,7 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
 
         {showArchived &&
           (archivedHabits.length === 0 ? (
-            <p className="text-sm text-gray-400 mt-2">No archived habits.</p>
+            <p className="text-sm text-gray-400 mt-2">{archiveNote}</p>
           ) : (
             <div className="mt-2 space-y-2">
               {archivedHabits.map((h) => (

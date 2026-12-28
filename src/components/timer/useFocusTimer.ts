@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react"
 import { cancelSession, completeSession, startSession } from "@/app/actions/sessions"
+import { answered } from "@/lib/answered"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 
 export type TimerType = "pomodoro" | "short-break" | "long-break"
@@ -91,23 +92,18 @@ export function useFocusTimer(userId: string) {
     if (starting) return // the second half of a double click
     starting = true
     setError(null)
-    try {
-      const { session, error } = await startSession(task?.id ?? null, type, TIMER_DURATIONS[type])
-      if (session) {
-        write(userId, {
-          sessionId: session.id,
-          type,
-          task,
-          endsAt: Date.now() + TIMER_DURATIONS[type] * 1000,
-          left: 0,
-        })
-      } else {
-        setError(error ?? "Failed to start session")
-      }
-    } catch {
-      setError("Could not start: the server cannot be reached.")
-    } finally {
-      starting = false
+    const result = await answered(startSession(task?.id ?? null, type, TIMER_DURATIONS[type]))
+    starting = false
+    if ("session" in result && result.session) {
+      write(userId, {
+        sessionId: result.session.id,
+        type,
+        task,
+        endsAt: Date.now() + TIMER_DURATIONS[type] * 1000,
+        left: 0,
+      })
+    } else {
+      setError(result.error ?? "Failed to start session")
     }
   }
 

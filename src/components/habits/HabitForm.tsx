@@ -5,6 +5,8 @@ import { createHabit, updateHabit } from "@/app/actions/habits"
 import { HABIT_COLORS, WEEKDAY_LABELS } from "@/types/habit"
 import type { Habit } from "@/types/habit"
 import { answered } from "@/lib/answered"
+import { useStillHere } from "@/hooks/useStillHere"
+import { useUnsaved } from "@/components/ui/Modal"
 
 type FrequencyMode = "daily" | "weekdays" | "weekly"
 
@@ -47,6 +49,8 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
   const [weeklyTarget, setWeeklyTarget] = useState(String(habit?.weeklyTarget ?? 3))
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const stillHere = useStillHere()
+  useUnsaved({ name, icon, color, goalType, targetAmount, unit, frequency, weekdays, weeklyTarget })
 
   const toggleWeekday = (d: number) =>
     setWeekdays((prev) =>
@@ -102,7 +106,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       setError(res.error)
     } else {
       onSaved?.()
-      onClose?.()
+      if (stillHere.current) onClose?.()
     }
   }
 

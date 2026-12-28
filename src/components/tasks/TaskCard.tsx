@@ -34,13 +34,17 @@ const statusColors = {
 export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** The status just chosen, until the server has answered. */
+  const [chosen, setChosen] = useState<string | null>(null);
   const { done, total } = subtaskProgress(subtasks);
 
   const handleStatusChange = async (newStatus: string) => {
+    setChosen(newStatus);
     // Route completion through completeTask so recurring tasks roll forward.
     const res = await answered<{ error?: string }>(
       newStatus === "completed" ? completeTask(task.id) : updateTask(task.id, { status: newStatus }),
     );
+    setChosen(null);
     if (res.error) alert(res.error);
     if (!("unreachable" in res)) onUpdate?.();
   };
@@ -87,7 +91,8 @@ export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
         </h3>
         <div className="flex gap-2">
           <select
-            value={task.status}
+            value={chosen ?? task.status}
+            disabled={chosen !== null}
             onChange={(e) => handleStatusChange(e.target.value)}
             className={`text-xs px-2 py-1 rounded-full border ${statusColors[task.status as keyof typeof statusColors]} cursor-pointer`}
           >

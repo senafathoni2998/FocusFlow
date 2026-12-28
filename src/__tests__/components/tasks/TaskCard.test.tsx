@@ -13,7 +13,7 @@
  * - Markdown rendering
  */
 
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import TaskCard from "@/components/tasks/TaskCard"
 
@@ -188,6 +188,24 @@ describe("TaskCard Component", () => {
           status: "in-progress",
         })
       })
+    })
+
+    it("shows the status chosen, and takes no other, until the server has answered", async () => {
+      // It went back to "To Do" meanwhile. Choosing Completed again then finished a
+      // repeating task twice, and skipped one of its days.
+      const user = userEvent.setup()
+      let answer = (_: unknown) => {}
+      mockCompleteTask.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      render(<TaskCard task={mockTask} onUpdate={mockOnUpdate} />)
+
+      const select = screen.getByRole("combobox")
+      await user.selectOptions(select, "completed")
+      expect(select).toHaveValue("completed")
+      expect(select).toBeDisabled()
+
+      await act(async () => answer({ success: true }))
+      expect(select).toBeEnabled()
+      expect(select).toHaveValue("todo") // until the task itself comes back
     })
 
     it("should call onUpdate after status change", async () => {

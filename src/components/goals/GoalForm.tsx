@@ -5,6 +5,8 @@ import { createGoal, updateGoal } from "@/app/actions/goals"
 import { GOAL_COLORS } from "@/types/goal"
 import type { Goal } from "@/types/goal"
 import { answered } from "@/lib/answered"
+import { useStillHere } from "@/hooks/useStillHere"
+import { useUnsaved } from "@/components/ui/Modal"
 
 const COLOR_DOT: Record<string, string> = {
   primary: "bg-primary-500",
@@ -37,6 +39,8 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
   const [targetDate, setTargetDate] = useState(toDateInput(goal?.targetDate))
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const stillHere = useStillHere()
+  useUnsaved({ title, description, icon, color, progressType, targetValue, unit, targetDate })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -72,7 +76,7 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
       setError(res.error)
     } else {
       onSaved?.()
-      onClose?.()
+      if (stillHere.current) onClose?.()
     }
   }
 

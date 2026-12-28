@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import type { Task, ListSummary, TagSummary, SavedFilterSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
@@ -49,7 +49,8 @@ const toYMD = (d?: Date | null): string | null =>
 
 /** Derive the full filter + view state from the URL search params. */
 function parseState(sp: URLSearchParams): { filters: TaskFilters; view: ViewMode } {
-  const horizonParam = sp.get("horizon")
+  // Older versions of the Android app save views under their own name for this one.
+  const horizonParam = sp.get("horizon") === "next7" ? "next7days" : sp.get("horizon")
   const horizon: DateHorizon = isDateHorizon(horizonParam) ? horizonParam : "all"
   const statuses = (sp.get("status") ?? "").split(",").filter(Boolean)
   const priorities = (sp.get("priority") ?? "").split(",").filter(Boolean)
@@ -278,8 +279,26 @@ export default function TasksWorkspace({
     [settle]
   )
 
+  // Repeating tasks on their way to Completed. Every arrival there is one occurrence
+  // done, so until the server has rolled them on they are not to arrive again.
+  const rolling = useRef(new Set<string>())
+
+  /** See the move of a card through that is already in the rows. */
+  const settleMove = useCallback(
+    async (id: string, status: string, change: Parameters<typeof settle>[0]) => {
+      const completed = status === "completed"
+      if (completed && localTasks.some((t) => t.id === id && t.recurrence)) rolling.current.add(id)
+      // Completing may have rolled a recurring task forward, and only the server
+      // knows to which date.
+      await settle(change, { refresh: completed })
+      rolling.current.delete(id)
+    },
+    [settle, localTasks]
+  )
+
   const handleReorder = useCallback(
     (id: string, newStatus: string, newOrder: number) => {
+      if (rolling.current.has(id)) return
       // Optimistic: update the task in place; views re-derive from localTasks.
       setLocalTasks((prev) =>
         prev.map((t) =>
@@ -293,11 +312,9 @@ export default function TasksWorkspace({
             : t
         )
       )
-      // Completing may have rolled a recurring task forward, and only the server
-      // knows to which date.
-      settle(reorderTask({ id, newStatus, newOrder }), { refresh: newStatus === "completed" })
+      settleMove(id, newStatus, reorderTask({ id, newStatus, newOrder }))
     },
-    [setLocalTasks, settle]
+    [setLocalTasks, settleMove]
   )
 
   /**
@@ -307,6 +324,7 @@ export default function TasksWorkspace({
    */
   const handleRenumber = useCallback(
     (status: string, orderedIds: string[], movedId: string) => {
+      if (rolling.current.has(movedId)) return
       const positionById = new Map(orderedIds.map((id, i) => [id, i * 10]))
       setLocalTasks((prev) =>
         prev.map((t) =>
@@ -320,9 +338,9 @@ export default function TasksWorkspace({
             : t
         )
       )
-      settle(renumberTasks(status, orderedIds, movedId), { refresh: status === "completed" })
+      settleMove(movedId, status, renumberTasks(status, orderedIds, movedId))
     },
-    [setLocalTasks, settle]
+    [setLocalTasks, settleMove]
   )
 
   const handleUpdate = useCallback(() => {

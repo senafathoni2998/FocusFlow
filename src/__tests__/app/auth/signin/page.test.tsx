@@ -22,6 +22,7 @@ jest.mock("next/navigation", () => ({
 
 // Mock next-auth/react
 jest.mock("next-auth/react", () => ({
+  getProviders: jest.fn(async () => ({ credentials: {} })),
   signIn: jest.fn(),
   useSession: jest.fn(() => ({
     data: null,
@@ -29,7 +30,7 @@ jest.mock("next-auth/react", () => ({
   })),
 }))
 
-import { useSession, signIn } from "next-auth/react"
+import { getProviders, useSession, signIn } from "next-auth/react"
 
 const mockUseSession = useSession as jest.MockedFunction<typeof useSession>
 const mockSignIn = signIn as jest.MockedFunction<typeof signIn>
@@ -213,6 +214,31 @@ describe("SignIn Page", () => {
 
     expect(await screen.findByText("Invalid email or password")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Sign In" })).toBeEnabled()
+  })
+
+  it("says that the server cannot be reached, and keeps what was typed", async () => {
+    // signIn() itself leaves the page then, for one that cannot be reached either.
+    ;(getProviders as jest.Mock).mockResolvedValueOnce(null)
+    const user = userEvent.setup()
+    render(<SignInPage />)
+    await user.type(screen.getByLabelText("Email"), "test@example.com")
+    await user.type(screen.getByLabelText("Password"), "password123")
+    await user.click(screen.getByRole("button", { name: "Sign In" }))
+
+    expect(await screen.findByText(/couldn't reach the server/i)).toBeInTheDocument()
+    expect(mockSignIn).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("Password")).toHaveValue("password123")
+    expect(screen.getByRole("button", { name: "Sign In" })).toBeEnabled()
+  })
+
+  it("leaves for the dashboard once signed in, session or not", async () => {
+    mockSignIn.mockResolvedValue({ ok: true } as never) // and useSession still says no
+    const user = userEvent.setup()
+    render(<SignInPage />)
+    await user.type(screen.getByLabelText("Email"), "test@example.com")
+    await user.type(screen.getByLabelText("Password"), "password123")
+    await user.click(screen.getByRole("button", { name: "Sign In" }))
+    expect(await screen.findByText("Loading...")).toBeInTheDocument()
   })
 
   it("greets who has just made an account", () => {

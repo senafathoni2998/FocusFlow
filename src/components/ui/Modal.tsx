@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 interface ModalProps {
@@ -12,9 +12,29 @@ interface ModalProps {
   children: ReactNode
 }
 
+/** Whether the box around this holds anything that would be lost. */
+const Unsaved = createContext({ current: false })
+
+/**
+ * For a form in a Modal: all that it holds. The Modal asks before it throws away
+ * what is not as it was at first, however it came to be: typed, chosen with a button
+ * or filled in by the AI.
+ */
+export function useUnsaved(values: unknown) {
+  const unsaved = useContext(Unsaved)
+  const now = JSON.stringify(values)
+  const [first] = useState(now)
+  useEffect(() => {
+    unsaved.current = now !== first
+    return () => {
+      unsaved.current = false
+    }
+  }, [unsaved, now, first])
+}
+
 /**
  * A box in front of the page. Render it to open it. Escape and a click beside it
- * close it, after asking if that would throw away something typed.
+ * close it, after asking if that would throw away something (see useUnsaved).
  *
  * It hangs at the end of the body, not in what opened it: in a task card it was as
  * faded as the card of a completed task.
@@ -25,8 +45,7 @@ interface ModalProps {
 export default function Modal({ label, onClose, className = "", children }: ModalProps) {
   const backdrop = useRef<HTMLDivElement>(null)
   const [opener] = useState(() => document.activeElement)
-  // The fields the user has been in, and what they said at first.
-  const visited = useRef(new Map<HTMLInputElement, string>())
+  const unsaved = useRef(false)
   const pressed = useRef<EventTarget | null>(null)
 
   useEffect(() => {
@@ -43,8 +62,7 @@ export default function Modal({ label, onClose, className = "", children }: Moda
   }, [opener])
 
   const leave = () => {
-    const typed = [...visited.current].some(([field, first]) => field.isConnected && field.value !== first)
-    if (!typed || confirm("Discard your changes?")) onClose()
+    if (!unsaved.current || confirm("Discard your changes?")) onClose()
   }
 
   // On the document, for a button that disables itself when used leaves the focus
@@ -61,10 +79,6 @@ export default function Modal({ label, onClose, className = "", children }: Moda
     <div
       ref={backdrop}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onFocus={({ target }) => {
-        const field = target as HTMLInputElement
-        if (field.form && !visited.current.has(field)) visited.current.set(field, field.value)
-      }}
       onPointerDown={(e) => {
         // To React this is still inside the card that opened it, and a drag over the
         // text in here dragged the card.
@@ -83,7 +97,7 @@ export default function Modal({ label, onClose, className = "", children }: Moda
         tabIndex={-1}
         className={`max-h-[90vh] w-full overflow-y-auto rounded-lg bg-white shadow-xl outline-none ${className}`}
       >
-        {children}
+        <Unsaved.Provider value={unsaved}>{children}</Unsaved.Provider>
       </div>
     </div>,
     document.body,

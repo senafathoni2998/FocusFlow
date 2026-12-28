@@ -6,6 +6,8 @@ import type { ListSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
 import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
 import { answered } from "@/lib/answered"
+import { useStillHere } from "@/hooks/useStillHere"
+import { useUnsaved } from "@/components/ui/Modal"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 
 // Helper function to insert markdown around selected text
@@ -62,6 +64,11 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
+  const stillHere = useStillHere()
+  useUnsaved({
+    title, description, priority, dueDate, listId, goalId, tags, recurrence, reminders, reminderDraft,
+    timeEstimateMin, estimatedPomos,
+  })
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const textarea = e.currentTarget
@@ -115,7 +122,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       setTimeEstimateMin("")
       setEstimatedPomos("")
       setLoading(false)
-      onClose?.()
+      if (stillHere.current) onClose?.()
     }
   }
 

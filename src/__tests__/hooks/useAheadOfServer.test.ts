@@ -2,7 +2,10 @@ import { act, renderHook } from "@testing-library/react"
 import { useAheadOfServer } from "@/hooks/useAheadOfServer"
 
 const mockRefresh = jest.fn()
-jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }))
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual("next/dist/client/components/unrecognized-action-error"),
+  useRouter: () => ({ refresh: mockRefresh }),
+}))
 
 beforeEach(() => {
   jest.clearAllMocks()

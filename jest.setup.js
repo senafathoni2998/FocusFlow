@@ -136,6 +136,7 @@ jest.mock('next-auth/react', () => ({
 
 // Mock Next.js navigation
 jest.mock('next/navigation', () => ({
+  ...jest.requireActual('next/dist/client/components/unrecognized-action-error'),
   useRouter: jest.fn(),
   usePathname: jest.fn(),
   useSearchParams: jest.fn(),

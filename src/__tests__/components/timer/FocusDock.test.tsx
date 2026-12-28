@@ -21,7 +21,10 @@ jest.mock("@/app/actions/sessions", () => ({
 }))
 jest.mock("@/app/actions/tasks", () => ({ getTasks: jest.fn() }))
 let pathname = "/tasks"
-jest.mock("next/navigation", () => ({ usePathname: () => pathname }))
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual("next/dist/client/components/unrecognized-action-error"),
+  usePathname: () => pathname,
+}))
 
 const start = startSession as jest.Mock
 const complete = completeSession as jest.Mock
@@ -253,7 +256,7 @@ describe("one session at a time", () => {
     render(<PomodoroTimer userId="u1" />)
     start.mockRejectedValueOnce(new TypeError("Failed to fetch"))
     await click("Start")
-    expect(screen.getByRole("alert")).toHaveTextContent(/could not start/i)
+    expect(screen.getByRole("alert")).toHaveTextContent(/couldn't reach the server/i)
 
     await click("Start")
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()

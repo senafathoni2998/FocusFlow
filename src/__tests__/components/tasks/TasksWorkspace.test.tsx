@@ -4,7 +4,7 @@
  * modal. Child views are stubbed so these focus on wiring and horizon filtering.
  */
 
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const mockReplace = jest.fn()
@@ -147,6 +147,24 @@ describe("TasksWorkspace", () => {
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1))
   })
 
+  it("counts a repeating task as done once, wherever it is moved before the server has answered", async () => {
+    let answer = (_: unknown) => {}
+    ;(reorderTask as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const daily = { ...tasks[0], recurrence: { freq: "daily" } } as Task
+    render(<TasksWorkspace tasks={[daily, tasks[2]]} lists={testLists} allTags={testTags} />)
+    const drop = screen.getByRole("button", { name: "drop among the completed" })
+
+    await userEvent.click(drop)
+    await userEvent.click(drop)
+    await userEvent.click(screen.getByRole("button", { name: "drop into a full Completed column" }))
+    expect(reorderTask).toHaveBeenCalledTimes(1)
+    expect(renumberTasks).not.toHaveBeenCalled()
+
+    await act(async () => answer({ success: true }))
+    await userEvent.click(drop) // the next occurrence
+    expect(reorderTask).toHaveBeenCalledTimes(2)
+  })
+
   it("puts the card back, and says why, when the server refuses", async () => {
     window.alert = jest.fn()
     ;(reorderTask as jest.Mock).mockResolvedValueOnce({ error: "Task not found" })
@@ -284,6 +302,17 @@ describe("TasksWorkspace", () => {
       <TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} savedFilters={savedFilters} />
     )
     expect(screen.getByRole("button", { name: "Saved A" })).toHaveAttribute("aria-current", "page")
+  })
+
+  it("shows a view saved by a phone that had another name for the next 7 days", () => {
+    mockSearch = "horizon=next7"
+    const savedFilters = [{ id: "s1", name: "This week", query: "horizon=next7" }]
+    render(
+      <TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} savedFilters={savedFilters} />
+    )
+    expect(screen.getByTestId("board")).toHaveAttribute("data-count", "1")
+    expect(screen.getByRole("button", { name: /Next 7 Days/ })).toHaveAttribute("aria-current", "page")
+    expect(screen.getByRole("button", { name: "This week" })).toHaveAttribute("aria-current", "page")
   })
 
   it("renders the calendar view for ?view=calendar", () => {

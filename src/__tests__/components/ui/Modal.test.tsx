@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import Modal from "@/components/ui/Modal"
+import userEvent, { type UserEvent } from "@testing-library/user-event"
+import Modal, { useUnsaved } from "@/components/ui/Modal"
 
 const confirm = jest.spyOn(window, "confirm")
 
@@ -117,49 +117,56 @@ describe("a click beside it", () => {
   })
 })
 
-describe("what was typed", () => {
-  /** A field with a button that takes it away, like that of a reminder. */
-  function Reminder() {
-    const [there, setThere] = useState(true)
-    return there ? (
-      <>
-        <input aria-label="Reminder" />
-        <button type="button" onClick={() => setThere(false)}>Remove</button>
-      </>
-    ) : null
-  }
-  const form = (
-    <Card>
+describe("what a form in it holds", () => {
+  function Form() {
+    const [title, setTitle] = useState("Buy milk")
+    const [reminders, setReminders] = useState<string[]>([])
+    useUnsaved({ title, reminders })
+    return (
       <form>
-        <input aria-label="Title" defaultValue="Buy milk" />
-        <Reminder />
+        <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <button type="button" onClick={() => setReminders(["9:00"])}>Remind me</button>
+        <button type="button" onClick={() => setReminders([])}>Never mind</button>
       </form>
-      <input aria-label="Search" />
-    </Card>
-  )
+    )
+  }
+  const dialogWithForm = <Card><Form /></Card>
 
-  it("is only thrown away after asking", async () => {
-    const user = await open(form)
-    await user.type(screen.getByLabelText("Title"), " and bread")
-    await user.click(screen.getByLabelText("Search")) // and back again
-    await user.click(screen.getByLabelText("Title"))
+  it.each([
+    ["typed", (user: UserEvent) => user.type(screen.getByLabelText("Title"), " and bread")],
+    ["chosen with a button", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Remind me" }))],
+  ])("%s, is only thrown away after asking", async (_, change) => {
+    const user = await open(dialogWithForm)
+    await change(user)
 
     confirm.mockReturnValue(false)
     await user.keyboard("{Escape}")
     expect(confirm).toHaveBeenCalledWith("Discard your changes?")
-    expect(screen.getByLabelText("Title")).toHaveValue("Buy milk and bread")
+    expect(dialog()).toBeInTheDocument()
 
     confirm.mockReturnValue(true)
     await user.keyboard("{Escape}")
     expect(dialog()).not.toBeInTheDocument()
   })
 
-  it("is not asked about when it is gone again, or was no form", async () => {
-    const user = await open(form)
+  it("is not asked about when it is as it was", async () => {
+    const user = await open(dialogWithForm)
     await user.type(screen.getByLabelText("Title"), "s{Backspace}")
-    await user.type(screen.getByLabelText("Reminder"), "9:00")
-    await user.click(screen.getByRole("button", { name: "Remove" }))
-    await user.type(screen.getByLabelText("Search"), "milk")
+    await user.click(screen.getByRole("button", { name: "Remind me" }))
+    await user.click(screen.getByRole("button", { name: "Never mind" }))
+    await user.keyboard("{Escape}")
+    expect(confirm).not.toHaveBeenCalled()
+    expect(dialog()).not.toBeInTheDocument()
+  })
+
+  it("is not asked about once the form has made way for something else", async () => {
+    function Steps() {
+      const [done, setDone] = useState(false)
+      return done ? <p>Thanks</p> : <><Form /><button onClick={() => setDone(true)}>Next</button></>
+    }
+    const user = await open(<Card><Steps /></Card>)
+    await user.type(screen.getByLabelText("Title"), " and bread")
+    await user.click(screen.getByRole("button", { name: "Next" }))
     await user.keyboard("{Escape}")
     expect(confirm).not.toHaveBeenCalled()
     expect(dialog()).not.toBeInTheDocument()

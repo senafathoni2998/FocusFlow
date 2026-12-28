@@ -5,7 +5,7 @@
  * for good, and boards called router.refresh(), which without a connection loads
  * the whole page anew and leaves the browser's own "no internet" page.
  */
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import CommandPalette from "@/components/search/CommandPalette"
 import GoalBoard from "@/components/goals/GoalBoard"
@@ -25,6 +25,7 @@ import type { Task } from "@/types/task"
 
 const mockRefresh = jest.fn()
 jest.mock("next/navigation", () => ({
+  ...jest.requireActual("next/dist/client/components/unrecognized-action-error"),
   useRouter: () => ({ refresh: mockRefresh, push: jest.fn() }),
   usePathname: () => "/tasks",
 }))
@@ -36,12 +37,15 @@ function mockOffline(but: Record<string, unknown> = {}) {
 }
 jest.mock("@/app/actions/tasks", () => mockOffline())
 jest.mock("@/app/actions/lists", () => mockOffline())
-jest.mock("@/app/actions/habits", () => mockOffline())
+const mockArchive = jest.fn()
+jest.mock("@/app/actions/habits", () => mockOffline({ getArchivedHabits: () => mockArchive() }))
 jest.mock("@/app/actions/account", () => mockOffline())
 jest.mock("@/app/actions/search", () => mockOffline())
 jest.mock("@/app/actions/settings", () => mockOffline())
 const mockGoalTasks = jest.fn()
-jest.mock("@/app/actions/goals", () => mockOffline({ getGoalTasks: () => mockGoalTasks() }))
+jest.mock("@/app/actions/goals", () =>
+  mockOffline({ getGoalTasks: () => mockGoalTasks(), getArchivedGoals: () => mockArchive() }),
+)
 jest.mock("next-auth/react", () => ({
   signOut: () => Promise.reject(new TypeError("Failed to fetch")),
   useSession: () => ({ data: { user: { name: "Ada" } }, status: "authenticated" }),
@@ -174,6 +178,21 @@ it("the panel of a goal does not go on loading", async () => {
   mockGoalTasks.mockRejectedValue(new TypeError("Failed to fetch"))
   render(<GoalDetail goal={goal} onClose={jest.fn()} onChanged={jest.fn()} />)
   expect(await screen.findByText(SORRY)).toBeInTheDocument()
+})
+
+it.each([
+  ["habits", <HabitBoard key="" habits={[habit]} />],
+  ["goals", <GoalBoard key="" goals={[goal]} />],
+])("the archive of the %s is not called empty before it has come", async (_, board) => {
+  let fail = (_: Error) => {}
+  mockArchive.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+  render(board)
+  await user.click(screen.getByRole("button", { name: "Show archived" }))
+  expect(screen.getByText("Loading…")).toBeInTheDocument()
+
+  await act(async () => fail(new TypeError("Failed to fetch")))
+  expect(screen.getByText(SORRY)).toBeInTheDocument()
+  expect(screen.queryByText(/no archived/i)).not.toBeInTheDocument()
 })
 
 it("the choice of an AI provider goes back", async () => {

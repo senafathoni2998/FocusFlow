@@ -1,9 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { signIn, useSession } from "next-auth/react"
+import { getProviders, signIn, useSession } from "next-auth/react"
 import { useSearchParams } from "next/navigation"
 import { useEffect } from "react"
+import { UNREACHABLE } from "@/lib/answered"
 
 export default function SignInPage() {
   const registered = useSearchParams().get("registered") === "true"
@@ -12,10 +13,11 @@ export default function SignInPage() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const [entered, setEntered] = useState(false)
 
   // Signed in, here or in another tab. By loading the page: the chat, the search and
   // the reminders are in the layout, which moving within the app leaves as it was.
-  const signedIn = !!session?.user
+  const signedIn = entered || !!session?.user
   useEffect(() => {
     if (signedIn) window.location.replace("/dashboard")
   }, [signedIn])
@@ -35,6 +37,12 @@ export default function SignInPage() {
     setLoading(true)
 
     try {
+      // signIn() asks for these too, and without them leaves for an error page that
+      // is on the same server.
+      if (!(await getProviders())) {
+        setError(UNREACHABLE)
+        return
+      }
       const result = await signIn("credentials", {
         email,
         password,
@@ -43,6 +51,8 @@ export default function SignInPage() {
 
       if (result?.error) {
         setError("Invalid email or password")
+      } else {
+        setEntered(true)
       }
     } catch (error) {
       setError("An error occurred. Please try again.")

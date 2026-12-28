@@ -8,6 +8,8 @@ import type { ListSummary, Task, TagSummary, RecurrenceSummary, ReminderSummary 
 import type { GoalOption } from "@/types/goal"
 import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
 import { answered } from "@/lib/answered"
+import { useStillHere } from "@/hooks/useStillHere"
+import { useUnsaved } from "@/components/ui/Modal"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 
 // Helper function to insert markdown around selected text
@@ -124,6 +126,12 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
   const [aiError, setAiError] = useState("")
   const [aiChanged, setAiChanged] = useState<string[]>([])
 
+  const stillHere = useStillHere()
+  useUnsaved({
+    title, description, priority, dueDate, listId, goalId, tags, recurrence, reminders, reminderDraft,
+    timeEstimateMin, estimatedPomos, newSubtask, aiInstruction,
+  })
+
   const applyAiEdit = async () => {
     const text = aiInstruction.trim()
     if (!text || aiLoading) return
@@ -224,14 +232,21 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     return !res.error
   }
 
-  const addSubtask = async (listId = task.listId) => {
+  /** The subtask being added, if one is, and whether that went well. */
+  const adding = useRef<Promise<boolean> | null>(null)
+
+  /** Add the subtask that was typed, if any. Says whether there is none left to add. */
+  const addSubtask = (listId = task.listId) => {
     const t = newSubtask.trim()
-    if (!t || subtaskBusy) return true
-    const added = await changeSubtasks(
+    if (!t) return true
+    // Enter, and then Save: it is on its way already.
+    return (adding.current ??= changeSubtasks(
       createTask({ title: t, parentTaskId: task.id, listId: listId || undefined }),
-    )
-    if (added) setNewSubtask("")
-    return added
+    ).then((added) => {
+      adding.current = null
+      if (added) setNewSubtask((now) => (now.trim() === t ? "" : now))
+      return added
+    }))
   }
 
   const toggleSubtask = (sub: Task) =>
@@ -337,6 +352,14 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     setError("")
     setLoading(true)
 
+    // A subtask that was typed but not added yet is part of what is being saved. It
+    // goes first: the task may move to another place on the page once it is saved, and
+    // this form with it, where nobody would read that the subtask was refused.
+    if (!(await addSubtask(listId))) {
+      setLoading(false)
+      return
+    }
+
     const result = await answered(updateTask(task.id, {
       title,
       description,
@@ -350,16 +373,13 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
       timeEstimateMin: timeEstimateMin ? parseInt(timeEstimateMin, 10) : null,
       estimatedPomos: estimatedPomos ? parseInt(estimatedPomos, 10) : null,
     }))
-    // A subtask that was typed but not added yet is part of what is being saved.
-    const complete = !result.error && (await addSubtask(listId))
-
     setLoading(false)
 
     if (result.error) {
       setError(result.error)
     } else {
       onUpdate?.()
-      if (complete) onClose?.()
+      if (stillHere.current) onClose?.()
     }
   }
 
@@ -659,7 +679,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault()
-                if (!loading) addSubtask()
+                addSubtask()
               }
             }}
             placeholder="Add a subtask…"
@@ -669,7 +689,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
           <button
             type="button"
             onClick={() => addSubtask()}
-            disabled={subtaskBusy || loading || !newSubtask.trim()}
+            disabled={subtaskBusy || !newSubtask.trim()}
             className="px-3 py-1.5 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
             Add
