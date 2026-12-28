@@ -11,7 +11,7 @@ import {
   type AIProviderId,
   type ProviderStatus,
 } from "@/lib/aiProviders"
-import type { FocusSettings } from "@/lib/focusSettings"
+import type { UserSettings } from "@/lib/userSettings"
 import { updateMe } from "@/lib/services/profileService"
 
 /**
@@ -80,8 +80,8 @@ export async function setAIProvider(providerId: string) {
   }
 }
 
-/** The length of sessions and the goal for a day. Only what is given is changed. */
-export async function saveFocusSettings(changed: Partial<FocusSettings>) {
+/** How long sessions are, and how much there is time for. Only what is given is changed. */
+export async function saveSettings(changed: Partial<UserSettings>) {
   const session = await auth()
   if (!session?.user?.id) return { error: "Unauthorized" }
 

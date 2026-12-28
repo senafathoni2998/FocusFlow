@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 import PomodoroTimer from "@/components/timer/PomodoroTimer"
 import FocusGoal from "@/components/timer/FocusGoal"
 import FocusStreak from "@/components/dashboard/FocusStreak"
-import { focusSettings } from "@/lib/services/profileService"
+import { getSettings } from "@/lib/services/profileService"
 import { focusToday } from "@/lib/services/sessionService"
 import { userClock } from "@/lib/userClock"
 
@@ -15,7 +15,7 @@ export default async function TimerPage() {
   }
 
   const userId = session.user.id
-  const [settings, done] = await Promise.all([focusSettings(userId), userClock().then((clock) => focusToday(userId, clock))])
+  const [settings, done] = await Promise.all([getSettings(userId), userClock().then((clock) => focusToday(userId, clock))])
 
   return (
     <main className="min-h-screen bg-gray-50">

@@ -63,7 +63,7 @@ function normalizeEstimate(v: number | null): number | null | undefined {
 
 /** Every page that shows them. */
 function tasksChanged() {
-  for (const page of ["/today", "/tasks", "/dashboard", "/goals"]) revalidatePath(page)
+  for (const page of ["/today", "/upcoming", "/tasks", "/dashboard", "/goals"]) revalidatePath(page)
 }
 
 const taskSchema = z.object({

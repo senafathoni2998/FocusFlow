@@ -49,7 +49,7 @@ describe("buildExport", () => {
 
     const select = (p.user.findUnique as jest.Mock).mock.calls[0][0].select
     expect(Object.keys(select).sort()).toEqual([
-      "createdAt", "email", "focusGoalMin", "focusMin", "id", "longBreakMin", "name", "shortBreakMin",
+      "createdAt", "dayMinutes", "email", "focusGoalMin", "focusMin", "id", "longBreakMin", "name", "shortBreakMin",
     ])
   })
 

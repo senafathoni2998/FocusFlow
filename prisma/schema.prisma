@@ -21,6 +21,9 @@ model User {
   longBreakMin  Int  @default(15)
   /// How much focus is enough for a day, in minutes. Null = no goal.
   focusGoalMin  Int?
+  /// Time for tasks on each day of the week, in minutes, Sunday first. Empty = the
+  /// default of userSettings.ts.
+  dayMinutes    Int[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

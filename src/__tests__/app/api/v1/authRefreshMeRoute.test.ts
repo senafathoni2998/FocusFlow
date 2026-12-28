@@ -177,6 +177,7 @@ describe("GET /api/v1/auth/me", () => {
       name: "Sena",
       aiProvider: "gemini",
       createdAt: new Date("2026-01-01T00:00:00Z"),
+      dayMinutes: [0, 360, 360, 360, 360, 360, 120],
     }
     prisma.user.findUnique.mockResolvedValue(profile)
     const token = await signAccessToken("u7")
@@ -263,7 +264,7 @@ describe("PATCH /api/v1/auth/me", () => {
     prisma.user.update.mockResolvedValue({ id: "u7", focusMin: 50 })
     const res = await patch("u7", { focusMin: 50, focusGoalMin: null })
     expect(res.status).toBe(200)
-    expect(bodyOf(res)).toEqual({ user: { id: "u7", focusMin: 50 } })
+    expect(bodyOf(res)).toMatchObject({ user: { id: "u7", focusMin: 50 } })
     expect(prisma.user.update.mock.calls[0][0]).toMatchObject({ where: { id: "u7" }, data: { focusMin: 50, focusGoalMin: null } })
   })
 

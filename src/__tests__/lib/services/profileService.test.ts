@@ -7,7 +7,7 @@ jest.mock("next/headers", () => ({
   cookies: async () => new Map(),
 }))
 
-import { updateMe } from "@/lib/services/profileService"
+import { getMe, getSettings, updateMe } from "@/lib/services/profileService"
 import { getDashboard } from "@/lib/services/analyticsService"
 import { focusToday } from "@/lib/services/sessionService"
 import { userClock } from "@/lib/userClock"
@@ -22,7 +22,7 @@ beforeEach(() => {
 
 describe("what a person can set", () => {
   it("keeps what was sent, and leaves the rest alone", async () => {
-    expect(await updateMe("u1", { focusMin: 50 })).toEqual({ user: { id: "u1", focusMin: 50 } })
+    expect(await updateMe("u1", { focusMin: 50 })).toMatchObject({ user: { id: "u1", focusMin: 50 } })
     expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "u1" }, data: { focusMin: 50 } }))
   })
 
@@ -41,10 +41,18 @@ describe("what a person can set", () => {
   it.each([
     { focusMin: 0 }, { focusMin: 241 }, { focusMin: 12.5 }, { focusMin: "25" }, { focusMin: null },
     { shortBreakMin: 121 }, { longBreakMin: -1 }, { focusGoalMin: 0 }, { focusGoalMin: 1441 },
-    { name: "x".repeat(101) },
+    { name: "x".repeat(101) }, { dayMinutes: [60, 60] }, { dayMinutes: [0, 0, 0, 0, 0, 0, 1441] }, { dayMinutes: [0, 0, 0, 0, 0, 0, -1] },
   ])("refuses %j", async (input) => {
     await expect(updateMe("u1", input)).rejects.toThrow()
     expect(prisma.user.update).not.toHaveBeenCalled()
+  })
+
+  it("has four hours a day for whoever never said otherwise", async () => {
+    prisma.user.findUnique.mockResolvedValue({ focusMin: 25, dayMinutes: [] })
+    expect((await getSettings("u1")).dayMinutes).toEqual(Array(7).fill(240))
+    expect((await getMe("u1")).user.dayMinutes).toEqual(Array(7).fill(240))
+    prisma.user.findUnique.mockResolvedValue({ focusMin: 25, dayMinutes: [0, 60, 60, 60, 60, 60, 0] })
+    expect((await getSettings("u1")).dayMinutes).toEqual([0, 60, 60, 60, 60, 60, 0])
   })
 
   it("does not let anything else through", async () => {

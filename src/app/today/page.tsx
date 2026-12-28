@@ -4,7 +4,7 @@ import { getHabits } from "@/app/actions/habits"
 import { getLists } from "@/app/actions/lists"
 import TodayView from "@/components/today/TodayView"
 import { localDayKey } from "@/lib/habitStats"
-import { focusSettings } from "@/lib/services/profileService"
+import { getSettings } from "@/lib/services/profileService"
 import { focusToday } from "@/lib/services/sessionService"
 import { tasksForToday } from "@/lib/services/taskService"
 import { dayForBrowser, timeForBrowser, userClock } from "@/lib/userClock"
@@ -23,7 +23,7 @@ export default async function TodayPage() {
     getLists(),
     getHabits(),
     focusToday(userId, clock),
-    focusSettings(userId),
+    getSettings(userId),
   ])
 
   return (

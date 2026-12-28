@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react"
 import { cancelSession, completeSession, startSession } from "@/app/actions/sessions"
 import { answered } from "@/lib/answered"
-import type { FocusSettings } from "@/lib/focusSettings"
+import type { UserSettings } from "@/lib/userSettings"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 
 export type TimerType = "pomodoro" | "short-break" | "long-break"
 
 /** How long a session of this kind is, in minutes. */
-export function lengthOf(type: TimerType, settings: FocusSettings): number {
+export function lengthOf(type: TimerType, settings: UserSettings): number {
   if (type === "pomodoro") return settings.focusMin
   return type === "short-break" ? settings.shortBreakMin : settings.longBreakMin
 }

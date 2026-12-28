@@ -10,7 +10,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import FocusDock from "@/components/timer/FocusDock"
 import PomodoroTimer from "@/components/timer/PomodoroTimer"
-import { FOCUS_DEFAULTS } from "@/lib/focusSettings"
+import { DEFAULTS } from "@/lib/userSettings"
 import { startSession, completeSession, cancelSession } from "@/app/actions/sessions"
 import { getTasks } from "@/app/actions/tasks"
 import { listenToTaskUpdates } from "@/lib/taskEvents"
@@ -20,7 +20,7 @@ jest.mock("@/app/actions/sessions", () => ({
   completeSession: jest.fn(),
   cancelSession: jest.fn(),
 }))
-jest.mock("@/app/actions/settings", () => ({ saveFocusSettings: jest.fn() }))
+jest.mock("@/app/actions/settings", () => ({ saveSettings: jest.fn() }))
 jest.mock("@/app/actions/tasks", () => ({ getTasks: jest.fn() }))
 const { UnrecognizedActionError } = jest.requireActual("next/dist/client/components/unrecognized-action-error")
 let pathname = "/tasks"
@@ -63,7 +63,7 @@ async function startFrom(task?: string) {
   pathname = "/timer"
   const page = render(
     <>
-      <PomodoroTimer userId="u1" settings={FOCUS_DEFAULTS} />
+      <PomodoroTimer userId="u1" settings={DEFAULTS} />
       <FocusDock userId="u1" />
     </>,
   )
@@ -173,7 +173,7 @@ describe("goes on when the page does not", () => {
     await wait(MIN)
     elsewhere.unmount()
     pathname = "/timer"
-    render(<PomodoroTimer userId="u1" settings={FOCUS_DEFAULTS} />)
+    render(<PomodoroTimer userId="u1" settings={DEFAULTS} />)
 
     expect(time()).toBe("24:00")
     expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument()
@@ -185,7 +185,7 @@ describe("goes on when the page does not", () => {
     const page = await startFrom("t1")
     page.unmount()
     tasks.mockResolvedValue([{ id: "t2", title: "Call the bank", status: "todo" }])
-    render(<PomodoroTimer userId="u1" settings={FOCUS_DEFAULTS} />)
+    render(<PomodoroTimer userId="u1" settings={DEFAULTS} />)
     await wait(0)
 
     expect(screen.getByRole("combobox")).toHaveDisplayValue("Write the report")
@@ -229,7 +229,7 @@ describe("goes on when the page does not", () => {
 describe("one session at a time", () => {
   it("a double click on Start starts one", async () => {
     pathname = "/timer"
-    render(<PomodoroTimer userId="u1" settings={FOCUS_DEFAULTS} />)
+    render(<PomodoroTimer userId="u1" settings={DEFAULTS} />)
     const button = screen.getByRole("button", { name: "Start" })
     await act(async () => {
       fireEvent.click(button)
@@ -243,10 +243,10 @@ describe("one session at a time", () => {
     pathname = "/timer"
     let answer = (_: object) => {}
     start.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    const page = render(<PomodoroTimer userId="u1" settings={FOCUS_DEFAULTS} />)
+    const page = render(<PomodoroTimer userId="u1" settings={DEFAULTS} />)
     await click("Start")
     page.unmount()
-    render(<PomodoroTimer userId="u1" settings={FOCUS_DEFAULTS} />)
+    render(<PomodoroTimer userId="u1" settings={DEFAULTS} />)
     await click("Start")
     await act(async () => answer({ success: true, session: { id: "s1" } }))
 
@@ -256,7 +256,7 @@ describe("one session at a time", () => {
 
   it("says so when the server cannot be reached, and can try again", async () => {
     pathname = "/timer"
-    render(<PomodoroTimer userId="u1" settings={FOCUS_DEFAULTS} />)
+    render(<PomodoroTimer userId="u1" settings={DEFAULTS} />)
     start.mockRejectedValueOnce(new TypeError("Failed to fetch"))
     await click("Start")
     expect(screen.getByRole("alert")).toHaveTextContent(/couldn't reach the server/i)

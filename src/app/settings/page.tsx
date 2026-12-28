@@ -7,7 +7,7 @@ import DeleteAccountCard from "@/components/settings/DeleteAccountCard"
 import PushNotificationsCard from "@/components/settings/PushNotificationsCard"
 import FocusSettingsForm from "@/components/timer/FocusSettingsForm"
 import Card from "@/components/ui/Card"
-import { focusSettings } from "@/lib/services/profileService"
+import { getSettings } from "@/lib/services/profileService"
 
 export default async function SettingsPage() {
   const session = await auth()
@@ -16,7 +16,7 @@ export default async function SettingsPage() {
     redirect("/auth/signin")
   }
 
-  const [settings, focus] = await Promise.all([getAISettings(), focusSettings(session.user.id)])
+  const [settings, focus] = await Promise.all([getAISettings(), getSettings(session.user.id)])
 
   return (
     <main className="min-h-screen bg-gray-50">

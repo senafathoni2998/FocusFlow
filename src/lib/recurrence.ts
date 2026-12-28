@@ -91,6 +91,16 @@ export function computeNextOccurrence(rule: RecurrenceLike, from: Date): Occurre
   return { date: next, number }
 }
 
+/** The dates after `from` on which it will be due, up to `until`. */
+export function laterOccurrences(rule: RecurrenceLike, from: Date, until: Date): Date[] {
+  const dates: Date[] = []
+  let at: Occurrence | null = { date: from, number: rule.completedCount ?? 0 }
+  while ((at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date)) && at.date <= until) {
+    dates.push(at.date)
+  }
+  return dates
+}
+
 /**
  * Reminder rewrites for a recurring task that just rolled to its next occurrence.
  *

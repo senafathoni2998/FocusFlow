@@ -66,6 +66,7 @@ export default function Navigation() {
 
   const navLinks = [
     { href: HOME, label: "Today", icon: "⭐" },
+    { href: "/upcoming", label: "Upcoming", icon: "🗓️" },
     { href: "/dashboard", label: "Dashboard", icon: "📊" },
     { href: "/tasks", label: "Tasks", icon: "📋" },
     { href: "/habits", label: "Habits", icon: "🔁" },
@@ -97,7 +98,7 @@ export default function Navigation() {
               <button
                 key={link.href}
                 onClick={() => navigate(link.href)}
-                className={`px-4 py-2 rounded-lg transition flex items-center gap-2 ${
+                className={`px-3 py-2 rounded-lg transition flex items-center gap-2 ${
                   isActive(link.href)
                     ? "bg-primary-50 text-primary-700 font-medium"
                     : "text-gray-700 hover:bg-gray-100"

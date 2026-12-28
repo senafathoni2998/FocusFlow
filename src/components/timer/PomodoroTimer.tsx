@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { getTasks } from "@/app/actions/tasks"
-import { FOCUS_DEFAULTS, type FocusSettings } from "@/lib/focusSettings"
+import { DEFAULTS, type UserSettings } from "@/lib/userSettings"
 import FocusSettingsForm from "./FocusSettingsForm"
 import { formatTime, lengthOf, TIMER_LABELS, useFocusTimer, type TimerType } from "./useFocusTimer"
 
@@ -13,7 +13,7 @@ interface Task {
 
 const UNSAVED = "This session is over, but not saved yet. Throw it away?"
 
-export default function PomodoroTimer({ userId, settings: fromServer }: { userId: string; settings: FocusSettings }) {
+export default function PomodoroTimer({ userId, settings: fromServer }: { userId: string; settings: UserSettings }) {
   const { timer, secondsLeft, error, start, pause, resume, stop } = useFocusTimer(userId)
   const [tasks, setTasks] = useState<Task[]>([])
   // What Start will start. A session under way has its own type and task.
@@ -23,7 +23,7 @@ export default function PomodoroTimer({ userId, settings: fromServer }: { userId
   const [showSettings, setShowSettings] = useState(false)
 
   const type = timer?.type ?? chosenType
-  const length = 60 * (timer ? timer.length ?? lengthOf(type, FOCUS_DEFAULTS) : lengthOf(type, settings))
+  const length = 60 * (timer ? timer.length ?? lengthOf(type, DEFAULTS) : lengthOf(type, settings))
   const timeLeft = timer ? secondsLeft : length
   const progress = ((length - timeLeft) / length) * 100
 

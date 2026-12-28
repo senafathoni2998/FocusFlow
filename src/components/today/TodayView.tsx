@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { completeTask, moveTasks, undoCompleteTask, updateTask } from "@/app/actions/tasks"
+import { completeTask, undoCompleteTask, updateTask } from "@/app/actions/tasks"
 import QuickAddBar from "@/components/tasks/QuickAddBar"
 import FocusGoal from "@/components/timer/FocusGoal"
 import { useTaskChanges } from "@/hooks/useTaskChanges"
@@ -11,6 +11,7 @@ import { useTaskUpdates } from "@/hooks/useTaskUpdates"
 import { useToday } from "@/hooks/useToday"
 import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
+import { moving, undone } from "@/lib/moves"
 import { sayError, showNote } from "@/lib/note"
 import { once } from "@/lib/once"
 import { groupSubtasksByParent } from "@/lib/subtasks"
@@ -31,7 +32,6 @@ interface TodayViewProps {
 }
 
 const dayOf = (task: Task) => localDayKey(new Date(task.dueDate!))
-const on = (day: string | null): Partial<Task> => ({ dueDate: day && `${day}T00:00` })
 
 /**
  * What there is to do today, and nothing else: no filters, no columns. A task is
@@ -97,13 +97,9 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
     change({ [task.id]: { ...task, status, completedAt: null } }, updateTask(task.id, { status }))
 
   const move = (moved: Task[], to: string | null, text: string) => {
-    const put = (days: (string | null)[]) =>
-      change(
-        Object.fromEntries(moved.map((task, i) => [task.id, { ...task, ...on(days[i]) }])),
-        moveTasks(moved.map((task, i) => ({ id: task.id, to: days[i] }))),
-      )
-    say(text, () => put(moved.map(dayOf)))
-    put(moved.map(() => to))
+    const moves = moved.map((task) => ({ task, to }))
+    say(text, () => change(...moving(undone(moves))))
+    change(...moving(moves))
   }
 
   const moveOne = (task: Task, to: string | null) => {

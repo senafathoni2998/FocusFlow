@@ -1,13 +1,14 @@
 "use client"
 
-import { useId, useState } from "react"
-import { saveFocusSettings } from "@/app/actions/settings"
+import { useState } from "react"
+import { saveSettings } from "@/app/actions/settings"
+import NumberField from "@/components/ui/NumberField"
 import SaveState from "@/components/ui/SaveState"
 import { useAutosave } from "@/hooks/useAutosave"
 import { formatMinutes } from "@/lib/duration"
-import { FOCUS_MAX, type FocusSettings } from "@/lib/focusSettings"
+import { FOCUS_MAX, type UserSettings } from "@/lib/userSettings"
 
-type Key = keyof FocusSettings
+type Key = keyof typeof FOCUS_MAX
 
 const FIELDS: [Key, string][] = [
   ["focusMin", "Focus"],
@@ -24,19 +25,17 @@ function read(key: Key, typed: string): number | null | undefined {
 }
 
 interface FocusSettingsFormProps {
-  settings: FocusSettings
-  onChange?: (settings: FocusSettings) => void
+  settings: UserSettings
+  onChange?: (settings: UserSettings) => void
 }
 
 /** How long sessions are, and how much is enough for a day. Saved while it is changed. */
 export default function FocusSettingsForm({ settings: fromServer, onChange }: FocusSettingsFormProps) {
-  const id = useId()
   const [settings, setSettings] = useState(fromServer)
-  // Apart from what they come to: on the way from 25 to 45 there is nothing, and a 4.
   const [typed, setTyped] = useState(
     () => Object.fromEntries(FIELDS.map(([key]) => [key, String(fromServer[key] ?? "")])) as Record<Key, string>,
   )
-  const saving = useAutosave(settings, saveFocusSettings)
+  const saving = useAutosave(settings, saveSettings)
 
   const change = (key: Key, text: string) => {
     setTyped({ ...typed, [key]: text })
@@ -48,41 +47,25 @@ export default function FocusSettingsForm({ settings: fromServer, onChange }: Fo
   }
 
   const isWrong = (key: Key) => read(key, typed[key]) === undefined
-  const wrong = FIELDS.some(([key]) => isWrong(key))
+  const goal = settings.focusGoalMin
 
   return (
-    <div>
-      <div className="space-y-3">
-        {FIELDS.map(([key, label]) => (
-          <div key={key} className="grid grid-cols-[7rem_5.5rem_1fr] items-center gap-3 text-sm">
-            <label htmlFor={`${id}-${key}`} className="text-gray-700">
-              {label}
-            </label>
-            <input
-              id={`${id}-${key}`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={FOCUS_MAX[key]}
-              value={typed[key]}
-              onChange={(e) => change(key, e.target.value)}
-              aria-invalid={isWrong(key)}
-              aria-describedby={`${id}-${key}-says`}
-              className="w-full px-3 py-2 text-gray-800 bg-white border border-gray-300 aria-[invalid=true]:border-danger-500 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none"
-            />
-            <span id={`${id}-${key}-says`} className={isWrong(key) ? "text-danger-700" : "text-gray-600"}>
-              {isWrong(key)
-                ? `1 to ${FOCUS_MAX[key]} minutes`
-                : key !== "focusGoalMin"
-                  ? "minutes"
-                  : settings.focusGoalMin
-                    ? `minutes, or ${formatMinutes(settings.focusGoalMin)}`
-                    : "minutes, or empty for no goal"}
-            </span>
-          </div>
-        ))}
-      </div>
-      <SaveState {...saving} wrong={wrong ? "One of these is not saved." : ""} className="mt-3" />
+    <div className="space-y-3">
+      {FIELDS.map(([key, label]) => (
+        <NumberField
+          key={key}
+          label={label}
+          value={typed[key]}
+          onChange={(text) => change(key, text)}
+          min={1}
+          max={FOCUS_MAX[key]}
+          wrong={isWrong(key) && `1 to ${FOCUS_MAX[key]} minutes`}
+          unit={
+            key !== "focusGoalMin" ? "minutes" : goal ? `minutes, or ${formatMinutes(goal)}` : "minutes, or empty for no goal"
+          }
+        />
+      ))}
+      <SaveState {...saving} wrong={FIELDS.some(([key]) => isWrong(key)) ? "One of these is not saved." : ""} />
     </div>
   )
 }

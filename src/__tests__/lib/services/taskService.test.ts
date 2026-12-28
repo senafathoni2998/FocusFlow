@@ -12,7 +12,9 @@ import {
   completeTask,
   moveTasks,
   reorderTask,
+  doneToday,
   tasksForToday,
+  tasksToPlan,
   undoCompleteTask,
   updateTask,
 } from "@/lib/services/taskService"
@@ -256,6 +258,45 @@ describe("taskService.tasksForToday", () => {
     expect(await tasksForToday("u1", clock)).toEqual([
       { id: "t1", tags: [{ id: "g1", name: "work" }], actualMin: 25 },
     ])
+  })
+})
+
+describe("planning", () => {
+  // Nine in the morning on the 28th in Jakarta.
+  const ahead = 7 * 60 * 60_000
+  const clock = {
+    now: new Date(2026, 11, 28, 9),
+    at: (moment: Date) => new Date(moment.getTime() + ahead),
+    momentOf: (shown: Date) => new Date(shown.getTime() - ahead),
+  }
+
+  it("is about what is still to be done, without the steps, and when that comes round again", async () => {
+    const dueDate = new Date(2026, 11, 28)
+    prisma.task.findMany.mockResolvedValue([
+      { id: "t1", dueDate, recurrence: { freq: "weekly", anchorDate: dueDate } },
+      { id: "t2", dueDate, recurrence: null },
+      { id: "t3", dueDate: null, recurrence: null },
+    ])
+    const tasks = await tasksToPlan("u1", clock)
+    expect(tasks.map((t) => t.later)).toEqual([["2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"], undefined, undefined])
+    expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({
+      userId: "u1", parentTaskId: null, status: { in: ["todo", "in-progress"] },
+    })
+  })
+
+  it("counts what was done today: focus, and the estimate of what was finished without it", async () => {
+    prisma.focusSession.findMany.mockResolvedValue([
+      { startTime: new Date("2026-12-28T01:00:00Z"), endTime: new Date("2026-12-28T01:25:00Z") },
+    ])
+    prisma.task.findMany.mockResolvedValue([{ timeEstimateMin: 30 }, { timeEstimateMin: 15 }])
+    expect(await doneToday("u1", clock)).toBe(70)
+    expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({
+      userId: "u1",
+      status: "completed",
+      completedAt: { gte: new Date(2026, 11, 27, 17) },
+      timeEstimateMin: { not: null },
+      sessions: { none: { status: "completed" } }, // that time is in the focus already
+    })
   })
 })
 

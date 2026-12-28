@@ -1,5 +1,5 @@
-import { FOCUS_FIELDS } from "@/lib/focusSettings"
 import { prisma } from "@/lib/prisma"
+import { SETTINGS } from "@/lib/services/profileService"
 
 /**
  * Full-fidelity export of one user's data.
@@ -29,7 +29,7 @@ export async function buildExport(userId: string) {
         where: { id: userId },
         // Never export the password hash or the AI API keys — a backup file is
         // the single most likely thing to end up in a shared folder.
-        select: { id: true, email: true, name: true, createdAt: true, ...FOCUS_FIELDS },
+        select: { id: true, email: true, name: true, createdAt: true, ...SETTINGS },
       }),
       prisma.list.findMany({ where: { userId }, orderBy: { order: "asc" } }),
       prisma.tag.findMany({ where: { userId }, orderBy: { name: "asc" } }),

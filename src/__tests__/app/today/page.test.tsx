@@ -6,7 +6,7 @@ jest.mock("next/navigation", () => ({ redirect: jest.fn(() => { throw new Error(
 jest.mock("@/lib/auth", () => ({ auth: jest.fn() }))
 jest.mock("@/lib/services/taskService", () => ({ tasksForToday: jest.fn() }))
 jest.mock("@/lib/services/sessionService", () => ({ focusToday: jest.fn().mockResolvedValue(50) }))
-jest.mock("@/lib/services/profileService", () => ({ focusSettings: jest.fn().mockResolvedValue({ focusGoalMin: 120 }) }))
+jest.mock("@/lib/services/profileService", () => ({ getSettings: jest.fn().mockResolvedValue({ focusGoalMin: 120 }) }))
 jest.mock("@/app/actions/lists", () => ({ getLists: jest.fn().mockResolvedValue([]) }))
 jest.mock("@/app/actions/habits", () => ({ getHabits: jest.fn().mockResolvedValue([]) }))
 jest.mock("next/headers", () => ({

@@ -22,7 +22,7 @@ jest.mock("@/lib/prisma", () => ({
 import {
   getUserAIProviderPref,
   getAISettings,
-  saveFocusSettings,
+  saveSettings,
   setAIProvider,
 } from "@/app/actions/settings"
 
@@ -107,21 +107,22 @@ describe("settings actions", () => {
     })
   })
 
-  describe("saveFocusSettings", () => {
+  describe("saveSettings", () => {
     it("saves what is given for whoever is signed in, and nobody else", async () => {
       mockAuth.mockResolvedValue({ user: { id: "u1" } })
-      expect(await saveFocusSettings({ focusMin: 50 })).toEqual({ success: true })
+      mockUserUpdate.mockResolvedValue({ focusMin: 50 })
+      expect(await saveSettings({ focusMin: 50 })).toEqual({ success: true })
       expect(mockUserUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "u1" }, data: { focusMin: 50 } }))
       mockUserUpdate.mockClear()
       mockAuth.mockResolvedValue(null)
-      expect(await saveFocusSettings({ focusMin: 50 })).toEqual({ error: "Unauthorized" })
+      expect(await saveSettings({ focusMin: 50 })).toEqual({ error: "Unauthorized" })
       expect(mockUserUpdate).not.toHaveBeenCalled()
     })
     it("says what is wrong", async () => {
       mockAuth.mockResolvedValue({ user: { id: "u1" } })
-      expect(await saveFocusSettings({ focusMin: 0 })).toEqual({ error: "That is not a number of minutes" })
+      expect(await saveSettings({ focusMin: 0 })).toEqual({ error: "That is not a number of minutes" })
       mockUserUpdate.mockRejectedValue(new Error("db down"))
-      expect(await saveFocusSettings({ focusMin: 50 })).toEqual({ error: "Failed to save" })
+      expect(await saveSettings({ focusMin: 50 })).toEqual({ error: "Failed to save" })
     })
   })
 

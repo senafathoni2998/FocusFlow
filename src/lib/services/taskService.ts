@@ -9,9 +9,11 @@ import {
   priorityRankOf,
   isTerminalStatus,
 } from "@/lib/taskConstants"
-import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
+import { computeNextOccurrence, isRecurrenceFreq, laterOccurrences, shiftedReminders } from "@/lib/recurrence"
 import { minutesOf } from "@/lib/sessionTiming"
 import { normalizeTagName } from "@/lib/tags"
+import { localDayKey } from "@/lib/habitStats"
+import { focusToday } from "@/lib/services/sessionService"
 import { moveToTrash } from "@/lib/services/trashService"
 import { recordTombstone } from "@/lib/tombstones"
 import { userClock, type UserClock } from "@/lib/userClock"
@@ -278,6 +280,40 @@ export async function tasksForToday(userId: string, clock: UserClock) {
     ],
   }
   return taskRows(userId, { OR: [{ parentTaskId: null, ...wanted }, { parentTask: wanted }] })
+}
+
+/** How far ahead a week can be planned, in days. */
+export const PLANNING_DAYS = 28
+
+/** Whatever is still to be done, and when it comes round again. */
+export async function tasksToPlan(userId: string, clock: UserClock) {
+  const tasks = await taskRows(userId, { parentTaskId: null, status: { in: ["todo", "in-progress"] } })
+  const until = addDays(startOfDay(clock.now), PLANNING_DAYS)
+  return tasks.map((task) => ({
+    ...task,
+    later:
+      task.recurrence && task.dueDate
+        ? laterOccurrences(task.recurrence, task.dueDate, until).map(localDayKey)
+        : undefined,
+  }))
+}
+
+/** Minutes that went into tasks today: focus, or the estimate of what was finished without it. */
+export async function doneToday(userId: string, clock: UserClock): Promise<number> {
+  const [focus, finished] = await Promise.all([
+    focusToday(userId, clock),
+    prisma.task.findMany({
+      where: {
+        userId,
+        status: "completed",
+        completedAt: { gte: clock.momentOf(startOfDay(clock.now)) },
+        timeEstimateMin: { not: null },
+        sessions: { none: { status: "completed" } },
+      },
+      select: { timeEstimateMin: true },
+    }),
+  ])
+  return finished.reduce((sum, t) => sum + t.timeEstimateMin!, focus)
 }
 
 export async function tasksByIds(userId: string, ids: string[]) {

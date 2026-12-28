@@ -26,7 +26,7 @@ jest.mock("@/lib/auth", () => ({
   auth: jest.fn(),
 }))
 
-jest.mock("@/lib/services/profileService", () => ({ focusSettings: jest.fn().mockResolvedValue({ focusGoalMin: 120 }) }))
+jest.mock("@/lib/services/profileService", () => ({ getSettings: jest.fn().mockResolvedValue({ focusGoalMin: 120 }) }))
 jest.mock("@/lib/services/sessionService", () => ({ focusToday: jest.fn().mockResolvedValue(50) }))
 
 // Mock PomodoroTimer component

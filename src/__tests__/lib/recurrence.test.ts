@@ -1,4 +1,4 @@
-import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
+import { computeNextOccurrence, isRecurrenceFreq, laterOccurrences, shiftedReminders } from "@/lib/recurrence"
 
 const D = (y: number, m: number, d: number) => new Date(y, m, d)
 const nextDate = (...asked: Parameters<typeof computeNextOccurrence>) => computeNextOccurrence(...asked)?.date ?? null
@@ -107,6 +107,27 @@ describe("computeNextOccurrence", () => {
 
   it("unknown freq returns null", () => {
     expect(nextDate({ freq: "bogus" }, D(2026, 6, 15))).toBeNull()
+  })
+})
+
+describe("laterOccurrences", () => {
+  const days = (rule: object, from: Date, until: Date) =>
+    laterOccurrences({ freq: "weekly", ...rule }, from, until).map((d) => `${d.getMonth() + 1}/${d.getDate()}`)
+  const [mon, end] = [new Date(2026, 11, 28), new Date(2027, 0, 25)]
+
+  it("has every date after this one, the last day included", () => {
+    expect(days({ anchorDate: mon }, mon, end)).toEqual(["1/4", "1/11", "1/18", "1/25"])
+    expect(days({ freq: "daily" }, mon, new Date(2026, 11, 31))).toEqual(["12/29", "12/30", "12/31"])
+  })
+
+  it("goes on with the series after one that was put off", () => {
+    expect(days({ anchorDate: mon }, new Date(2026, 11, 30), end)).toEqual(["1/4", "1/11", "1/18", "1/25"])
+  })
+
+  it("ends with the series", () => {
+    expect(days({ anchorDate: mon, count: 3 }, mon, end)).toEqual(["1/4", "1/11"])
+    expect(days({ anchorDate: mon, until: new Date(2027, 0, 11) }, mon, end)).toEqual(["1/4", "1/11"])
+    expect(days({ freq: "nonsense" }, mon, end)).toEqual([])
   })
 })
 

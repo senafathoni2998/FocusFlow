@@ -4,14 +4,14 @@ import FocusGoal from "@/components/timer/FocusGoal"
 import FocusSettingsForm from "@/components/timer/FocusSettingsForm"
 import PomodoroTimer from "@/components/timer/PomodoroTimer"
 import { startSession } from "@/app/actions/sessions"
-import { saveFocusSettings } from "@/app/actions/settings"
-import { FOCUS_DEFAULTS } from "@/lib/focusSettings"
+import { saveSettings } from "@/app/actions/settings"
+import { DEFAULTS } from "@/lib/userSettings"
 
-jest.mock("@/app/actions/settings", () => ({ saveFocusSettings: jest.fn() }))
+jest.mock("@/app/actions/settings", () => ({ saveSettings: jest.fn() }))
 jest.mock("@/app/actions/sessions", () => ({ startSession: jest.fn(), completeSession: jest.fn(), cancelSession: jest.fn() }))
 jest.mock("@/app/actions/tasks", () => ({ getTasks: jest.fn().mockResolvedValue([]) }))
 
-const save = saveFocusSettings as jest.Mock
+const save = saveSettings as jest.Mock
 const start = startSession as jest.Mock
 const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)))
 const type = (label: string, text: string) => fireEvent.change(screen.getByLabelText(label), { target: { value: text } })
@@ -27,7 +27,7 @@ afterEach(() => jest.useRealTimers())
 
 describe("the form", () => {
   it("saves what was changed, and only that", async () => {
-    render(<FocusSettingsForm settings={FOCUS_DEFAULTS} />)
+    render(<FocusSettingsForm settings={DEFAULTS} />)
     type("Focus", "50")
     await wait(1000)
     expect(save.mock.calls).toEqual([[{ focusMin: 50 }]])
@@ -36,7 +36,7 @@ describe("the form", () => {
 
   it.each(["", "0", "241", "2.5", "-5"])("does not save %j, and says what it can be", async (text) => {
     const onChange = jest.fn()
-    render(<FocusSettingsForm settings={FOCUS_DEFAULTS} onChange={onChange} />)
+    render(<FocusSettingsForm settings={DEFAULTS} onChange={onChange} />)
     type("Focus", text)
     await wait(1000)
     expect(save).not.toHaveBeenCalled()
@@ -47,7 +47,7 @@ describe("the form", () => {
   })
 
   it("takes an empty goal for no goal, and says how long one is", async () => {
-    render(<FocusSettingsForm settings={{ ...FOCUS_DEFAULTS, focusGoalMin: 120 }} />)
+    render(<FocusSettingsForm settings={{ ...DEFAULTS, focusGoalMin: 120 }} />)
     expect(screen.getByText("minutes, or 2h")).toBeInTheDocument()
     type("Focus in a day", "")
     await wait(1000)
@@ -57,7 +57,7 @@ describe("the form", () => {
 
   it("says so when it could not be saved, and tries again", async () => {
     save.mockResolvedValueOnce({ error: "Failed to save" })
-    render(<FocusSettingsForm settings={FOCUS_DEFAULTS} />)
+    render(<FocusSettingsForm settings={DEFAULTS} />)
     type("Long break", "20")
     await wait(1000)
     expect(screen.getByRole("alert")).toHaveTextContent("Not saved. Failed to save")
