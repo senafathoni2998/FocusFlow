@@ -67,16 +67,25 @@ function tagCreateInput(tagNames: string[] | undefined, userId: string) {
 
 const MAX_REMINDERS_PER_TASK = 20
 
-function reminderCreateInput(reminders: string[] | undefined, userId: string) {
+/**
+ * Build nested Reminder create input from a list of ISO instants. Callers must
+ * include the zone ("…Z"): a bare "YYYY-MM-DDTHH:mm" would be read in THIS
+ * process's zone, which is not the user's: see withDraft in TaskReminderFields.
+ * Invalid values are dropped and the set is deduped. Too many are refused, because
+ * leaving some out would only show when they did not ring.
+ */
+export function reminderCreateInput(reminders: string[] | undefined, userId: string) {
   const seen = new Set<number>()
   const out: { triggerAt: Date; userId: string }[] = []
   for (const s of reminders ?? []) {
     const d = new Date(s)
     const t = d.getTime()
     if (isNaN(t) || seen.has(t)) continue
+    if (out.length === MAX_REMINDERS_PER_TASK) {
+      throw badRequest(`A task can have at most ${MAX_REMINDERS_PER_TASK} reminders.`)
+    }
     seen.add(t)
     out.push({ triggerAt: d, userId })
-    if (out.length >= MAX_REMINDERS_PER_TASK) break
   }
   return out
 }

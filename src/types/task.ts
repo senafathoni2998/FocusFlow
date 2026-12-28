@@ -19,7 +19,8 @@ export interface Task {
   description?: string | null
   status: string
   priority: string
-  dueDate?: Date | null
+  /** In a browser this is a string: see dayForBrowser in lib/userClock.ts. */
+  dueDate?: Date | string | null
   order?: number | null
   // Phase 1 additions
   startDate?: Date | null

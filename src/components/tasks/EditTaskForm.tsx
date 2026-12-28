@@ -49,7 +49,7 @@ interface EditTaskFormProps {
     title: string
     description?: string | null
     priority: string
-    dueDate?: Date | null
+    dueDate?: Date | string | null
     listId?: string | null
     goalId?: string | null
     tags?: TagSummary[]
@@ -222,31 +222,44 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     getGoalOptions().then(setGoals, () => {})
   }, [])
 
-  /** See a change to the subtasks through. Says whether it went well. */
-  const changeSubtasks = async (change: Promise<{ error?: string }>) => {
+  /** See a change to the subtasks through, and say what went wrong, here or [before]. */
+  const changeSubtasks = async (change: Promise<{ error?: string }>, toAdd?: string, before = "") => {
     setSubtaskBusy(true)
     const res = await answered(change)
     setSubtaskBusy(false)
-    setSubtaskError(res.error ?? "")
+    // By name: the next one may have been typed over it already.
+    const refused = res.error && toAdd ? `"${toAdd}" was not added. ${res.error}` : res.error
+    const wrong = [before, refused].filter(Boolean).join(" ")
+    setSubtaskError(wrong)
     if (!("unreachable" in res)) onUpdate?.()
-    return !res.error
+    return { done: !res.error, wrong }
   }
 
-  /** The subtask being added, if one is, and whether that went well. */
-  const adding = useRef<Promise<boolean> | null>(null)
+  /** The last subtask on its way, if one is, and what went wrong up to there. */
+  const adding = useRef<{ title: string; wrong: Promise<string> } | null>(null)
 
-  /** Add the subtask that was typed, if any. Says whether there is none left to add. */
+  /** Add the subtask that was typed, if any. Says what went wrong with those on their way. */
   const addSubtask = (listId = task.listId) => {
-    const t = newSubtask.trim()
-    if (!t) return true
+    const title = newSubtask.trim()
     // Enter, and then Save: it is on its way already.
-    return (adding.current ??= changeSubtasks(
-      createTask({ title: t, parentTaskId: task.id, listId: listId || undefined }),
-    ).then((added) => {
-      adding.current = null
-      if (added) setNewSubtask((now) => (now.trim() === t ? "" : now))
-      return added
-    }))
+    if (title && adding.current?.title !== title) {
+      const add = async (before?: Promise<string>) => {
+        const already = before ? await before : ""
+        const { done, wrong } = await changeSubtasks(
+          createTask({ title, parentTaskId: task.id, listId: listId || undefined }),
+          title,
+          already,
+        )
+        if (done) setNewSubtask((now) => (now.trim() === title ? "" : now))
+        return wrong
+      }
+      const mine = { title, wrong: add(adding.current?.wrong) }
+      adding.current = mine
+      void mine.wrong.then(() => {
+        if (adding.current === mine) adding.current = null
+      })
+    }
+    return adding.current?.wrong
   }
 
   const toggleSubtask = (sub: Task) =>
@@ -295,24 +308,21 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     // result — otherwise a failure would be silently reported as success.
     const created = new Set<string>()
     let failure = ""
-    try {
-      for (const s of chosen) {
-        const res = await createTask({
+    for (const s of chosen) {
+      const res = await answered<{ error?: string }>(
+        createTask({
           title: s.title,
           parentTaskId: task.id,
           listId: task.listId ?? undefined,
-        })
-        if (res?.error) {
-          failure = res.error
-          break
-        }
-        created.add(s.title)
+        }),
+      )
+      if (res.error) {
+        failure = res.error
+        break
       }
-    } catch {
-      failure = "Couldn't add the subtasks. Please try again."
-    } finally {
-      setAddingSubs(false)
+      created.add(s.title)
     }
+    setAddingSubs(false)
 
     // Refresh if anything landed so committed subtasks appear.
     if (created.size > 0) onUpdate?.()
@@ -355,7 +365,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     // A subtask that was typed but not added yet is part of what is being saved. It
     // goes first: the task may move to another place on the page once it is saved, and
     // this form with it, where nobody would read that the subtask was refused.
-    if (!(await addSubtask(listId))) {
+    if (await addSubtask(listId)) {
       setLoading(false)
       return
     }

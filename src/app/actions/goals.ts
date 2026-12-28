@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { ApiError } from "@/lib/apiResponse"
 import * as goalService from "@/lib/services/goalService"
+import { dayForBrowser } from "@/lib/userClock"
 import { z } from "zod"
 
 /**
@@ -99,7 +100,7 @@ export async function getGoalTasks(goalId: string) {
   if (!userId) return []
 
   try {
-    return await prisma.task.findMany({
+    const tasks = await prisma.task.findMany({
       // Scoped to the caller's own tasks, so an unowned goalId simply yields none.
       // Mirror the progress denominator (withTaskCounts): exclude abandoned
       // (wont-do) and recurring tasks, so the panel list matches the percent and
@@ -108,6 +109,7 @@ export async function getGoalTasks(goalId: string) {
       orderBy: [{ status: "asc" }, { createdAt: "asc" }],
       select: { id: true, title: true, status: true, dueDate: true },
     })
+    return tasks.map((task) => ({ ...task, dueDate: dayForBrowser(task.dueDate) }))
   } catch {
     return []
   }

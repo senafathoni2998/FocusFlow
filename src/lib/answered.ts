@@ -13,9 +13,11 @@ const OUTDATED = "FocusFlow was updated since you opened this page. Reload the p
  * internet" page where the app was. For an updated server it would load the new one,
  * without what was typed.
  */
-export function answered<T>(action: Promise<T>): Promise<T | { error: string; unreachable: true }> {
-  return action.catch((reason) => ({
-    error: unstable_isUnrecognizedActionError(reason) ? OUTDATED : UNREACHABLE,
-    unreachable: true as const,
-  }))
+export function answered<T>(
+  action: Promise<T>,
+): Promise<T | { error: string; unreachable: true; outdated: boolean }> {
+  return action.catch((reason) => {
+    const outdated = unstable_isUnrecognizedActionError(reason)
+    return { error: outdated ? OUTDATED : UNREACHABLE, unreachable: true as const, outdated }
+  })
 }

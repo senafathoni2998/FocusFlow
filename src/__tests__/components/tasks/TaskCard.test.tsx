@@ -75,6 +75,7 @@ describe("TaskCard Component", () => {
     mockCompleteTask = require("@/app/actions/tasks").completeTask
     mockUpdateTask.mockResolvedValue({ success: true })
     mockCompleteTask.mockResolvedValue({ success: true })
+    mockDeleteTask.mockResolvedValue({ success: true })
     global.confirm = jest.fn(() => true) as any
   })
 

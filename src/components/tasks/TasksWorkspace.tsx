@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import type { Task, ListSummary, TagSummary, SavedFilterSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
@@ -14,6 +14,7 @@ import { canonicalizeQuery } from "@/lib/savedFilters"
 import { isTerminalStatus } from "@/lib/taskConstants"
 import { useTaskUpdates } from "@/hooks/useTaskUpdates"
 import { useAheadOfServer } from "@/hooks/useAheadOfServer"
+import { useToday } from "@/hooks/useToday"
 import { answered } from "@/lib/answered"
 import { reorderTask, renumberTasks } from "@/app/actions/tasks"
 import { createList, deleteList } from "@/app/actions/lists"
@@ -28,6 +29,7 @@ import SmartListSidebar from "./SmartListSidebar"
 import FilterBar, { type ViewMode } from "./FilterBar"
 import CreateTaskForm from "./CreateTaskForm"
 import QuickAddBar from "./QuickAddBar"
+import { rolling } from "./rolling"
 import Modal from "@/components/ui/Modal"
 
 const SORT_KEYS: SortKey[] = ["manual", "due", "priority", "title"]
@@ -97,12 +99,11 @@ export default function TasksWorkspace({
   const searchParams = useSearchParams()
 
   const [localTasks, setLocalTasks, settle] = useAheadOfServer(tasks)
-  const [now, setNow] = useState<Date | null>(null)
+  // Client-only "now" so SSR stays deterministic (see `visible` below).
+  const today = useToday()
+  const now = useMemo(() => (today ? new Date() : null), [today])
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
-
-  // Client-only "now" so SSR stays deterministic (see `visible` below).
-  useEffect(() => setNow(new Date()), [])
 
   useTaskUpdates(() => {
     setIsRefreshing(true)
@@ -279,26 +280,23 @@ export default function TasksWorkspace({
     [settle]
   )
 
-  // Repeating tasks on their way to Completed. Every arrival there is one occurrence
-  // done, so until the server has rolled them on they are not to arrive again.
-  const rolling = useRef(new Set<string>())
-
   /** See the move of a card through that is already in the rows. */
   const settleMove = useCallback(
     async (id: string, status: string, change: Parameters<typeof settle>[0]) => {
       const completed = status === "completed"
-      if (completed && localTasks.some((t) => t.id === id && t.recurrence)) rolling.current.add(id)
+      const rolls = completed && localTasks.some((t) => t.id === id && t.recurrence)
+      if (rolls) rolling.add(id)
       // Completing may have rolled a recurring task forward, and only the server
       // knows to which date.
       await settle(change, { refresh: completed })
-      rolling.current.delete(id)
+      if (rolls) rolling.delete(id) // no other move of it can say that it is through
     },
     [settle, localTasks]
   )
 
   const handleReorder = useCallback(
     (id: string, newStatus: string, newOrder: number) => {
-      if (rolling.current.has(id)) return
+      if (rolling.has(id)) return
       // Optimistic: update the task in place; views re-derive from localTasks.
       setLocalTasks((prev) =>
         prev.map((t) =>
@@ -324,7 +322,7 @@ export default function TasksWorkspace({
    */
   const handleRenumber = useCallback(
     (status: string, orderedIds: string[], movedId: string) => {
-      if (rolling.current.has(movedId)) return
+      if (rolling.has(movedId)) return
       const positionById = new Map(orderedIds.map((id, i) => [id, i * 10]))
       setLocalTasks((prev) =>
         prev.map((t) =>

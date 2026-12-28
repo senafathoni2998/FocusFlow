@@ -56,6 +56,10 @@ const mockPrisma = prisma as jest.Mocked<typeof prisma>
 const mockAuth = auth as jest.MockedFunction<typeof auth>
 const mockRevalidatePath = revalidatePath as jest.MockedFunction<typeof revalidatePath>
 
+/** So many different reminders. */
+const days = (n: number) =>
+  Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 6, 1 + i)).toISOString())
+
 describe("Task Actions", () => {
   const mockUser = { id: "user-123", email: "test@example.com", name: "Test User" }
   const mockSession = { user: mockUser } as any
@@ -295,6 +299,20 @@ describe("Task Actions", () => {
       expect((mockPrisma.task.create as jest.Mock).mock.calls[0][0].data.reminders).toBeUndefined()
     })
 
+    it("says so when there are more reminders than a task can have", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.task.create.mockResolvedValue({ id: "task-1" } as any)
+      expect(await createTask({ title: "T", reminders: days(21), recurrence: "daily" })).toEqual({
+        error: "A task can have at most 20 reminders.",
+      })
+      expect(mockPrisma.task.create).not.toHaveBeenCalled()
+      expect(mockPrisma.recurrenceRule.create).not.toHaveBeenCalled()
+
+      // The same time twice is one reminder.
+      await createTask({ title: "T", reminders: [...days(20), days(1)[0]] })
+      expect((mockPrisma.task.create as jest.Mock).mock.calls[0][0].data.reminders.create).toHaveLength(20)
+    })
+
     it("dedupes reminders that resolve to the same instant", async () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.task.create.mockResolvedValue({ id: "task-1" } as any)
@@ -328,6 +346,15 @@ describe("Task Actions", () => {
       const result = await updateTask("task-1", { title: "Updated" })
 
       expect(result).toEqual({ error: "Unauthorized" })
+    })
+
+    it("says so when there are more reminders than a task can have, and leaves those it has", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({ id: "task-1", reminders: [] })
+      expect(await updateTask("task-1", { reminders: days(21) })).toEqual({
+        error: "A task can have at most 20 reminders.",
+      })
+      expect(mockPrisma.task.update).not.toHaveBeenCalled()
     })
 
     it("diffs reminders: creates only new instants, leaving unchanged ones alone", async () => {

@@ -55,7 +55,7 @@ jest.mock("@/components/tasks/TasksWorkspace", () => {
   return function MockTasksWorkspace({ tasks }: { tasks: any[] }) {
     return (
       <div data-testid="tasks-workspace" data-tasks-count={tasks?.length || 0}>
-        TasksWorkspace
+        TasksWorkspace {tasks?.map((t) => String(t.dueDate)).join(" ")}
       </div>
     )
   }
@@ -131,6 +131,15 @@ describe("Tasks Page", () => {
   })
 
   describe("Tasks Fetching", () => {
+    it("hands over a due date as a day, which is the same one in any time zone", async () => {
+      mockAuth.mockResolvedValue({ user: { id: "1" } } as any)
+      mockGetTasks.mockResolvedValue([{ id: "1", dueDate: new Date(2026, 11, 30) }, { id: "2", dueDate: null }] as any)
+
+      const { container } = render(await TasksPage())
+
+      expect(container).toHaveTextContent("TasksWorkspace 2026-12-30T00:00 null")
+    })
+
     it("should call getTasks when user is authenticated", async () => {
       mockAuth.mockResolvedValue({
         user: { id: "1", name: "Test User", email: "test@example.com" }

@@ -192,6 +192,19 @@ describe("taskService.reorderTask", () => {
   })
 })
 
+describe("more reminders than a task can have", () => {
+  const days = Array.from({ length: 21 }, (_, i) => new Date(Date.UTC(2026, 6, 1 + i)).toISOString())
+  const refused = { status: 400, message: "A task can have at most 20 reminders." }
+
+  it("are refused, not cut short", async () => {
+    prisma.task.findFirst.mockResolvedValue({ id: "t1", reminders: [] })
+    await expect(createTask("u1", { title: "T", reminders: days })).rejects.toMatchObject(refused)
+    await expect(updateTask("u1", "t1", { reminders: days })).rejects.toMatchObject(refused)
+    expect(prisma.task.create).not.toHaveBeenCalled()
+    expect(prisma.task.update).not.toHaveBeenCalled()
+  })
+})
+
 describe("taskService.updateTask", () => {
   it("stamps completedAt on a status→completed edit and preserves an existing one", async () => {
     // updateTask reads the existing task once, then returns the update() result.

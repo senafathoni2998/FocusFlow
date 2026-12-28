@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { closeDb, readReminders, seed } from "./support/db"
+import { closeDb, readReminders, readSeries, seed } from "./support/db"
 import { signIn } from "./support/board"
 
 /**
@@ -59,5 +59,29 @@ test.describe("on a 1366x768 laptop", () => {
     const create = page.getByRole("button", { name: "Create Task" })
     await create.scrollIntoViewIfNeeded()
     await expect(create).toBeInViewport({ ratio: 1 })
+  })
+})
+
+test.describe("a due date, for someone in New York (UTC-5)", () => {
+  test.use({ timezoneId: "America/New_York" })
+
+  test("is the same day wherever it is shown, and after a save", async ({ page }) => {
+    await seed([
+      { title: "ALPHA", order: 10, due: "2026-12-30", repeats: "daily" },
+      { title: "BETA", order: 20, due: "2026-12-30", goal: "Move house" },
+    ])
+    await signIn(page)
+    await page.goto("/tasks")
+
+    await expect(page.getByText("Due: Dec 30")).toHaveCount(2)
+    await page.getByRole("button", { name: "Edit", exact: true }).first().click()
+    await expect(page.getByLabel("Due Date")).toHaveValue("2026-12-30")
+    await page.getByRole("button", { name: "Save Changes", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Edit Task" })).toBeHidden()
+    expect(await readSeries("ALPHA")).toMatchObject({ due: "2026-12-30" })
+
+    await page.goto("/goals")
+    await page.getByRole("button", { name: "Move house", exact: true }).click()
+    await expect(page.getByRole("dialog").getByText("2026-12-30")).toBeVisible()
   })
 })

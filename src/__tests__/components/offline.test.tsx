@@ -18,6 +18,7 @@ import AISettingsForm from "@/components/settings/AISettingsForm"
 import DeleteAccountCard from "@/components/settings/DeleteAccountCard"
 import CreateTaskForm from "@/components/tasks/CreateTaskForm"
 import EditTaskForm from "@/components/tasks/EditTaskForm"
+import QuickAddBar from "@/components/tasks/QuickAddBar"
 import TaskCard from "@/components/tasks/TaskCard"
 import type { Goal } from "@/types/goal"
 import type { Habit } from "@/types/habit"
@@ -82,6 +83,7 @@ describe("a form says so, keeps what was typed, and can be sent again", () => {
     ["task", <EditTaskForm key="" task={task} onClose={onClose} />, "Title *", "Save Changes"],
     ["habit", <HabitForm key="" onClose={onClose} />, /name/i, "Create Habit"],
     ["goal", <GoalForm key="" onClose={onClose} />, "Title *", "Create Goal"],
+    ["quick add", <QuickAddBar key="" />, "Quick add a task", "Add"],
   ])("%s", async (_, form, field, button) => {
     render(form)
     await user.type(screen.getByLabelText(field), "abc")
@@ -113,6 +115,15 @@ describe("the subtasks of a task", () => {
     expect(await screen.findByText(SORRY)).toBeInTheDocument()
     expect(screen.getByLabelText("Add a subtask")).toHaveValue("Ask the price")
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled()
+  })
+
+  it("say so of the ones that the AI came up with, and keep them", async () => {
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ subtasks: ["Compare shops"] }) })) as never
+    render(<EditTaskForm task={task} />)
+    await user.click(screen.getByRole("button", { name: /suggest/i }))
+    await user.click(await screen.findByRole("button", { name: "Add 1 selected" }))
+    expect(await screen.findByText(SORRY)).toBeInTheDocument()
+    expect(screen.getByRole("checkbox", { name: /compare shops/i })).toBeInTheDocument()
   })
 
   it.each(["Complete subtask Find a bag", "Delete subtask Find a bag"])("%s", async (name) => {
@@ -163,6 +174,15 @@ describe("what was changed at once is changed back, and the page stays", () => {
     await said()
     expect(screen.getByRole("checkbox")).toBeEnabled()
     expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it("a deleted task", async () => {
+    const onUpdate = jest.fn()
+    render(<TaskCard task={task} onUpdate={onUpdate} />)
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    await said()
+    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled()
+    expect(onUpdate).not.toHaveBeenCalled()
   })
 
   it("the status of a task", async () => {

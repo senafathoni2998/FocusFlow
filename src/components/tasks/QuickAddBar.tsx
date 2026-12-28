@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react"
 import { createTask } from "@/app/actions/tasks"
+import { answered } from "@/lib/answered"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 import { parseQuickAdd, hasDateHint } from "@/lib/quickAddParser"
 
@@ -64,15 +65,17 @@ export default function QuickAddBar({ onCreated, listId }: QuickAddBarProps) {
 
       if (!title) return
 
-      const result = await createTask({
-        title,
-        dueDate,
-        tags: parsed.tags,
-        priority: parsed.priority,
-        listId: listId ?? undefined,
-      })
+      const result = await answered(
+        createTask({
+          title,
+          dueDate,
+          tags: parsed.tags,
+          priority: parsed.priority,
+          listId: listId ?? undefined,
+        }),
+      )
 
-      if (result?.error) {
+      if (result.error !== undefined) {
         setError(result.error)
         return
       }
@@ -80,8 +83,6 @@ export default function QuickAddBar({ onCreated, listId }: QuickAddBarProps) {
       setValue("")
       dispatchTaskUpdate("task-created", result.task)
       onCreated?.()
-    } catch {
-      setError("Couldn't add the task. Please try again.")
     } finally {
       setBusy(false)
       inFlight.current = false

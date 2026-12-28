@@ -40,6 +40,9 @@ export interface ActiveTimer {
   rang?: boolean
 }
 
+/** Said while the server has yet to hear that a session is over. */
+export const SAVING = "Saving…"
+
 /** Per account: two people can share a browser. */
 const keyOf = (userId: string) => `focus-timer:${userId}`
 
@@ -130,30 +133,32 @@ export function useFocusTimer(userId: string) {
 /**
  * Called when `timer` is over, by every tab that has it.
  *
- * Returns what there is to tell the user: nothing if another tab is seeing to it,
- * or if the server could not be reached and this has to be tried again.
+ * Returns what there is to tell the user, and whether that is the end of it. It is
+ * not if another tab is seeing to it, or if the server does not know of it yet and
+ * this has to be tried again.
  */
-export async function finish(userId: string, timer: ActiveTimer): Promise<string | null> {
+export async function finish(userId: string, timer: ActiveTimer): Promise<{ over: boolean; said: string }> {
+  const goesOn = { over: false, said: SAVING }
   // Another tab may have paused, ended or finished it, and this one not know yet.
   const isCurrent = () => localStorage.getItem(keyOf(userId)) === JSON.stringify(timer)
-  if (!isCurrent()) return null
+  if (!isCurrent()) return goesOn
   if (!timer.rang) {
     timer = { ...timer, rang: true }
     write(userId, timer)
     chime()
   }
 
-  const { error, final } = await completeSession(timer.sessionId, userId).catch(() => ({
-    error: "The server cannot be reached",
-    final: false,
-  }))
-  if (error && !final) return null
-  if (!isCurrent()) return null
+  const { error, final, outdated }: { error?: string; final?: boolean; outdated?: boolean } = await answered(
+    completeSession(timer.sessionId, userId),
+  )
+  if (outdated) return { over: false, said: "Reload the page to save it" }
+  if (error && !final) return goesOn
+  if (!isCurrent()) return goesOn
   write(userId, null)
   if (timer.task) dispatchTaskUpdate("task-updated") // time spent is shown on the task
 
-  if (error) return `This session was not counted: ${error}`
-  return timer.type === "pomodoro" ? "Focus time is over" : "Break is over"
+  if (error) return { over: true, said: `This session was not counted: ${error}` }
+  return { over: true, said: timer.type === "pomodoro" ? "Focus time is over" : "Break is over" }
 }
 
 function chime() {

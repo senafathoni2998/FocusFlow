@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers"
+import { localDayKey } from "@/lib/habitStats"
 
 /**
  * The clock on the user's wall.
@@ -54,4 +55,12 @@ async function minutesAhead(): Promise<number | undefined> {
   } catch {
     return undefined // not in a request
   }
+}
+
+/**
+ * A due date on its way to a browser. It names no time zone, so whoever reads it gets
+ * the same day. The midnight that is kept here is the evening before in New York.
+ */
+export function dayForBrowser(due: Date | null): string | null {
+  return due && `${localDayKey(due)}T00:00`
 }

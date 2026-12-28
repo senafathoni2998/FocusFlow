@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { finish, formatTime, TIMER_LABELS, useFocusTimer } from "./useFocusTimer"
+import { finish, formatTime, SAVING, TIMER_LABELS, useFocusTimer } from "./useFocusTimer"
 
 /** How long to wait before telling the server again that a session is over. */
 const RETRY_MS = 15_000
@@ -15,6 +15,7 @@ const RETRY_MS = 15_000
 export default function FocusDock({ userId }: { userId: string }) {
   const { timer, secondsLeft, pause, resume } = useFocusTimer(userId)
   const [notice, setNotice] = useState<string | null>(null)
+  const [saving, setSaving] = useState(SAVING)
   const [attempt, setAttempt] = useState(0)
   const onTimerPage = usePathname() === "/timer"
 
@@ -30,9 +31,12 @@ export default function FocusDock({ userId }: { userId: string }) {
     if (!timer || !over) return
     const id = setTimeout(
       async () => {
-        const said = await finish(userId, timer)
-        if (said) setNotice(said)
-        else setAttempt((n) => n + 1)
+        const { over, said } = await finish(userId, timer)
+        if (over) setNotice(said)
+        else {
+          setSaving(said)
+          setAttempt((n) => n + 1)
+        }
       },
       timer.rang ? RETRY_MS : 0,
     )
@@ -78,7 +82,7 @@ export default function FocusDock({ userId }: { userId: string }) {
                 </span>
                 <span className="block text-sm text-gray-600">
                   {timer.rang
-                    ? "Saving…"
+                    ? saving
                     : timer.endsAt
                       ? `Ends at ${new Date(timer.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
                       : "Paused"}

@@ -1,18 +1,17 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
 import type { Habit } from "@/types/habit"
 import { computeHabitStats } from "@/lib/habitStats"
+import { useToday } from "@/hooks/useToday"
 
 /**
  * Compact dashboard widget: active habits with today's status + streak. Streak
  * and today-done depend on the local clock, so they render only after mount
- * (like HabitRow) to keep SSR and hydration in agreement.
+ * (like HabitRow) to keep SSR and hydration in agreement, and again at midnight.
  */
 export default function HabitsWidget({ habits }: { habits: Habit[] }) {
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  const today = useToday()
 
   const active = habits.slice(0, 5)
 
@@ -37,7 +36,7 @@ export default function HabitsWidget({ habits }: { habits: Habit[] }) {
       ) : (
         <ul className="space-y-2">
           {active.map((h) => {
-            const stats = mounted ? computeHabitStats(h) : null
+            const stats = today ? computeHabitStats(h) : null
             return (
               <li key={h.id} className="flex items-center gap-2 text-sm">
                 <span aria-hidden="true">{h.icon}</span>

@@ -740,16 +740,25 @@ describe("EditTaskForm Component", () => {
       it("keeps the form open when it could not be", async () => {
         createTask.mockResolvedValue({ error: "Parent task not found" })
         await typeAndSave()
-        expect(await screen.findByText("Parent task not found")).toBeInTheDocument()
+        expect(await screen.findByText('"Find a bag" was not added. Parent task not found')).toBeInTheDocument()
         expect(screen.getByLabelText("Add a subtask")).toHaveValue("Find a bag")
         expect(screen.getByRole("button", { name: "Save Changes" })).toBeEnabled()
         expect(mockOnClose).not.toHaveBeenCalled()
       })
 
+      it("can be tried again when it could not be", async () => {
+        createTask.mockResolvedValueOnce({ error: "Too many requests" })
+        await typeAndSave()
+        expect(await screen.findByText(/Too many requests/)).toBeInTheDocument()
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+        expect(createTask).toHaveBeenCalledTimes(2)
+      })
+
       it("comes before the task, which can take its card and this form elsewhere", async () => {
         createTask.mockResolvedValue({ error: "Parent task not found" })
         await typeAndSave()
-        await screen.findByText("Parent task not found")
+        await screen.findByText(/Parent task not found/)
         expect(mockUpdateTask).not.toHaveBeenCalled()
       })
 
@@ -781,7 +790,7 @@ describe("EditTaskForm Component", () => {
         await userEvent.type(screen.getByLabelText("Add a subtask"), "Find a bag{Enter}")
         await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
         await act(async () => added({ error: "Parent task not found" }))
-        expect(await screen.findByText("Parent task not found")).toBeInTheDocument()
+        expect(await screen.findByText(/Parent task not found/)).toBeInTheDocument()
         expect(mockOnClose).not.toHaveBeenCalled()
       })
 
@@ -806,6 +815,29 @@ describe("EditTaskForm Component", () => {
 
         await userEvent.type(screen.getByLabelText("Add a subtask"), "{Enter}")
         expect(createTask).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Find a bag, a big one" }))
+      })
+
+      it("is added when the one before it was refused, too, and that one is not forgotten", async () => {
+        const answers: ((_: unknown) => void)[] = []
+        createTask.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+        render(<EditTaskForm task={mockTask} onClose={mockOnClose} />)
+        const box = screen.getByLabelText("Add a subtask")
+        for (const title of ["Find a bag", "Buy soap", "Pack"]) {
+          await userEvent.clear(box)
+          await userEvent.type(box, `${title}{Enter}`)
+        }
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+        await act(async () => answers[0]({ error: "Too many requests" }))
+        await act(async () => answers[1]?.({ success: true }))
+        await act(async () => answers[2]?.({ success: true }))
+
+        expect(createTask.mock.calls.map(([step]) => step.title)).toEqual(["Find a bag", "Buy soap", "Pack"])
+        expect(screen.getByText('"Find a bag" was not added. Too many requests')).toBeInTheDocument()
+        expect(mockUpdateTask).not.toHaveBeenCalled() // the form stays open to say so
+
+        await userEvent.type(box, "Lock the door{Enter}")
+        await act(async () => answers[3]({ success: true }))
+        expect(screen.queryByText(/was not added/)).not.toBeInTheDocument()
       })
     })
 

@@ -5,6 +5,7 @@ import { updateTask, deleteTask, completeTask } from "@/app/actions/tasks";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import EditTaskForm from "./EditTaskForm";
+import { rolling } from "./rolling";
 import Modal from "@/components/ui/Modal";
 import type { Task } from "@/types/task";
 import { answered } from "@/lib/answered";
@@ -39,11 +40,15 @@ export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
   const { done, total } = subtaskProgress(subtasks);
 
   const handleStatusChange = async (newStatus: string) => {
+    if (rolling.has(task.id)) return;
     setChosen(newStatus);
+    const rolls = newStatus === "completed" && task.recurrence;
+    if (rolls) rolling.add(task.id);
     // Route completion through completeTask so recurring tasks roll forward.
     const res = await answered<{ error?: string }>(
       newStatus === "completed" ? completeTask(task.id) : updateTask(task.id, { status: newStatus }),
     );
+    if (rolls) rolling.delete(task.id); // no other move of it can say that it is through
     setChosen(null);
     if (res.error) alert(res.error);
     if (!("unreachable" in res)) onUpdate?.();
@@ -52,26 +57,14 @@ export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
   const handleDelete = async () => {
     if (!confirm("Are you sure you want to delete this task?")) return;
 
-    // `deleting` was never cleared, and router.refresh() re-renders this same
-    // instance (key = task.id), so any failure — a rejected call or a returned
-    // {error} — left the button disabled and reading "Deleting..." until a full
-    // page reload, with the error itself swallowed.
     setDeleting(true);
-    try {
-      const res = await deleteTask(task.id);
-      if (res?.error) {
-        alert(res.error);
-        return;
-      }
-      onUpdate?.();
-    } catch {
-      alert("Failed to delete task. Please try again.");
-    } finally {
-      setDeleting(false);
-    }
+    const res = await answered<{ error?: string }>(deleteTask(task.id));
+    setDeleting(false);
+    if (res.error) alert(res.error);
+    else onUpdate?.();
   };
 
-  const formatDate = (date: Date | null) => {
+  const formatDate = (date: Date | string | null) => {
     if (!date) return null;
     return new Date(date).toLocaleDateString("en-US", {
       month: "short",

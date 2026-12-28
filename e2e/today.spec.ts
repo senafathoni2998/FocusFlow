@@ -33,3 +33,19 @@ test("what is done today counts as today", async ({ page }) => {
   await expect(page.getByText("Great job staying consistent!")).toBeVisible()
   await expect(page.getByText("need a check-in today")).toBeHidden()
 })
+
+test("a page that is left open goes on to the next day", async ({ page }) => {
+  await page.clock.install()
+  await page.goto("/auth/signin")
+  const tomorrow = await page.evaluate(() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toLocaleDateString("en-CA")
+  })
+  await seed([{ title: "Water the plants", order: 1, due: tomorrow }])
+  await signIn(page)
+
+  await page.goto("/tasks?horizon=today")
+  await expect(page.getByText("Water the plants")).toBeHidden()
+  await page.clock.fastForward("24:00:00")
+  await expect(page.getByText("Water the plants")).toBeVisible()
+})

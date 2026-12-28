@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import type { Habit } from "@/types/habit"
 import { archiveHabit, checkInHabit, deleteHabit, getArchivedHabits } from "@/app/actions/habits"
 import { useAheadOfServer } from "@/hooks/useAheadOfServer"
+import { useToday } from "@/hooks/useToday"
 import { answered } from "@/lib/answered"
 import HabitRow from "./HabitRow"
 import HabitForm from "./HabitForm"
@@ -24,6 +25,7 @@ const todayLocalParts = () => {
 export default function HabitBoard({ habits }: { habits: Habit[] }) {
   const router = useRouter()
   const [localHabits, setLocalHabits, settle] = useAheadOfServer(habits)
+  useToday() // The rows ask for the time as they are drawn: draw them again on a new day.
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Habit | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)

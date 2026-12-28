@@ -79,30 +79,6 @@ function tagCreateInput(tagNames: string[] | undefined, userId: string) {
 }
 
 /**
- * Build nested Reminder create input from a list of ISO instants. Callers must
- * include the zone ("…Z"): a bare "YYYY-MM-DDTHH:mm" would be read in THIS
- * process's zone, which is not the user's: see withDraft in TaskReminderFields.
- * Invalid values are dropped and the set is deduped + capped.
- */
-const MAX_REMINDERS_PER_TASK = 20
-
-function reminderCreateInput(reminders: string[] | undefined, userId: string) {
-  // Parse, drop invalid, dedupe by the resolved instant (not the raw string), and
-  // stop at the cap — bounded work even if the (schema-capped) array is large.
-  const seen = new Set<number>()
-  const out: { triggerAt: Date; userId: string }[] = []
-  for (const s of reminders ?? []) {
-    const d = new Date(s)
-    const t = d.getTime()
-    if (isNaN(t) || seen.has(t)) continue
-    seen.add(t)
-    out.push({ triggerAt: d, userId })
-    if (out.length >= MAX_REMINDERS_PER_TASK) break
-  }
-  return out
-}
-
-/**
  * Normalize an estimate field for an update: `null` clears it, a positive integer
  * sets it, and anything else (0, negative, non-integer) returns `undefined` so the
  * caller leaves the column untouched rather than persisting garbage.
@@ -211,7 +187,7 @@ export async function createTask(data: {
     })
     const nextOrder = (maxOrder._max.order ?? 0) + 10
     const tagInput = tagCreateInput(validated.tags, session.user.id)
-    const reminderInput = reminderCreateInput(validated.reminders, session.user.id)
+    const reminderInput = taskService.reminderCreateInput(validated.reminders, session.user.id)
 
     // Create the recurrence rule up front (if any) and link it by scalar id, so
     // the Task create stays in Prisma's "unchecked" (scalar FK) form.
@@ -262,7 +238,7 @@ export async function createTask(data: {
     if (error instanceof z.ZodError) {
       return { error: "Invalid input", details: error.errors }
     }
-    return { error: "Failed to create task" }
+    return { error: error instanceof ApiError ? error.message : "Failed to create task" }
   }
 }
 
@@ -424,7 +400,7 @@ export async function updateTask(
       // Diff instead of replace: keep reminders whose instant is unchanged (so a
       // delivered reminder's dispatchedAt survives an unrelated task edit), delete
       // the ones that were removed, and create only the genuinely new instants.
-      const incoming = reminderCreateInput(data.reminders, session.user.id)
+      const incoming = taskService.reminderCreateInput(data.reminders, session.user.id)
       const incomingTimes = new Set(incoming.map((r) => r.triggerAt.getTime()))
       const existing = (existingTask.reminders ?? []) as { id: string; triggerAt: Date }[]
       const existingTimes = new Set(existing.map((r) => new Date(r.triggerAt).getTime()))
@@ -491,7 +467,7 @@ export async function updateTask(
 
     return { success: true, task }
   } catch (error) {
-    return { error: "Failed to update task" }
+    return { error: error instanceof ApiError ? error.message : "Failed to update task" }
   }
 }
 

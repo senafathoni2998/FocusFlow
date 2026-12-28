@@ -20,6 +20,7 @@ jest.mock("@/app/actions/sessions", () => ({
   cancelSession: jest.fn(),
 }))
 jest.mock("@/app/actions/tasks", () => ({ getTasks: jest.fn() }))
+const { UnrecognizedActionError } = jest.requireActual("next/dist/client/components/unrecognized-action-error")
 let pathname = "/tasks"
 jest.mock("next/navigation", () => ({
   ...jest.requireActual("next/dist/client/components/unrecognized-action-error"),
@@ -399,6 +400,19 @@ describe("at the end", () => {
 
     expect(complete).toHaveBeenCalledTimes(3)
     expect(chime).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("alert")).toHaveTextContent("Focus time is over")
+  })
+
+  it("asks to load the page anew when that is what it takes, and is saved then", async () => {
+    complete.mockRejectedValue(new UnrecognizedActionError("Server Action was not found"))
+    const page = open("/tasks", await startFrom())
+    await wait(25 * MIN)
+    expect(dock()).toHaveTextContent("Reload the page to save it")
+    expect(dock()).not.toHaveTextContent("Saving")
+
+    complete.mockResolvedValue({ success: true })
+    open("/tasks", page)
+    await wait(MIN)
     expect(screen.getByRole("alert")).toHaveTextContent("Focus time is over")
   })
 

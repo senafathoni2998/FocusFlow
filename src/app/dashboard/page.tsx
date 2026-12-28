@@ -1,6 +1,5 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
-import { headers } from "next/headers"
 import StatsCards from "@/components/dashboard/StatsCards"
 import Charts from "@/components/dashboard/Charts"
 import AIInsights from "@/components/dashboard/AIInsights"
@@ -10,30 +9,7 @@ import GoalsWidget from "@/components/dashboard/GoalsWidget"
 import HabitsWidget from "@/components/dashboard/HabitsWidget"
 import { getGoals } from "@/app/actions/goals"
 import { getHabits } from "@/app/actions/habits"
-
-async function getAnalytics() {
-  const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000"
-  try {
-    // Get cookies from the request headers and pass them to the API
-    const headersList = await headers()
-    const cookie = headersList.get("cookie")
-
-    const response = await fetch(`${baseUrl}/api/analytics?days=30`, {
-      cache: "no-store",
-      headers: cookie ? { cookie } : {}
-    })
-
-    if (!response.ok) {
-      console.error("Analytics fetch failed:", response.status)
-      return null
-    }
-
-    return await response.json()
-  } catch (error) {
-    console.error("Analytics fetch error:", error)
-    return null
-  }
-}
+import { getAnalytics } from "@/lib/services/analyticsService"
 
 export default async function DashboardPage() {
   const session = await auth()
@@ -42,17 +18,14 @@ export default async function DashboardPage() {
     redirect("/auth/signin")
   }
 
-  const [analytics, goals, habits] = await Promise.all([getAnalytics(), getGoals(), getHabits()])
-
-  const defaultData = {
-    dailyData: [],
-    taskStats: { total: 0, todo: 0, inProgress: 0, completed: 0, highPriority: 0, mediumPriority: 0, lowPriority: 0 },
-    sessionStats: { total: 0, completed: 0, cancelled: 0, totalMinutes: 0 },
-    peakHours: [],
-    focusSessionStarts: []
-  }
-
-  const data = analytics || defaultData
+  const [analytics, goals, habits] = await Promise.all([
+    getAnalytics(session.user.id, 30).catch((error) => {
+      console.error("Analytics error:", error)
+      return null
+    }),
+    getGoals(),
+    getHabits(),
+  ])
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -66,19 +39,30 @@ export default async function DashboardPage() {
           </p>
         </div>
 
-        <StatsCards taskStats={data.taskStats} sessionStats={data.sessionStats} />
+        {analytics ? (
+          <>
+            <StatsCards taskStats={analytics.taskStats} sessionStats={analytics.sessionStats} />
 
-        <div className="mt-6">
-          <FocusStreak starts={data.focusSessionStarts} />
-        </div>
+            <div className="mt-6">
+              <FocusStreak starts={analytics.focusSessionStarts} />
+            </div>
+          </>
+        ) : (
+          // Not zeros. They would say that nothing was ever done.
+          <p role="alert" className="p-3 bg-danger-50 border border-danger-200 rounded-lg text-sm text-danger-700">
+            Couldn&apos;t load your figures. Reload the page to try again.
+          </p>
+        )}
 
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
-            <Charts
-              dailyData={data.dailyData}
-              taskStats={data.taskStats}
-              sessionStats={data.sessionStats}
-            />
+            {analytics && (
+              <Charts
+                dailyData={analytics.dailyData}
+                taskStats={analytics.taskStats}
+                sessionStats={analytics.sessionStats}
+              />
+            )}
           </div>
 
           <div className="lg:col-span-1 space-y-6">

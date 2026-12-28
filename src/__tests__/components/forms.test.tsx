@@ -11,9 +11,13 @@ import EditTaskForm from "@/components/tasks/EditTaskForm"
 import Modal from "@/components/ui/Modal"
 
 /** Answers the save under way. Server actions here take as long as the test likes. */
-let answer: (result: { success: true }) => void
+let answer: (result: { success: true } | { error: string }) => void
 const mockSlow = () => new Promise((resolve) => (answer = resolve))
-jest.mock("@/app/actions/tasks", () => ({ createTask: () => mockSlow(), updateTask: () => mockSlow() }))
+const mockCreate = jest.fn()
+jest.mock("@/app/actions/tasks", () => ({
+  createTask: (data: object) => (mockCreate(data), mockSlow()),
+  updateTask: () => mockSlow(),
+}))
 jest.mock("@/app/actions/habits", () => ({ createHabit: () => mockSlow() }))
 jest.mock("@/app/actions/goals", () => ({ createGoal: () => mockSlow(), getGoalOptions: async () => [] }))
 jest.mock("@/app/actions/lists", () => ({ getLists: async () => [] }))
@@ -42,6 +46,7 @@ const confirm = jest.spyOn(window, "confirm").mockReturnValue(false)
 beforeEach(() => {
   onClose.mockClear()
   confirm.mockClear()
+  mockCreate.mockClear()
 })
 
 it.each([
@@ -87,4 +92,36 @@ it.each([
   await user.click(screen.getByRole("button", { name: button }))
   await act(async () => answer({ success: true }))
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+})
+
+describe("a step that is typed while the one before is on its way", () => {
+  const steps = () => mockCreate.mock.calls.map(([{ title }]) => title)
+  /** Enter on one, then another, and Save. */
+  const typeTwoAndSave = async () => {
+    const user = userEvent.setup()
+    render(editTask())
+    await user.type(screen.getByLabelText("Add a subtask"), "Find a bag{Enter}")
+    await user.clear(screen.getByLabelText("Add a subtask"))
+    await user.type(screen.getByLabelText("Add a subtask"), "Ask the price")
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+  }
+
+  it("is added too, before the task is saved", async () => {
+    await typeTwoAndSave()
+    expect(steps()).toEqual(["Find a bag"])
+    await act(async () => answer({ success: true }))
+    expect(steps()).toEqual(["Find a bag", "Ask the price"])
+    await act(async () => answer({ success: true }))
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => answer({ success: true })) // the task itself
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the form open when the one before is refused, and says which that is", async () => {
+    await typeTwoAndSave()
+    await act(async () => answer({ error: "List not found" }))
+    expect(screen.getByText('"Find a bag" was not added. List not found')).toBeInTheDocument()
+    expect(screen.getByLabelText("Add a subtask")).toHaveValue("Ask the price")
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })
