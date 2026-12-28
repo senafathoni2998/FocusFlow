@@ -4,6 +4,7 @@ import { useState } from "react"
 import { signOut } from "next-auth/react"
 import Card from "@/components/ui/Card"
 import { deleteMyAccount } from "@/app/actions/account"
+import { answered } from "@/lib/answered"
 
 /**
  * The end of the account, on the account's own settings page.
@@ -25,7 +26,7 @@ export default function DeleteAccountCard({ email }: { email?: string | null }) 
     if (!password) return
     setBusy(true)
     setError(null)
-    const res = await deleteMyAccount(password)
+    const res = await answered(deleteMyAccount(password))
     if ("error" in res && res.error) {
       setError(res.error)
       setBusy(false)

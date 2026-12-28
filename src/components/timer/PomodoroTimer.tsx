@@ -111,15 +111,13 @@ export default function PomodoroTimer({ userId }: { userId: string }) {
         </div>
 
         {/* Timer Display */}
-        <div className="relative mb-8">
-          <div className="text-center">
-            <div className="text-8xl font-bold text-gray-900 font-mono">
-              {formatTime(timeLeft)}
-            </div>
+        <div className="relative mx-auto mb-8 flex aspect-square w-56 items-center justify-center sm:w-72">
+          <div className="text-6xl font-bold text-gray-900 font-mono">
+            {formatTime(timeLeft)}
           </div>
 
           {/* Progress Ring */}
-          <svg className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 -z-10">
+          <svg viewBox="0 0 288 288" aria-hidden="true" className="absolute inset-0 h-full w-full">
             <circle
               cx="144"
               cy="144"

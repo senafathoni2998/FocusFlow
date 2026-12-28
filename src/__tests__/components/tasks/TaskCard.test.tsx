@@ -73,6 +73,8 @@ describe("TaskCard Component", () => {
     mockUpdateTask = require("@/app/actions/tasks").updateTask
     mockDeleteTask = require("@/app/actions/tasks").deleteTask
     mockCompleteTask = require("@/app/actions/tasks").completeTask
+    mockUpdateTask.mockResolvedValue({ success: true })
+    mockCompleteTask.mockResolvedValue({ success: true })
     global.confirm = jest.fn(() => true) as any
   })
 
@@ -435,25 +437,13 @@ describe("TaskCard Component", () => {
   })
 
   describe("Modal", () => {
-    it("should render modal overlay", async () => {
+    it("is a dialog, outside of the card", async () => {
       const user = userEvent.setup()
       const { container } = render(<TaskCard task={mockTask} />)
 
       await user.click(screen.getByRole("button", { name: "Edit" }))
 
-      const overlay = container.querySelector(".fixed.inset-0")
-      expect(overlay).toBeInTheDocument()
-      expect(overlay).toHaveClass("bg-black/50")
-    })
-
-    it("should render modal content container", async () => {
-      const user = userEvent.setup()
-      const { container } = render(<TaskCard task={mockTask} />)
-
-      await user.click(screen.getByRole("button", { name: "Edit" }))
-
-      const modal = container.querySelector(".bg-white.rounded-xl")
-      expect(modal).toBeInTheDocument()
+      expect(container).not.toContainElement(screen.getByRole("dialog", { name: "Edit task" }))
     })
 
     it("should have close button in modal header", async () => {

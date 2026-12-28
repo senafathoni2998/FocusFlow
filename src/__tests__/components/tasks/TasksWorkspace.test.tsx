@@ -19,8 +19,7 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/hooks/useTaskUpdates", () => ({ useTaskUpdates: jest.fn() }))
 jest.mock("@/app/actions/tasks", () => ({
-  reorderTask: jest.fn(),
-  completeTask: jest.fn().mockResolvedValue({ success: true }),
+  reorderTask: jest.fn().mockResolvedValue({ success: true }),
   renumberTasks: jest.fn().mockResolvedValue({ success: true, count: 2 }),
 }))
 jest.mock("@/app/actions/lists", () => ({
@@ -38,10 +37,12 @@ jest.mock("@/app/actions/savedFilters", () => ({
 }))
 
 jest.mock("@/components/tasks/TaskBoard", () => {
-  return function MockBoard({ tasks, onRenumber }: any) {
+  return function MockBoard({ tasks, onReorder, onRenumber }: any) {
     return (
       <div data-testid="board" data-count={tasks.length}>
         Board
+        <p>{tasks.map((t: any) => `${t.id} is ${t.status}`).join(", ")}</p>
+        <button onClick={() => onReorder("today", "completed", 15)}>drop among the completed</button>
         <button onClick={() => onRenumber("completed", ["today", "done"], "today")}>
           drop into a full Completed column
         </button>
@@ -75,7 +76,7 @@ jest.mock("@/components/tasks/CreateTaskForm", () => {
 })
 
 import TasksWorkspace from "@/components/tasks/TasksWorkspace"
-import { renumberTasks } from "@/app/actions/tasks"
+import { renumberTasks, reorderTask } from "@/app/actions/tasks"
 import type { Task } from "@/types/task"
 
 const mk = (id: string, o: Partial<Task> = {}): Task =>
@@ -134,6 +135,28 @@ describe("TasksWorkspace", () => {
 
     expect(renumberTasks).toHaveBeenCalledWith("completed", ["today", "done"], "today")
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1))
+  })
+
+  it("has a card dropped among the completed finished at that place", async () => {
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
+
+    expect(screen.getByText(/today is completed/)).toBeInTheDocument()
+    expect(reorderTask).toHaveBeenCalledWith({ id: "today", newStatus: "completed", newOrder: 15 })
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1))
+  })
+
+  it("puts the card back, and says why, when the server refuses", async () => {
+    window.alert = jest.fn()
+    ;(reorderTask as jest.Mock).mockResolvedValueOnce({ error: "Task not found" })
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
+
+    expect(await screen.findByText(/today is todo/)).toBeInTheDocument()
+    expect(window.alert).toHaveBeenCalledWith("Task not found")
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
   })
 
   it("shows the board view by default", () => {

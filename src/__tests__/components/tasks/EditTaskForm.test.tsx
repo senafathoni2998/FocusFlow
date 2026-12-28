@@ -714,6 +714,53 @@ describe("EditTaskForm Component", () => {
       )
     })
 
+    describe("typed, but not added yet, when the task is saved", () => {
+      const typeAndSave = async () => {
+        require("@/app/actions/lists").getLists.mockResolvedValueOnce([{ id: "l1", name: "Work" }, { id: "l2", name: "Home" }])
+        render(<EditTaskForm task={{ ...mockTask, listId: "l1" } as any} onClose={mockOnClose} />)
+        await screen.findByRole("option", { name: "Home" })
+        await userEvent.selectOptions(screen.getByLabelText("List"), "Home")
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "Find a bag")
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+      }
+      let createTask: jest.Mock
+      beforeEach(() => {
+        createTask = require("@/app/actions/tasks").createTask
+        mockUpdateTask.mockResolvedValue({ success: true })
+      })
+      afterEach(() => createTask.mockResolvedValue({ success: true }))
+
+      it("is saved with it", async () => {
+        await typeAndSave()
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+        expect(createTask).toHaveBeenCalledTimes(1)
+        expect(createTask).toHaveBeenCalledWith({ title: "Find a bag", parentTaskId: "task-1", listId: "l2" })
+      })
+
+      it("keeps the form open when it could not be", async () => {
+        createTask.mockResolvedValue({ error: "Parent task not found" })
+        await typeAndSave()
+        expect(await screen.findByText("Parent task not found")).toBeInTheDocument()
+        expect(screen.getByLabelText("Add a subtask")).toHaveValue("Find a bag")
+        expect(mockOnClose).not.toHaveBeenCalled()
+      })
+
+      it("waits when the task itself was refused", async () => {
+        mockUpdateTask.mockResolvedValue({ error: "List not found" })
+        await typeAndSave()
+        expect(await screen.findByText("List not found")).toBeInTheDocument()
+        expect(createTask).not.toHaveBeenCalled()
+      })
+
+      it("is not added twice by pressing Add meanwhile", async () => {
+        mockUpdateTask.mockReturnValue(new Promise(() => {}))
+        await typeAndSave()
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "{Enter}")
+        await userEvent.click(screen.getByRole("button", { name: "Add" }))
+        expect(createTask).not.toHaveBeenCalled()
+      })
+    })
+
     it("deletes a subtask", async () => {
       const deleteTask = require("@/app/actions/tasks").deleteTask
       render(

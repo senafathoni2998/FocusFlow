@@ -788,6 +788,13 @@ export async function reorderTask(data: {
       return { error: "Task not found" }
     }
 
+    // Dropping it in Completed finishes it, see renumberTasks. If that rolled it
+    // forward, it is back in To Do, where this position means nothing.
+    if (data.newStatus === "completed" && existingTask.status !== "completed") {
+      const completed = await completeTask(data.id)
+      if (completed.error || completed.recurred) return completed
+    }
+
     // Update the task with new status and order. Keep completedAt in sync when
     // a drag moves a card into (or out of) a terminal column.
     const task = await prisma.task.update({

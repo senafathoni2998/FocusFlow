@@ -23,7 +23,8 @@ const habitSchema = z.object({
   weeklyTarget: z.number().int().min(1).max(7).optional(),
   goalType: z.enum(["achieve", "amount"]).optional(),
   targetAmount: z.number().positive().max(1000).optional(),
-  unit: z.string().max(20).optional(),
+  // An emptied field: the habit has no unit any more.
+  unit: z.string().max(20).transform((u) => u.trim() || null).optional(),
 })
 
 const checkInSchema = z.object({

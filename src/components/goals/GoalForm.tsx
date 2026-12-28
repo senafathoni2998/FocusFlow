@@ -4,6 +4,7 @@ import { useState } from "react"
 import { createGoal, updateGoal } from "@/app/actions/goals"
 import { GOAL_COLORS } from "@/types/goal"
 import type { Goal } from "@/types/goal"
+import { answered } from "@/lib/answered"
 
 const COLOR_DOT: Record<string, string> = {
   primary: "bg-primary-500",
@@ -64,7 +65,7 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
       targetDate: targetDate || null,
     }
 
-    const res = goal ? await updateGoal(goal.id, payload) : await createGoal(payload)
+    const res = await answered(goal ? updateGoal(goal.id, payload) : createGoal(payload))
     setLoading(false)
 
     if (res.error) {

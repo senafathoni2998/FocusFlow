@@ -4,6 +4,7 @@ import { useState } from "react"
 import { createHabit, updateHabit } from "@/app/actions/habits"
 import { HABIT_COLORS, WEEKDAY_LABELS } from "@/types/habit"
 import type { Habit } from "@/types/habit"
+import { answered } from "@/lib/answered"
 
 type FrequencyMode = "daily" | "weekdays" | "weekly"
 
@@ -88,13 +89,13 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       color,
       goalType,
       targetAmount: goalType === "amount" ? Number(targetAmount) || 1 : 1,
-      unit: goalType === "amount" && unit ? unit : undefined,
+      unit: goalType === "amount" ? unit : undefined,
       frequencyType,
       weekdays: payloadWeekdays,
       weeklyTarget: payloadWeeklyTarget,
     }
 
-    const res = habit ? await updateHabit(habit.id, payload) : await createHabit(payload)
+    const res = await answered(habit ? updateHabit(habit.id, payload) : createHabit(payload))
     setLoading(false)
 
     if (res.error) {

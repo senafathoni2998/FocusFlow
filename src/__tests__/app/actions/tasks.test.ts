@@ -1071,6 +1071,57 @@ describe("Task Actions", () => {
       expect(result).toEqual({ error: "Invalid order" })
       expect(mockPrisma.task.update).not.toHaveBeenCalled()
     })
+
+    describe("in the Completed column", () => {
+      const doneAt = new Date(2026, 6, 1)
+      const recurrence = {
+        id: "r1", freq: "daily", interval: 1, anchorMode: "due",
+        completedCount: 0, count: null, until: null, byWeekday: [],
+      }
+      const drop = async (task: object) => {
+        mockAuth.mockResolvedValue(mockSession)
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({ id: "a", reminders: [], ...task })
+        const result = await reorderTask({ id: "a", newStatus: "completed", newOrder: 15 })
+        const written = (mockPrisma.task.update as jest.Mock).mock.calls.map(([arg]) => arg.data)
+        return { result, written }
+      }
+
+      it("keeps the place a finished task is moved to", async () => {
+        const { result, written } = await drop({ status: "completed", completedAt: doneAt })
+        expect(result).toMatchObject({ success: true })
+        expect(written).toEqual([{ status: "completed", order: 15, completedAt: doneAt }])
+      })
+
+      it("does not start a finished repeating task again when it is only moved", async () => {
+        const { written } = await drop({ status: "completed", completedAt: doneAt, recurrence })
+        expect(written).toEqual([{ status: "completed", order: 15, completedAt: doneAt }])
+      })
+
+      it("finishes a task that is dropped there, at that place", async () => {
+        const { written } = await drop({ status: "todo", completedAt: null, recurrence: null })
+        expect(written).toEqual([
+          { status: "completed", completedAt: expect.any(Date) },
+          { status: "completed", order: 15, completedAt: expect.any(Date) },
+        ])
+      })
+
+      it("rolls a repeating task forward, with no place in a column it is not in", async () => {
+        const { result, written } = await drop({
+          status: "todo", completedAt: null, dueDate: new Date(2026, 6, 15), startDate: null, recurrence,
+        })
+        expect(result).toEqual({ success: true, recurred: true })
+        expect(written).toEqual([
+          { dueDate: new Date(2026, 6, 16), startDate: null, status: "todo", completedAt: null },
+        ])
+      })
+
+      it("says so when finishing it fails", async () => {
+        ;(mockPrisma.task.update as jest.Mock).mockRejectedValueOnce(new Error("db down"))
+        const { result, written } = await drop({ status: "todo", completedAt: null, recurrence: null })
+        expect(result).toEqual({ error: "Failed to complete task" })
+        expect(written).toHaveLength(1)
+      })
+    })
   })
 
   describe("renumberTasks", () => {

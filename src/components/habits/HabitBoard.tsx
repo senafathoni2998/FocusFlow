@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { Habit } from "@/types/habit"
 import { archiveHabit, checkInHabit, deleteHabit, getArchivedHabits } from "@/app/actions/habits"
+import { useAheadOfServer } from "@/hooks/useAheadOfServer"
 import HabitRow from "./HabitRow"
 import HabitForm from "./HabitForm"
 import HabitDetail from "./HabitDetail"
+import Modal from "@/components/ui/Modal"
 
 const utcKey = (d: Date | string) => {
   const dt = new Date(d)
@@ -20,7 +22,7 @@ const todayLocalParts = () => {
 
 export default function HabitBoard({ habits }: { habits: Habit[] }) {
   const router = useRouter()
-  const [localHabits, setLocalHabits] = useState<Habit[]>(habits)
+  const [localHabits, setLocalHabits, settle] = useAheadOfServer(habits)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Habit | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -28,17 +30,18 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
   const [showArchived, setShowArchived] = useState(false)
   const [archivedHabits, setArchivedHabits] = useState<Habit[]>([])
 
-  useEffect(() => setLocalHabits(habits), [habits])
-
   // Load the archived list when the section opens, and refresh it whenever the
   // active list changes — a habit just archived has to leave one and join the
   // other without a reload.
   useEffect(() => {
     if (!showArchived) return
     let cancelled = false
-    getArchivedHabits().then((h) => {
-      if (!cancelled) setArchivedHabits(h as Habit[])
-    })
+    getArchivedHabits().then(
+      (h) => {
+        if (!cancelled) setArchivedHabits(h as Habit[])
+      },
+      () => {},
+    )
     return () => {
       cancelled = true
     }
@@ -47,19 +50,12 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
   const handleRestore = useCallback(
     async (habitId: string) => {
       setBusyId(habitId)
-      try {
-        const res = await archiveHabit(habitId, false)
-        if (res?.error) {
-          alert(res.error)
-          return
-        }
+      if (await settle(archiveHabit(habitId, false))) {
         setArchivedHabits((prev) => prev.filter((h) => h.id !== habitId))
-        router.refresh()
-      } finally {
-        setBusyId(null)
       }
+      setBusyId(null)
     },
-    [router]
+    [settle]
   )
 
   // Keep an open detail panel's habit fresh (so its heatmap/stats reflect a
@@ -93,23 +89,18 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
       )
 
       setBusyId(habitId)
-      checkInHabit({ habitId, date: dateStr, delta })
-        .then(() => router.refresh())
-        .catch(() => router.refresh())
-        .finally(() => setBusyId(null))
+      settle(checkInHabit({ habitId, date: dateStr, delta })).then(() => setBusyId(null))
     },
-    [router]
+    [setLocalHabits, settle]
   )
 
   const handleDelete = useCallback(
     (id: string) => {
       if (!window.confirm("Delete this habit and its history?")) return
       setLocalHabits((prev) => prev.filter((h) => h.id !== id))
-      deleteHabit(id)
-        .then(() => router.refresh())
-        .catch(() => router.refresh())
+      settle(deleteHabit(id))
     },
-    [router]
+    [setLocalHabits, settle]
   )
 
   return (
@@ -196,18 +187,18 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
       </div>
 
       {showForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">
-              {editing ? "Edit Habit" : "New Habit"}
-            </h2>
-            <HabitForm
-              habit={editing ?? undefined}
-              onClose={() => setShowForm(false)}
-              onSaved={() => router.refresh()}
-            />
-          </div>
-        </div>
+        <Modal
+          label={editing ? "Edit habit" : "New habit"}
+          onClose={() => setShowForm(false)}
+          className="max-w-md p-6"
+        >
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">{editing ? "Edit Habit" : "New Habit"}</h2>
+          <HabitForm
+            habit={editing ?? undefined}
+            onClose={() => setShowForm(false)}
+            onSaved={() => router.refresh()}
+          />
+        </Modal>
       )}
 
       {detailHabit && <HabitDetail habit={detailHabit} onClose={() => setDetailHabit(null)} />}

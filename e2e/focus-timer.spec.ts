@@ -122,3 +122,17 @@ for (const [device, viewport] of [["wide screen", { width: 1440, height: 900 }],
     await expect.poll(() => bottomOf(page.getByRole("button", { name: "Open chat assistant" }))).toBeLessThan(top)
   })
 }
+
+test("the task can be read on a computer in dark mode", async ({ page }) => {
+  // The app is light only. Its text went white there, on a list that stayed light.
+  await page.emulateMedia({ colorScheme: "dark" })
+  await seed([])
+  await signIn(page)
+  await page.goto("/timer")
+  const brightness = await page.getByRole("combobox").evaluate((list) => {
+    const sum = (rgb: string) => rgb.match(/\d+/g)!.slice(0, 3).reduce((all, c) => all + Number(c), 0) / 3
+    const { color, backgroundColor } = getComputedStyle(list)
+    return { text: sum(color), behind: sum(backgroundColor) }
+  })
+  expect(brightness.behind - brightness.text).toBeGreaterThan(150)
+})

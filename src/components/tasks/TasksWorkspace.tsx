@@ -13,7 +13,9 @@ import { type DateHorizon, isDateHorizon } from "@/lib/dateHorizon"
 import { canonicalizeQuery } from "@/lib/savedFilters"
 import { isTerminalStatus } from "@/lib/taskConstants"
 import { useTaskUpdates } from "@/hooks/useTaskUpdates"
-import { reorderTask, renumberTasks, completeTask } from "@/app/actions/tasks"
+import { useAheadOfServer } from "@/hooks/useAheadOfServer"
+import { answered } from "@/lib/answered"
+import { reorderTask, renumberTasks } from "@/app/actions/tasks"
 import { createList, deleteList } from "@/app/actions/lists"
 import { createSavedFilter, deleteSavedFilter } from "@/app/actions/savedFilters"
 import { deleteTag } from "@/app/actions/tags"
@@ -26,6 +28,7 @@ import SmartListSidebar from "./SmartListSidebar"
 import FilterBar, { type ViewMode } from "./FilterBar"
 import CreateTaskForm from "./CreateTaskForm"
 import QuickAddBar from "./QuickAddBar"
+import Modal from "@/components/ui/Modal"
 
 const SORT_KEYS: SortKey[] = ["manual", "due", "priority", "title"]
 
@@ -92,15 +95,13 @@ export default function TasksWorkspace({
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  const [localTasks, setLocalTasks] = useState<Task[]>(tasks)
+  const [localTasks, setLocalTasks, settle] = useAheadOfServer(tasks)
   const [now, setNow] = useState<Date | null>(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
 
   // Client-only "now" so SSR stays deterministic (see `visible` below).
   useEffect(() => setNow(new Date()), [])
-  // Keep optimistic state in sync with fresh server data.
-  useEffect(() => setLocalTasks(tasks), [tasks])
 
   useTaskUpdates(() => {
     setIsRefreshing(true)
@@ -224,47 +225,39 @@ export default function TasksWorkspace({
 
   const handleCreateList = useCallback(
     (name: string) => {
-      createList({ name }).then((res) => {
-        if (res && "success" in res) router.refresh()
-      })
+      settle(createList({ name }))
     },
-    [router]
+    [settle]
   )
 
   const handleDeleteList = useCallback(
     (id: string) => {
       if (!window.confirm("Delete this list? Its tasks move to the Inbox.")) return
-      deleteList(id).then((res) => {
-        if (res && "success" in res) {
-          if (filters.listId === id) setParam({ list: null })
-          router.refresh()
-        }
+      settle(deleteList(id)).then((gone) => {
+        if (gone && filters.listId === id) setParam({ list: null })
       })
     },
-    [router, filters.listId, setParam]
+    [settle, filters.listId, setParam]
   )
 
   const handleDeleteTag = useCallback(
     (id: string) => {
       if (!window.confirm("Delete this tag? It will be removed from all tasks.")) return
-      deleteTag(id).then((res) => {
-        if (res && "success" in res) {
-          if (filters.tags.includes(id)) {
-            setParam({ tags: filters.tags.filter((t) => t !== id).join(",") || null })
-          }
-          router.refresh()
+      settle(deleteTag(id)).then((gone) => {
+        if (gone && filters.tags.includes(id)) {
+          setParam({ tags: filters.tags.filter((t) => t !== id).join(",") || null })
         }
       })
     },
-    [router, filters.tags, setParam]
+    [settle, filters.tags, setParam]
   )
 
   // Save the current view under a name. Returns the action result so the sidebar
   // can surface a duplicate-name error inline.
   const handleSaveFilter = useCallback(
     async (name: string) => {
-      const res = await createSavedFilter({ name, query: currentQuery })
-      if (res && "success" in res) router.refresh()
+      const res = await answered(createSavedFilter({ name, query: currentQuery }))
+      if ("success" in res) router.refresh()
       return res
     },
     [currentQuery, router]
@@ -280,11 +273,9 @@ export default function TasksWorkspace({
   const handleDeleteFilter = useCallback(
     (id: string) => {
       if (!window.confirm("Delete this saved view?")) return
-      deleteSavedFilter(id).then((res) => {
-        if (res && "success" in res) router.refresh()
-      })
+      settle(deleteSavedFilter(id))
     },
-    [router]
+    [settle]
   )
 
   const handleReorder = useCallback(
@@ -302,20 +293,11 @@ export default function TasksWorkspace({
             : t
         )
       )
-      if (newStatus === "completed") {
-        // Route completion through completeTask so a recurring task rolls forward
-        // (the refresh reconciles the optimistic "completed" back to its next
-        // occurrence).
-        completeTask(id).then(() => router.refresh())
-        return
-      }
-      reorderTask({ id, newStatus, newOrder }).then((res) => {
-        // Resync from the server if the persist failed, so optimistic state
-        // doesn't drift.
-        if (res && "error" in res && res.error) router.refresh()
-      })
+      // Completing may have rolled a recurring task forward, and only the server
+      // knows to which date.
+      settle(reorderTask({ id, newStatus, newOrder }), { refresh: newStatus === "completed" })
     },
-    [router]
+    [setLocalTasks, settle]
   )
 
   /**
@@ -338,13 +320,9 @@ export default function TasksWorkspace({
             : t
         )
       )
-      renumberTasks(status, orderedIds, movedId).then((res) => {
-        // Completing may have rolled a recurring task forward, and only the
-        // server knows to which date.
-        if (status === "completed" || (res && "error" in res && res.error)) router.refresh()
-      })
+      settle(renumberTasks(status, orderedIds, movedId), { refresh: status === "completed" })
     },
-    [router]
+    [setLocalTasks, settle]
   )
 
   const handleUpdate = useCallback(() => {
@@ -446,17 +424,15 @@ export default function TasksWorkspace({
       </div>
 
       {showCreate && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Create New Task</h2>
-            <CreateTaskForm
-              onClose={() => setShowCreate(false)}
-              lists={lists}
-              goals={goals}
-              defaultListId={typeof filters.listId === "string" ? filters.listId : ""}
-            />
-          </div>
-        </div>
+        <Modal label="Create new task" onClose={() => setShowCreate(false)} className="max-w-lg p-6">
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">Create New Task</h2>
+          <CreateTaskForm
+            onClose={() => setShowCreate(false)}
+            lists={lists}
+            goals={goals}
+            defaultListId={typeof filters.listId === "string" ? filters.listId : ""}
+          />
+        </Modal>
       )}
     </div>
   )
