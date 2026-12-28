@@ -96,6 +96,21 @@ it.each([
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
 })
 
+it.each([
+  ["task", newTask, "Title *", "Create Task"],
+  ["edited task", editTask, "Title *", "Save Changes"],
+  ["habit", newHabit, "Name *", "Create Habit"],
+  ["goal", newGoal, "Title *", "Create Goal"],
+])("why a %s was not saved is read out", async (_, form, field, button) => {
+  const user = userEvent.setup()
+  render(form())
+  await user.type(screen.getByLabelText(field), "a")
+  await user.click(screen.getByRole("button", { name: button }))
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  await act(async () => answer({ error: "That did not work" }))
+  expect(screen.getByRole("alert")).toHaveTextContent("That did not work")
+})
+
 describe("a step that is typed while the one before is on its way", () => {
   const steps = () => mockCreate.mock.calls.map(([{ title }]) => title)
   /** Enter on one, then another, and Save. */

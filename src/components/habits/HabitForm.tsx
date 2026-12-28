@@ -6,6 +6,7 @@ import { HABIT_COLORS, WEEKDAY_LABELS } from "@/types/habit"
 import type { Habit } from "@/types/habit"
 import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
+import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
 
 type FrequencyMode = "daily" | "weekdays" | "weekly"
@@ -112,9 +113,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">{error}</div>
-      )}
+      <FormError message={error} />
 
       {!habit && (
         <div className="flex flex-wrap gap-2">

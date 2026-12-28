@@ -6,6 +6,7 @@ import { GOAL_COLORS } from "@/types/goal"
 import type { Goal } from "@/types/goal"
 import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
+import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
 
 const COLOR_DOT: Record<string, string> = {
@@ -82,9 +83,7 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">{error}</div>
-      )}
+      <FormError message={error} />
 
       <div className="flex gap-3 items-end">
         <div>

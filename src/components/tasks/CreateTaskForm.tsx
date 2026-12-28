@@ -7,6 +7,7 @@ import type { GoalOption } from "@/types/goal"
 import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
 import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
+import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 
@@ -128,11 +129,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">
-          {error}
-        </div>
-      )}
+      <FormError message={error} />
 
       <div>
         <label htmlFor="title" className="block text-sm font-medium text-gray-700 mb-2">

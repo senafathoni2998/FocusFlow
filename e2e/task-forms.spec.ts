@@ -47,6 +47,26 @@ test.describe("reminders, for someone in Jakarta (UTC+7)", () => {
 test.describe("on a 1366x768 laptop", () => {
   test.use({ viewport: { width: 1366, height: 768 } })
 
+  test("why a task was not saved can be seen from the button", async ({ page }) => {
+    await seed([{ title: "ALPHA", order: 10 }])
+    await signIn(page)
+    await page.goto("/tasks")
+    const why = page.getByText("A tag can have at most 50 characters.")
+
+    // The button is at the bottom of the form, and what it had to say was at the top.
+    await page.getByRole("button", { name: "+ New Task" }).click()
+    await page.getByLabel("Title *").fill("BRAVO")
+    await page.getByLabel(/^Tags/).fill("x".repeat(51))
+    await page.getByRole("button", { name: "Create Task" }).click()
+    await expect(why).toBeInViewport({ ratio: 1 })
+
+    await page.goto("/tasks")
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
+    await page.getByLabel(/^Tags/).fill("x".repeat(51))
+    await page.getByRole("button", { name: "Save Changes", exact: true }).click()
+    await expect(why).toBeInViewport({ ratio: 1 })
+  })
+
   test("the whole New Task form can be reached", async ({ page }) => {
     await seed([])
     await signIn(page)
