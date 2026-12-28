@@ -22,15 +22,13 @@ import { recordTombstone } from "@/lib/tombstones"
 import { userClock, type UserClock } from "@/lib/userClock"
 
 /**
- * Task domain logic for the mobile API. This mirrors `src/app/actions/tasks.ts`
- * (the web Server Actions) exactly — same validation, ownership checks, recurrence
- * roll-forward and reminder-diffing — but takes an explicit `userId` (from the
- * bearer token) instead of the session, throws `ApiError` instead of returning
- * `{ error }`, and skips `revalidatePath` (there is no Next cache to bust for a
- * native client). The web actions are intentionally left untouched.
+ * What the web (`src/app/actions/tasks.ts`) and the phone (`/api/v1`) do with tasks.
+ * Both ask who it is first, and hand over the `userId`. What can't be done is thrown
+ * as an `ApiError`. The rules are here and nowhere else: when each had its own copy,
+ * whatever was fixed for one was still wrong for the other.
  */
 
-// ---- Shared write helpers (behaviorally identical to the web action's) --------
+// ---- Write helpers ------------------------------------------------------------
 
 const MAX_TAG_LEN = 50
 const MAX_TAGS_PER_TASK = 50
@@ -799,8 +797,8 @@ export async function reorderTask(userId: string, input: unknown) {
   // Moved to Completed is finished. If that rolled it forward, it is back in To Do,
   // where this position means nothing.
   if (data.newStatus === "completed" && existing.status !== "completed") {
-    const { recurred, task } = await completeTask(userId, data.id)
-    if (recurred) return task
+    const completed = await completeTask(userId, data.id)
+    if (completed.recurred) return completed
   }
 
   const task = await prisma.task.update({
@@ -812,5 +810,5 @@ export async function reorderTask(userId: string, input: unknown) {
     },
     include: TASK_INCLUDE,
   })
-  return serializeTask(task as RawTask, await actualMinFor(userId, data.id))
+  return { recurred: false, before: undefined, task: serializeTask(task as RawTask, await actualMinFor(userId, data.id)) }
 }

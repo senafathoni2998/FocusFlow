@@ -1,16 +1,21 @@
 import { auth } from "@/lib/auth"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { getAISettings } from "@/app/actions/settings"
 import AccountCard from "@/components/settings/AccountCard"
 import AISettingsForm from "@/components/settings/AISettingsForm"
 import AppearanceCard from "@/components/settings/AppearanceCard"
+import CalendarCard from "@/components/settings/CalendarCard"
 import DataExportCard from "@/components/settings/DataExportCard"
 import DeleteAccountCard from "@/components/settings/DeleteAccountCard"
 import DeletedTasksCard from "@/components/settings/DeletedTasksCard"
+import ImportCard from "@/components/settings/ImportCard"
 import PushNotificationsCard from "@/components/settings/PushNotificationsCard"
 import FocusSettingsForm from "@/components/timer/FocusSettingsForm"
 import Card from "@/components/ui/Card"
+import { appOrigin } from "@/lib/appOrigin"
 import { localDayKey } from "@/lib/habitStats"
+import { getCalendarLink } from "@/lib/services/calendarService"
 import { getMe } from "@/lib/services/profileService"
 import { listTrash } from "@/lib/services/trashService"
 import { toldLanguage } from "@/lib/i18n/server"
@@ -25,12 +30,13 @@ export default async function SettingsPage() {
   }
 
   const clock = await userClock()
-  const [theme, language, settings, { user }, deleted] = await Promise.all([
+  const [theme, language, settings, { user }, deleted, calendarLink] = await Promise.all([
     chosenTheme(),
     toldLanguage(),
     getAISettings(),
     getMe(session.user.id),
     listTrash(session.user.id),
+    headers().then((h) => getCalendarLink(session.user.id, appOrigin(h))),
   ])
 
   return (
@@ -44,11 +50,13 @@ export default async function SettingsPage() {
           <FocusSettingsForm settings={user} />
         </Card>
         <PushNotificationsCard />
+        <CalendarCard link={calendarLink} />
         <AISettingsForm settings={settings} />
         <DeletedTasksCard
           tasks={deleted.map(({ deletedAt, ...task }) => ({ ...task, day: localDayKey(clock.at(deletedAt)) }))}
         />
         <DataExportCard />
+        <ImportCard />
         <DeleteAccountCard email={session.user.email} />
       </div>
     </main>

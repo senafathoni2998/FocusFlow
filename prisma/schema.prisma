@@ -30,6 +30,10 @@ model User {
   sessionsFrom DateTime?
   sessionKept  DateTime?
 
+  /// What the address of the calendar link carries. Whoever knows it can read the titles
+  /// of the tasks. Null = no link.
+  calendarToken String? @unique
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

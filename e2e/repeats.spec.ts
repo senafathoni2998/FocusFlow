@@ -33,10 +33,11 @@ test("every other week on two days, until a date", async ({ page }) => {
   await panel.getByRole("button", { name: "Close" }).click()
   await expect(panel).toBeHidden()
 
-  for (const due of ["2026-12-31", "2027-01-12"]) {
+  for (const [due, shown] of [["2026-12-31", "Thu, Dec 31"], ["2027-01-12", "Tue, Jan 12"]]) {
     await page.getByRole("button", { name: "Finish BINS" }).click()
     await expect.poll(() => readSeries("BINS")).toMatchObject({ status: "todo", due })
-    await expect(page.getByRole("button", { name: "Finish BINS" })).toBeEnabled()
+    // Until its card has the new day, a click is one too many for the old one, and is refused.
+    await expect(page.getByRole("main").getByText(shown, { exact: true })).toBeVisible()
   }
   await page.getByRole("button", { name: "Finish BINS" }).click() // that was the last one
   await expect.poll(() => readSeries("BINS")).toMatchObject({ status: "completed" })

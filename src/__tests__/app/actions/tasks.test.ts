@@ -119,6 +119,7 @@ describe("Task Actions", () => {
       })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: {
           title: "New Task",
           description: "Task description",
@@ -135,7 +136,7 @@ describe("Task Actions", () => {
           userId: "user-123"
         }
       })
-      expect(result).toEqual({ success: true, task: newTask })
+      expect(result).toMatchObject({ success: true, task: { id: "task-1", dueDate: "2024-12-31" } })
     })
 
     it("should create task with default medium priority", async () => {
@@ -151,6 +152,7 @@ describe("Task Actions", () => {
       await createTask({ title: "New Task" })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({
           priority: "medium"
         })
@@ -171,6 +173,7 @@ describe("Task Actions", () => {
       await createTask({ title: "New Task", dueDate: undefined })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({
           dueDate: null
         })
@@ -238,6 +241,7 @@ describe("Task Actions", () => {
       await createTask({ title: "Task without description" })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({
           title: "Task without description",
           description: undefined
@@ -252,6 +256,7 @@ describe("Task Actions", () => {
       await createTask({ title: "T", priority: "low" })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({ priority: "low", priorityRank: 1 }),
       })
     })
@@ -278,6 +283,7 @@ describe("Task Actions", () => {
         select: { id: true },
       })
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({ goalId: "g1" }),
       })
       // Task mutations revalidate /goals so derived goal progress stays fresh.
@@ -466,10 +472,11 @@ describe("Task Actions", () => {
       const result = await updateTask("task-1", { title: "New Title" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { title: "New Title" }
       })
-      expect(result).toEqual({ success: true, task: updatedTask })
+      expect(result).toMatchObject({ success: true, task: { id: "task-1", title: "New Title" } })
     })
 
     it("should update task description", async () => {
@@ -486,6 +493,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { description: "New description" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { description: "New description" }
       })
@@ -505,6 +513,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { status: "in-progress" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { status: "in-progress", completedAt: null }
       })
@@ -524,6 +533,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { priority: "high" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { priority: "high", priorityRank: 3 }
       })
@@ -559,6 +569,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { dueDate: "2024-12-31" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { dueDate: newDueDate }
       })
@@ -577,6 +588,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { dueDate: "" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { dueDate: null }
       })
@@ -770,6 +782,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", {})
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: {}
       })
@@ -987,6 +1000,7 @@ describe("Task Actions", () => {
       })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: {
           status: "in-progress",
@@ -994,7 +1008,7 @@ describe("Task Actions", () => {
           completedAt: null
         }
       })
-      expect(result).toEqual({ success: true, task: updatedTask })
+      expect(result).toMatchObject({ success: true, recurred: false, task: { id: "task-1" } })
     })
 
     it("should verify task ownership before reorder", async () => {
@@ -1070,6 +1084,7 @@ describe("Task Actions", () => {
       })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: {
           status: "in-progress",
@@ -1146,7 +1161,7 @@ describe("Task Actions", () => {
       it("says so when finishing it fails", async () => {
         ;(mockPrisma.task.update as jest.Mock).mockRejectedValueOnce(new Error("db down"))
         const { result, written } = await drop({ status: "todo", completedAt: null, recurrence: null })
-        expect(result).toEqual({ error: "Failed to complete task" })
+        expect(result).toEqual({ error: "Failed to reorder task" })
         expect(written).toHaveLength(1)
       })
     })

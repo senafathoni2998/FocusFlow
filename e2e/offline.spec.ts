@@ -21,7 +21,10 @@ test("an open task keeps what was typed, and saves it by itself once the connect
   await context.setOffline(true)
   await page.getByLabel("Title", { exact: true }).fill("BRAVO")
   await expect(panel.getByText(/couldn't reach the server/i)).toBeVisible()
-  await page.keyboard.press("Escape") // it is not to be lost by closing it
+  // It is not to be lost by closing it. That tries once more, before the connection is back.
+  const again = page.waitForEvent("requestfailed")
+  await page.keyboard.press("Escape")
+  await again
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("BRAVO")
 
   await context.setOffline(false)

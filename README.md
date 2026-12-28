@@ -32,6 +32,10 @@ A modern, single-user productivity app that blends **TickTick-class task managem
 - **Lifecycle**: Active → achieved → archived, with a detail panel listing linked tasks
 - **Dashboard widget**: Track active goals at a glance
 
+### Your data
+- **Export and import**: Everything in one JSON file, and back in on another server or account. Importing the same file again adds nothing twice
+- **Calendar link**: Tasks with a date in Google Calendar or any other calendar that reads a link, repeats included. Only titles and dates are in it
+
 ### Focus & Insights
 - **Pomodoro Timer**: Focus / Short Break / Long Break, each as long as you like (25/5/15 minutes to begin with), optionally tied to a task, with a goal for the day
 - **Needs a decision**: Tasks that were put off again and again, are a week late, or have waited a month without a date
@@ -235,7 +239,7 @@ Notes worth knowing before you enable it:
 ### 7. Settings
 - Your name and password. Changing the password signs out every other browser and phone
 - Light or dark, and English or Indonesian, for this browser
-- Deleted tasks, a copy of all your data, and the end of the account
+- The calendar link, deleted tasks, a copy of all your data, bringing such a copy in, and the end of the account
 
 ## Project Structure
 
@@ -251,7 +255,9 @@ Focus_Flow/
 │   │   │   ├── auth/signup/        # Sign-up endpoint
 │   │   │   ├── analytics/          # Analytics data
 │   │   │   ├── ai/insights/        # AI recommendations
+│   │   │   ├── calendar/           # The calendar link: no session, its token is the key
 │   │   │   ├── chat/               # AI assistant (tool calling)
+│   │   │   ├── export/, import/    # All the data, out and in
 │   │   │   ├── reminders/          # Due reminders, and putting one off
 │   │   │   └── v1/                 # REST API of the phone app (bearer tokens)
 │   │   ├── auth/{signin,signup}/   # Auth pages

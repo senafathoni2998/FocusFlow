@@ -16,8 +16,7 @@ import { SETTINGS } from "@/lib/services/profileService"
  * whose joins the user has to reassemble by hand.
  *
  * Ids are preserved verbatim. They are the only thing that makes the relations in
- * the file resolvable, and keeping them lets a future importer detect "this row
- * already exists" instead of blindly duplicating everything.
+ * the file resolvable (importService.ts, which reads it, gives new ones).
  */
 
 export const EXPORT_FORMAT_VERSION = 1
@@ -39,7 +38,7 @@ export async function buildExport(userId: string) {
         include: {
           tags: { select: { tag: { select: { id: true, name: true } } } },
           recurrence: true,
-          reminders: { select: { id: true, triggerAt: true, dispatchedAt: true } },
+          reminders: { select: { id: true, triggerAt: true, dispatchedAt: true, snoozedFrom: true } },
         },
       }),
       prisma.habit.findMany({

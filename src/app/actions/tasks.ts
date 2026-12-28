@@ -1,7 +1,6 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { startOfDay } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { ApiError } from "@/lib/apiResponse"
@@ -9,51 +8,28 @@ import * as taskService from "@/lib/services/taskService"
 import * as trashService from "@/lib/services/trashService"
 import { getLists } from "@/app/actions/lists"
 import { getGoalOptions } from "@/app/actions/goals"
-import { datesForBrowser, dayForBrowser, userClock } from "@/lib/userClock"
+import { datesForBrowser, dayForBrowser } from "@/lib/userClock"
 import { z } from "zod"
 import {
   TASK_STATUSES,
   TASK_PRIORITIES,
-  priorityRankOf,
   isTerminalStatus,
   ORDER_STEP,
 } from "@/lib/taskConstants"
 import type { Repeat } from "@/lib/recurrence"
-import { parseDateInput, startBy } from "@/lib/dateInput"
-import { NEW_TASK, recurrenceSchema, writeRule } from "@/lib/services/recurrenceService"
 import { localDayKey } from "@/lib/habitStats"
 
-/**
- * Normalize an estimate field for an update: `null` clears it, a positive integer
- * sets it, and anything else (0, negative, non-integer) returns `undefined` so the
- * caller leaves the column untouched rather than persisting garbage.
- */
-function normalizeEstimate(v: number | null): number | null | undefined {
-  if (v === null) return null
-  return Number.isInteger(v) && v > 0 ? v : undefined
-}
+/** Null clears an estimate. 0, or a half, is none that can be kept. */
+const estimateOrNone = (v?: number | null) =>
+  v === null || (Number.isInteger(v) && v! > 0) ? v : undefined
+
+/** Where a repeating task went, by its name: the midnight that is kept here is another day elsewhere. */
+const nextDay = (before?: taskService.BeforeRoll) => before && localDayKey(before.rolledTo.dueDate)
 
 /** Every page that shows them. */
 function tasksChanged() {
   for (const page of ["/today", "/upcoming", "/tasks", "/dashboard", "/goals"]) revalidatePath(page)
 }
-
-const taskSchema = z.object({
-  title: z.string().min(1),
-  description: z.string().optional(),
-  priority: z.enum(["none", "low", "medium", "high"]),
-  dueDate: z.string().optional(),
-  startDate: z.string().optional(),
-  isAllDay: z.boolean().optional(),
-  timeEstimateMin: z.number().int().positive().optional(),
-  estimatedPomos: z.number().int().positive().optional(),
-  parentTaskId: z.string().optional(),
-  listId: z.string().nullable().optional(),
-  goalId: z.string().nullable().optional(),
-  tags: z.array(z.string()).optional(),
-  reminders: z.array(z.string()).max(100).optional(),
-  recurrence: recurrenceSchema,
-})
 
 export async function createTask(data: {
   title: string
@@ -78,96 +54,8 @@ export async function createTask(data: {
   }
 
   try {
-    const validated = taskSchema.parse({
-      title: data.title,
-      description: data.description,
-      priority: data.priority || "medium",
-      dueDate: data.dueDate,
-      startDate: data.startDate,
-      isAllDay: data.isAllDay,
-      timeEstimateMin: data.timeEstimateMin,
-      estimatedPomos: data.estimatedPomos,
-      parentTaskId: data.parentTaskId,
-      listId: data.listId,
-      goalId: data.goalId,
-      tags: data.tags,
-      reminders: data.reminders,
-      recurrence: data.recurrence,
-    })
-
-    // If creating a subtask, verify the parent belongs to this user.
-    if (validated.parentTaskId) {
-      const parent = await prisma.task.findFirst({
-        where: { id: validated.parentTaskId, userId: session.user.id },
-        select: { id: true },
-      })
-      if (!parent) {
-        return { error: "Parent task not found" }
-      }
-    }
-
-    // Verify list ownership if a list was chosen.
-    if (validated.listId) {
-      const list = await prisma.list.findFirst({
-        where: { id: validated.listId, userId: session.user.id },
-        select: { id: true },
-      })
-      if (!list) {
-        return { error: "List not found" }
-      }
-    }
-
-    // Verify goal ownership if a goal was chosen.
-    if (validated.goalId) {
-      const goal = await prisma.goal.findFirst({
-        where: { id: validated.goalId, userId: session.user.id },
-        select: { id: true },
-      })
-      if (!goal) {
-        return { error: "Goal not found" }
-      }
-    }
-
-    // Place new tasks at the end of the "todo" column with a spaced `order`, so
-    // drag-reordering has integer room to insert between existing tasks (rather
-    // than everything defaulting to 0).
-    const maxOrder = await prisma.task.aggregate({
-      where: { userId: session.user.id, status: "todo" },
-      _max: { order: true },
-    })
-    const nextOrder = (maxOrder._max.order ?? 0) + 10
-    const tagInput = taskService.tagCreateInput(validated.tags, session.user.id)
-    const reminderInput = taskService.reminderCreateInput(validated.reminders, session.user.id)
-
-    const dueDate = parseDateInput(validated.dueDate)
-    const startDate = startBy(parseDateInput(validated.startDate), dueDate)
-    // Linked by scalar id, so the Task create stays in Prisma's "unchecked" form.
-    const recurrenceId = await writeRule(session.user.id, NEW_TASK, validated.recurrence, dueDate ?? startDate)
-
-    const task = await prisma.task.create({
-      data: {
-        title: validated.title,
-        description: validated.description,
-        priority: validated.priority,
-        priorityRank: priorityRankOf(validated.priority),
-        dueDate,
-        startDate,
-        isAllDay: validated.isAllDay ?? true,
-        timeEstimateMin: validated.timeEstimateMin,
-        estimatedPomos: validated.estimatedPomos,
-        parentTaskId: validated.parentTaskId,
-        listId: validated.listId,
-        goalId: validated.goalId,
-        order: nextOrder,
-        recurrenceId,
-        ...(tagInput.length ? { tags: { create: tagInput } } : {}),
-        ...(reminderInput.length ? { reminders: { create: reminderInput } } : {}),
-        userId: session.user.id,
-      },
-    })
-
+    const task = await taskService.createTask(session.user.id, { ...data, priority: data.priority || undefined })
     tasksChanged()
-
     return { success: true, task }
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -203,158 +91,21 @@ export async function updateTask(
     return { error: "Unauthorized" }
   }
 
+  const { title, status, priority, timeEstimateMin, estimatedPomos, ...rest } = data
+  if (status && !TASK_STATUSES.includes(status as never)) return { error: "Invalid status" }
+  if (priority && !TASK_PRIORITIES.includes(priority as never)) return { error: "Invalid priority" }
+
   try {
-    // Verify task ownership (and load existing reminders so we can diff, not
-    // replace, them below — a full replace would resurface already-delivered ones).
-    const existingTask = await prisma.task.findFirst({
-      where: { id, userId: session.user.id },
-      include: {
-        reminders: { select: taskService.FOR_SHIFTING },
-        recurrence: true,
-      },
+    // A form or the assistant may send what says nothing. That stays as it was.
+    const task = await taskService.updateTask(session.user.id, id, {
+      ...rest,
+      title: title || undefined,
+      status: status || undefined,
+      priority: priority || undefined,
+      timeEstimateMin: estimateOrNone(timeEstimateMin),
+      estimatedPomos: estimateOrNone(estimatedPomos),
     })
-
-    if (!existingTask) {
-      return { error: "Task not found" }
-    }
-
-    const updateData: any = {}
-    if (data.title) updateData.title = data.title
-    if (data.description !== undefined) updateData.description = data.description
-
-    if (data.status) {
-      if (!TASK_STATUSES.includes(data.status as never)) {
-        return { error: "Invalid status" }
-      }
-      updateData.status = data.status
-      // Stamp completedAt on entering a terminal state (preserving an existing
-      // completion time), clear it when reopening.
-      if (isTerminalStatus(data.status)) {
-        updateData.completedAt = existingTask.completedAt ?? new Date()
-      } else {
-        updateData.completedAt = null
-      }
-    }
-
-    if (data.priority) {
-      if (!TASK_PRIORITIES.includes(data.priority as never)) {
-        return { error: "Invalid priority" }
-      }
-      updateData.priority = data.priority
-      updateData.priorityRank = priorityRankOf(data.priority)
-    }
-
-    if (data.dueDate !== undefined) {
-      // An empty string is an explicit "clear". A non-empty value that fails to
-      // parse (e.g. an out-of-range or non-ISO date the AI rendered) must NOT
-      // silently wipe the existing date — leave it untouched in that case.
-      if (data.dueDate === "") {
-        updateData.dueDate = null
-      } else {
-        const parsed = parseDateInput(data.dueDate)
-        if (parsed) updateData.dueDate = parsed
-      }
-    }
-    if (data.startDate !== undefined) {
-      if (data.startDate === "") {
-        updateData.startDate = null
-      } else {
-        const parsed = parseDateInput(data.startDate)
-        if (parsed) updateData.startDate = parsed
-      }
-    }
-    if (data.isAllDay !== undefined) updateData.isAllDay = data.isAllDay
-    // Estimates: null clears; a positive integer sets; anything else (0, negative,
-    // non-int) is ignored so a bad value can't reach the column (the create path
-    // enforces the same via zod .int().positive()).
-    if (data.timeEstimateMin !== undefined) {
-      const v = normalizeEstimate(data.timeEstimateMin)
-      if (v !== undefined) updateData.timeEstimateMin = v
-    }
-    if (data.estimatedPomos !== undefined) {
-      const v = normalizeEstimate(data.estimatedPomos)
-      if (v !== undefined) updateData.estimatedPomos = v
-    }
-
-    if (data.parentTaskId !== undefined) {
-      if (data.parentTaskId === null) {
-        updateData.parentTaskId = null
-      } else if (data.parentTaskId === id) {
-        return { error: "A task cannot be its own parent" }
-      } else {
-        const parent = await prisma.task.findFirst({
-          where: { id: data.parentTaskId, userId: session.user.id },
-          select: { id: true },
-        })
-        if (!parent) {
-          return { error: "Parent task not found" }
-        }
-        updateData.parentTaskId = data.parentTaskId
-      }
-    }
-
-    if (data.listId !== undefined) {
-      if (data.listId === null) {
-        updateData.listId = null
-      } else {
-        const list = await prisma.list.findFirst({
-          where: { id: data.listId, userId: session.user.id },
-          select: { id: true },
-        })
-        if (!list) {
-          return { error: "List not found" }
-        }
-        updateData.listId = data.listId
-      }
-    }
-
-    if (data.goalId !== undefined) {
-      if (data.goalId === null) {
-        updateData.goalId = null
-      } else {
-        const goal = await prisma.goal.findFirst({
-          where: { id: data.goalId, userId: session.user.id },
-          select: { id: true },
-        })
-        if (!goal) {
-          return { error: "Goal not found" }
-        }
-        updateData.goalId = data.goalId
-      }
-    }
-
-    if (data.tags !== undefined) {
-      // Replace the full tag set: clear existing joins, then connect/create.
-      updateData.tags = {
-        deleteMany: {},
-        create: taskService.tagCreateInput(data.tags, session.user.id),
-      }
-    }
-
-    // After all else, because the series goes by the date that the task has now.
-    const { dueDate, startDate } = { ...existingTask, ...updateData }
-    if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
-    Object.assign(updateData, taskService.putOff(existingTask, dueDate, startOfDay((await userClock()).now)))
-    const reminders = taskService.reminderChanges(
-      existingTask.reminders ?? [], data.reminders, existingTask.dueDate, dueDate, session.user.id,
-    )
-    if (reminders) updateData.reminders = reminders
-    const recurrenceId = await writeRule(
-      session.user.id, existingTask, recurrenceSchema.parse(data.recurrence), dueDate ?? startDate,
-    )
-    if (recurrenceId !== undefined) updateData.recurrenceId = recurrenceId
-
-    const task = await prisma.task.update({
-      where: { id },
-      data: updateData,
-    })
-
-    if (recurrenceId === null) {
-      await prisma.recurrenceRule.delete({ where: { id: existingTask.recurrenceId! } }).catch(() => {})
-    }
-
     tasksChanged()
-
     return { success: true, task }
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Failed to update task" }
@@ -388,8 +139,7 @@ export async function completeTask(id: string, on?: string) {
   try {
     const { recurred, before, task } = await taskService.completeTask(session.user.id, id, on)
     tasksChanged()
-    // `next` by its name: the midnight that is kept here is another day elsewhere.
-    return { success: true, recurred, before, next: before && localDayKey(before.rolledTo.dueDate), task }
+    return { success: true, recurred, before, next: nextDay(before), task }
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Failed to complete task" }
   }
@@ -589,9 +339,6 @@ export async function reorderTask(data: {
     return { error: "Unauthorized" }
   }
 
-  // Task.status is an unconstrained String column and this is a public action, so
-  // an unvalidated newStatus would write an arbitrary value that no view groups or
-  // renders. The mobile API's reorderTask already enforced this via zod.
   if (!TASK_STATUSES.includes(data.newStatus as never)) {
     return { error: "Invalid status" }
   }
@@ -600,39 +347,11 @@ export async function reorderTask(data: {
   }
 
   try {
-    // Verify task ownership
-    const existingTask = await prisma.task.findFirst({
-      where: { id: data.id, userId: session.user.id },
-    })
-
-    if (!existingTask) {
-      return { error: "Task not found" }
-    }
-
-    // Dropping it in Completed finishes it, see renumberTasks. If that rolled it
-    // forward, it is back in To Do, where this position means nothing.
-    if (data.newStatus === "completed" && existingTask.status !== "completed") {
-      const completed = await completeTask(data.id)
-      if (completed.error || completed.recurred) return completed
-    }
-
-    // Update the task with new status and order. Keep completedAt in sync when
-    // a drag moves a card into (or out of) a terminal column.
-    const task = await prisma.task.update({
-      where: { id: data.id },
-      data: {
-        status: data.newStatus,
-        order: data.newOrder,
-        completedAt: isTerminalStatus(data.newStatus)
-          ? existingTask.completedAt ?? new Date()
-          : null,
-      },
-    })
-
+    const { recurred, before, task } = await taskService.reorderTask(session.user.id, data)
     tasksChanged()
-
-    return { success: true, task }
+    return { success: true, recurred, before, next: nextDay(before), task }
   } catch (error) {
+    if (error instanceof ApiError) return { error: error.message }
     console.error("[reorderTask] Error:", error)
     return { error: "Failed to reorder task" }
   }
