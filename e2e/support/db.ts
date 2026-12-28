@@ -37,11 +37,42 @@ export async function readColumn(status = "todo"): Promise<[string, number][]> {
   return rows.map((r) => [r.title as string, r.order as number])
 }
 
+/** Every reminder, as "YYYY-MM-DD HH:MM" in UTC — what the dispatcher compares against. */
+export async function readReminders(): Promise<string[]> {
+  // Formatted by Postgres: node-pg would read a zone-less column in this
+  // machine's zone, which is the very mistake these tests are about.
+  const { rows } = await db().query(
+    `SELECT to_char("triggerAt", 'YYYY-MM-DD HH24:MI') AS at FROM "Reminder" ORDER BY "triggerAt"`,
+  )
+  return rows.map((r) => r.at as string)
+}
+
+/** Where a repeating task stands: its status, next date, and occurrences done. */
+export async function readSeries(title: string) {
+  const { rows } = await db().query(
+    `SELECT t.status, to_char(t."dueDate", 'YYYY-MM-DD') AS due, r."completedCount" AS done
+       FROM "Task" t JOIN "RecurrenceRule" r ON r.id = t."recurrenceId" WHERE t.title = $1`,
+    [title],
+  )
+  return rows[0] as { status: string; due: string; done: number }
+}
+
+export interface SeedTask {
+  title: string
+  order: number
+  status?: string
+  /** "YYYY-MM-DD" */
+  due?: string
+  repeats?: "daily" | "weekly"
+  /** "YYYY-MM-DD HH:MM" in UTC. */
+  reminder?: string
+}
+
 /**
  * Wipe and reseed. `orders` is applied verbatim so a test can start from a state
  * that would take many drags to reach naturally — notably an exhausted gap.
  */
-export async function seed(tasks: { title: string; order: number }[]) {
+export async function seed(tasks: SeedTask[]) {
   const c = db()
   await c.query('DELETE FROM "TaskTag"')
   await c.query('DELETE FROM "Task"')
@@ -52,10 +83,29 @@ export async function seed(tasks: { title: string; order: number }[]) {
     [E2E_USER_ID, E2E_EMAIL, hashSync(E2E_PASSWORD, 10)],
   )
   for (const [i, t] of tasks.entries()) {
+    const id = `e2e-${t.title.toLowerCase()}`
+    if (t.repeats) {
+      await c.query(
+        `INSERT INTO "RecurrenceRule" (id, "userId", freq, "anchorDate", "updatedAt") VALUES ($1, $2, $3, $4, now())`,
+        [`${id}-rule`, E2E_USER_ID, t.repeats, t.due],
+      )
+    }
+    const status = t.status ?? "todo"
     await c.query(
-      `INSERT INTO "Task" (id, title, status, priority, "priorityRank", "isAllDay", "order", "userId", "createdAt", "updatedAt")
-       VALUES ($1, $2, 'todo', 'medium', 2, true, $3, $4, now() - ($5 || ' seconds')::interval, now())`,
-      [`e2e-${t.title.toLowerCase()}`, t.title, t.order, E2E_USER_ID, String(tasks.length - i)],
+      `INSERT INTO "Task" (id, title, status, priority, "priorityRank", "isAllDay", "order", "userId", "createdAt", "updatedAt",
+                           "dueDate", "recurrenceId", "completedAt")
+       VALUES ($1, $2, $6, 'medium', 2, true, $3, $4, now() - ($5 || ' seconds')::interval, now(),
+               $7, $8, CASE WHEN $6 = 'completed' THEN now() END)`,
+      [
+        id, t.title, t.order, E2E_USER_ID, String(tasks.length - i),
+        status, t.due ?? null, t.repeats ? `${id}-rule` : null,
+      ],
     )
+    if (t.reminder) {
+      await c.query(
+        `INSERT INTO "Reminder" (id, "userId", "taskId", "triggerAt") VALUES ($1, $2, $3, $4)`,
+        [`${id}-reminder`, E2E_USER_ID, id, t.reminder],
+      )
+    }
   }
 }

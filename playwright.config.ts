@@ -51,6 +51,9 @@ export default defineConfig({
       // Without this NextAuth's middleware treats an anonymous caller as signed
       // in on a non-default host, and /auth/signin <-> /dashboard loops forever.
       AUTH_TRUST_HOST: "true",
+      // What the Docker image runs in. On a laptop the server would share the
+      // browser's zone, and a time read in the wrong one would go unnoticed.
+      TZ: "UTC",
     },
   },
 })

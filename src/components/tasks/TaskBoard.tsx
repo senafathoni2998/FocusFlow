@@ -45,8 +45,11 @@ type ColumnDef = (typeof COLUMNS)[number]
 interface TaskBoardProps {
   tasks: Task[]
   onReorder: (id: string, newStatus: string, newOrder: number) => void
-  /** Respace a whole column when the gap between neighbours is exhausted. */
-  onRenumber: (status: string, orderedIds: string[]) => void
+  /**
+   * Respace a whole column when the gap between neighbours is exhausted.
+   * `movedId` is the dropped card, the only one changing status.
+   */
+  onRenumber: (status: string, orderedIds: string[], movedId: string) => void
   onUpdate?: () => void
   /** Enable drag-and-drop reordering (only when the full set is shown). */
   reorderable?: boolean
@@ -241,7 +244,7 @@ export default function TaskBoard({
       if (nextOrder - prevOrder < 2) {
         const ids = tasksInNewStatus.map((t) => t.id)
         ids.splice(newIndex, 0, activeIdStr)
-        onRenumber(newStatus, ids)
+        onRenumber(newStatus, ids, activeIdStr)
         return
       }
 

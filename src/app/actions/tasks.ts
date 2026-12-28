@@ -76,9 +76,9 @@ function tagCreateInput(tagNames: string[] | undefined, userId: string) {
 }
 
 /**
- * Build nested Reminder create input from a list of datetime strings. A bare
- * "YYYY-MM-DDTHH:mm" (from <input type="datetime-local">) parses as local time,
- * which is the instant the user picked; full ISO strings are parsed as-is.
+ * Build nested Reminder create input from a list of ISO instants. Callers must
+ * include the zone ("…Z"): a bare "YYYY-MM-DDTHH:mm" would be read in THIS
+ * process's zone, which is not the user's: see withDraft in TaskReminderFields.
  * Invalid values are dropped and the set is deduped + capped.
  */
 const MAX_REMINDERS_PER_TASK = 20
@@ -689,10 +689,15 @@ export async function getTasks() {
  *
  * The client calls this instead of reorderTask once the neighbouring gap is too
  * small to split, handing over the intended final ORDER of the column. Every id
- * is ownership-checked and every write happens in one transaction, so a partial
- * renumber can't leave the board in a state worse than it started.
+ * is ownership-checked and every position is written in one transaction, so a
+ * partial renumber can't leave the board in a state worse than it started.
+ *
+ * `movedId` is the card that was dropped, and the only one whose status may
+ * change. The rest of the list is this tab's idea of the column: a task reopened
+ * on another device since the page loaded is still in it, and must not be
+ * finished again by somebody moving its neighbour.
  */
-export async function renumberTasks(status: string, orderedIds: string[]) {
+export async function renumberTasks(status: string, orderedIds: string[], movedId: string) {
   const session = await auth()
 
   if (!session?.user?.id) {
@@ -712,6 +717,9 @@ export async function renumberTasks(status: string, orderedIds: string[]) {
   if (new Set(orderedIds).size !== orderedIds.length) {
     return { error: "Duplicate task in order" }
   }
+  if (!orderedIds.includes(movedId)) {
+    return { error: "Task not found" }
+  }
 
   try {
     // Every id must belong to the caller. Counting the owned rows is enough:
@@ -719,24 +727,46 @@ export async function renumberTasks(status: string, orderedIds: string[]) {
     // exactly the caller's.
     const owned = await prisma.task.findMany({
       where: { id: { in: orderedIds }, userId: session.user.id },
-      select: { id: true },
+      select: { id: true, status: true, completedAt: true },
     })
     if (owned.length !== orderedIds.length) {
       return { error: "Task not found" }
     }
 
+    const positions = new Map(orderedIds.map((id, index) => [id, index * ORDER_STEP]))
+    let statusChange: { status?: string; completedAt?: Date | null } = {}
+
+    const moved = owned.find((t) => t.id === movedId)
+    if (moved && moved.status !== status) {
+      if (status === "completed") {
+        // Finishing a task is more than a label: a recurring one has to roll
+        // forward. completeTask owns that rule, so the card goes through it.
+        const completed = await completeTask(movedId)
+        if (completed.error) return { error: completed.error }
+        // It is back in To Do with its next date, where a position in this
+        // column means nothing.
+        if (completed.recurred) positions.delete(movedId)
+      } else {
+        statusChange = {
+          status,
+          completedAt: isTerminalStatus(status) ? moved.completedAt ?? new Date() : null,
+        }
+      }
+    }
+
     await prisma.$transaction(
-      orderedIds.map((id, index) =>
+      Array.from(positions, ([id, order]) =>
         prisma.task.update({
           where: { id },
-          data: { status, order: index * ORDER_STEP },
+          data: { order, ...(id === movedId ? statusChange : {}) },
         })
       )
     )
 
     revalidatePath("/tasks")
     revalidatePath("/dashboard")
-    return { success: true, count: orderedIds.length }
+    revalidatePath("/goals")
+    return { success: true, count: positions.size }
   } catch (error) {
     console.error("[renumberTasks] Error:", error)
     return { error: "Failed to reorder tasks" }

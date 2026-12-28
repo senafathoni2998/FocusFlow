@@ -2,7 +2,7 @@ import NextAuth from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import { compare } from "bcryptjs"
 import { findUserByEmail, normalizeEmail } from "./email"
-import { clientKey, rateLimit, LOGIN_LIMIT } from "./rateLimit"
+import { clearRateLimit, clientKey, rateLimit, refundRateLimit, LOGIN_LIMIT } from "./rateLimit"
 import { z } from "zod"
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -25,9 +25,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // keeps the response identical to a wrong password, so the limiter can't
         // be used to probe which accounts exist — and the caller simply sees the
         // normal "invalid credentials" path until the window resets.
-        const ip = request instanceof Request ? clientKey(request) : "unknown"
-        if (!rateLimit(`login:ip:${ip}`, LOGIN_LIMIT).allowed) return null
-        if (!rateLimit(`login:acct:${normalizeEmail(email)}`, LOGIN_LIMIT).allowed) return null
+        const ipKey = `login:ip:${request instanceof Request ? clientKey(request) : "unknown"}`
+        const acctKey = `login:acct:${normalizeEmail(email)}`
+        if (!rateLimit(ipKey, LOGIN_LIMIT).allowed) return null
+        if (!rateLimit(acctKey, LOGIN_LIMIT).allowed) return null
 
         // Case-insensitive: the address the user types is not guaranteed to match
         // the case stored at signup.
@@ -37,6 +38,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         const passwordsMatch = await compare(password, user.password)
         if (!passwordsMatch) return null
+
+        // A sign-in that worked does not count here. It used to, so the owner's
+        // own sign-ins plus a few of a stranger's guesses locked them out with
+        // the right password. The IP gets back this one attempt and no more, or
+        // a host could wipe its record by signing in to an account of its own.
+        refundRateLimit(ipKey)
+        clearRateLimit(acctKey)
 
         return { id: user.id, email: user.email, name: user.name }
       }

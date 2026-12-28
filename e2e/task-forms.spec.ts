@@ -1,0 +1,63 @@
+import { test, expect } from "@playwright/test"
+import { closeDb, readReminders, seed } from "./support/db"
+import { signIn } from "./support/board"
+
+/**
+ * The task forms, where what matters is out of a unit test's reach: a browser in
+ * one time zone talking to a server in another, and whether a dialog fits a
+ * real screen.
+ */
+
+test.afterAll(async () => {
+  await closeDb()
+})
+
+test.describe("reminders, for someone in Jakarta (UTC+7)", () => {
+  // Tall, so that what fits on a laptop is the other describe's business.
+  test.use({ timezoneId: "Asia/Jakarta", viewport: { width: 1280, height: 1200 } })
+
+  test("saving a task without touching it leaves its reminder where it was", async ({ page }) => {
+    await seed([{ title: "ALPHA", order: 10, reminder: "2026-12-30 02:00" }]) // 09:00 in Jakarta
+    await signIn(page)
+    await page.goto("/tasks")
+
+    for (let save = 1; save <= 2; save++) {
+      await page.getByRole("button", { name: "Edit", exact: true }).click()
+      await page.getByRole("button", { name: "Save Changes", exact: true }).click()
+      await expect(page.getByRole("heading", { name: "Edit Task" })).toBeHidden()
+      expect(await readReminders(), `after save ${save}`).toEqual(["2026-12-30 02:00"])
+    }
+  })
+
+  test("a time left in the input is saved, and means what it said", async ({ page }) => {
+    await seed([])
+    await signIn(page)
+    await page.goto("/tasks")
+
+    await page.getByRole("button", { name: "+ New Task" }).click()
+    await page.getByLabel("Title *").fill("Call the bank")
+    await page.getByLabel("Reminder time").fill("2026-12-30T09:00")
+    await page.getByRole("button", { name: "Create Task" }).click()
+    await expect(page.getByRole("heading", { name: "Create New Task" })).toBeHidden()
+
+    expect(await readReminders()).toEqual(["2026-12-30 02:00"])
+  })
+})
+
+test.describe("on a 1366x768 laptop", () => {
+  test.use({ viewport: { width: 1366, height: 768 } })
+
+  test("the whole New Task form can be reached", async ({ page }) => {
+    await seed([])
+    await signIn(page)
+    await page.goto("/tasks")
+    await page.getByRole("button", { name: "+ New Task" }).click()
+
+    // Its title was above the top edge and its buttons below the bottom one,
+    // with nothing to scroll.
+    await expect(page.getByRole("heading", { name: "Create New Task" })).toBeInViewport({ ratio: 1 })
+    const create = page.getByRole("button", { name: "Create Task" })
+    await create.scrollIntoViewIfNeeded()
+    await expect(create).toBeInViewport({ ratio: 1 })
+  })
+})

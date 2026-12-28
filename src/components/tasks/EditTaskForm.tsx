@@ -7,7 +7,7 @@ import { getGoalOptions } from "@/app/actions/goals"
 import type { ListSummary, Task, TagSummary, RecurrenceSummary, ReminderSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
 import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
-import TaskReminderFields from "./TaskReminderFields"
+import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 
 // Helper function to insert markdown around selected text
 const insertMarkdown = (
@@ -81,13 +81,6 @@ const formatMinutes = (mins: number): string => {
   return `${m}m`
 }
 
-// Stored reminder instant -> local "YYYY-MM-DDTHH:mm" for <input type="datetime-local">.
-const toDateTimeLocal = (date: Date | string): string => {
-  const d = new Date(date)
-  const p = (n: number) => String(n).padStart(2, "0")
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
 export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: EditTaskFormProps) {
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description || "")
@@ -106,8 +99,9 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     task.estimatedPomos != null ? String(task.estimatedPomos) : "",
   )
   const [reminders, setReminders] = useState<string[]>(
-    (task.reminders ?? []).map((r) => toDateTimeLocal(r.triggerAt))
+    (task.reminders ?? []).map((r) => new Date(r.triggerAt).toISOString())
   )
+  const [reminderDraft, setReminderDraft] = useState("")
   const [lists, setLists] = useState<ListSummary[]>([])
   const [goals, setGoals] = useState<GoalOption[]>([])
   const [error, setError] = useState("")
@@ -346,7 +340,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
       listId: listId || null,
       goalId: goalId || null,
       tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
-      reminders,
+      reminders: withDraft(reminders, reminderDraft),
       recurrence: recurrence || null,
       timeEstimateMin: timeEstimateMin ? parseInt(timeEstimateMin, 10) : null,
       estimatedPomos: estimatedPomos ? parseInt(estimatedPomos, 10) : null,
@@ -611,7 +605,12 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
         </select>
       </div>
 
-      <TaskReminderFields reminders={reminders} onChange={setReminders} />
+      <TaskReminderFields
+        reminders={reminders}
+        onChange={setReminders}
+        draft={reminderDraft}
+        onDraftChange={setReminderDraft}
+      />
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-2">Subtasks</label>

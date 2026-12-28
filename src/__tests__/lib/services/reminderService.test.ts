@@ -38,6 +38,14 @@ describe("reminderService.getDueReminders", () => {
     expect(where.triggerAt.lte).toEqual(NOW) // future reminders stay hidden
   })
 
+  it("leaves out reminders of tasks that are already finished or given up on", async () => {
+    // Being told to do something that is already done is worse than silence.
+    await getDueReminders("u1")
+
+    const { where } = prisma.reminder.findMany.mock.calls[0][0]
+    expect(where.task).toEqual({ status: { notIn: ["completed", "wont-do"] } })
+  })
+
   it("returns them soonest-first with the parent task's id and title joined in", async () => {
     const rows = [
       { id: "r1", triggerAt: new Date("2026-08-03T09:00:00.000Z"), task: { id: "t1", title: "Ship it" } },

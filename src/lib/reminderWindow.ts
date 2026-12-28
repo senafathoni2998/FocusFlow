@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client"
+import { TERMINAL_STATUSES } from "@/lib/taskConstants"
 
 /**
  * The one definition of "which reminders are due right now".
@@ -16,6 +17,9 @@ import type { Prisma } from "@prisma/client"
  *   - the staleness floor drops reminders that fired long ago. A reminder two
  *     weeks late is not a reminder; delivering it is noise, and it stays
  *     undispatched rather than arriving wrong.
+ *
+ * A reminder whose task is finished or given up on is not due either. It stays
+ * undispatched, so reopening the task the same day brings it back.
  */
 export const DUE_REMINDER_TAKE = 5
 export const DUE_REMINDER_STALE_MS = 24 * 60 * 60 * 1000
@@ -28,5 +32,6 @@ export function dueReminderWhere(
     userId,
     dispatchedAt: null,
     triggerAt: { lte: now, gte: new Date(now.getTime() - DUE_REMINDER_STALE_MS) },
+    task: { status: { notIn: TERMINAL_STATUSES } },
   }
 }

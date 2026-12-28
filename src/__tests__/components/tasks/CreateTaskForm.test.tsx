@@ -12,7 +12,7 @@
  * - onClose callback
  */
 
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import CreateTaskForm from "@/components/tasks/CreateTaskForm"
 
@@ -321,6 +321,58 @@ describe("CreateTaskForm Component", () => {
           reminders: [],
           recurrence: null,
         })
+      })
+    })
+
+    describe("reminders", () => {
+      const pick = (value: string) =>
+        fireEvent.change(screen.getByLabelText("Reminder time"), { target: { value } })
+      const save = async () => {
+        await userEvent.type(screen.getByLabelText(/title \*/i), "Call the bank")
+        await userEvent.click(screen.getByRole("button", { name: "Create Task" }))
+        await waitFor(() => expect(mockCreateTask).toHaveBeenCalledTimes(1))
+        return mockCreateTask.mock.calls[0][0].reminders
+      }
+
+      beforeEach(() => mockCreateTask.mockResolvedValue({ success: true }))
+
+      it("sends the moment that was picked, not zone-less text", async () => {
+        // "2026-12-30T09:00" is a different moment to a server running in UTC,
+        // which is how a reminder typed in Jakarta came to fire at 16:00.
+        render(<CreateTaskForm />)
+        pick("2026-12-30T09:00")
+        await userEvent.click(screen.getByRole("button", { name: "Add reminder" }))
+
+        expect(await save()).toEqual([new Date(2026, 11, 30, 9, 0).toISOString()])
+      })
+
+      it("keeps a time that was typed but never added", async () => {
+        render(<CreateTaskForm />)
+        pick("2026-12-30T09:00")
+
+        expect(await save()).toEqual([new Date(2026, 11, 30, 9, 0).toISOString()])
+        // Left behind, it would be saved again on the next task.
+        await waitFor(() => expect(screen.getByLabelText("Reminder time")).toHaveValue(""))
+      })
+
+      it("refuses a year typed with too many digits, instead of hanging", async () => {
+        // The input accepts it, but it is not a date anything can read.
+        render(<CreateTaskForm />)
+        await userEvent.type(screen.getByLabelText(/title \*/i), "Call the bank")
+        pick("202660-12-30T09:00")
+        await userEvent.click(screen.getByRole("button", { name: "Create Task" }))
+
+        expect(mockCreateTask).not.toHaveBeenCalled()
+        expect(screen.getByRole("button", { name: "Create Task" })).toBeEnabled()
+      })
+
+      it("saves a time once when it was added and then typed again", async () => {
+        render(<CreateTaskForm />)
+        pick("2026-12-30T09:00")
+        await userEvent.click(screen.getByRole("button", { name: "Add reminder" }))
+        pick("2026-12-30T09:00")
+
+        expect(await save()).toEqual([new Date(2026, 11, 30, 9, 0).toISOString()])
       })
     })
   })
