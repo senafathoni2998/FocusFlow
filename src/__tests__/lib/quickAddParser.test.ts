@@ -23,6 +23,8 @@ it.each(shared.cases.map((given) => [given.text, given] as const))("reads: %s", 
     time: given.time,
     minutes: given.minutes,
     repeat: given.repeat,
+    interval: given.interval,
+    byWeekday: given.byWeekday,
     list: given.list,
   })
   if (!given.date) expect(hasDateHint(read.title)).toBe(given.ask ?? false)
@@ -91,11 +93,6 @@ describe("parseQuickAdd", () => {
     const diff = Math.round((startOfDay(d).getTime() - startOfDay(NOW).getTime()) / 86400000)
     expect(diff).toBeGreaterThanOrEqual(0)
     expect(diff).toBeLessThan(7)
-  })
-
-  it("keeps in the title what it can't do, such as every other week", () => {
-    const line = "Take out paper every other monday"
-    expect(parseQuickAdd(line, NOW)).toMatchObject({ title: line, dueDate: ymd(NOW), repeat: undefined })
   })
 
   it("treats a weekday that IS today as today", () => {

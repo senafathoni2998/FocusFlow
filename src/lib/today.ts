@@ -41,6 +41,10 @@ export function planFor(day: string, tasks: Task[]): DayPlan {
   return { overdue, today, done, minutes }
 }
 
+/** Not to be thought of yet on `day`. */
+export const startsLater = (task: Task, day: string) =>
+  !!task.startDate && !isTerminalStatus(task.status) && localDayKey(new Date(task.startDate)) > day
+
 /** Where a task can be put with one tap. */
 export function otherDays(day: string): { label: string; day: string }[] {
   const inDays = (n: number) => localDayKey(addDays(midnight(day), n))

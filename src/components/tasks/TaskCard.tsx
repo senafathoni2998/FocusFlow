@@ -6,10 +6,11 @@ import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
 import { once } from "@/lib/once"
 import { openTask } from "@/lib/openTask"
-import { RECURRENCE_LABELS, type RecurrenceFreq } from "@/lib/recurrence"
+import { recurrenceLabel } from "@/lib/recurrence"
 import { subtaskProgress } from "@/lib/subtasks"
 import { finishTask, reopenTask } from "@/lib/taskActions"
 import { shortDay } from "@/lib/today"
+import NotBefore from "./NotBefore"
 import type { Task } from "@/types/task"
 import FinishButton from "./FinishButton"
 
@@ -59,6 +60,7 @@ export default function TaskCard({ task, subtasks }: { task: Task; subtasks?: Ta
 
         <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-gray-600">
           {task.dueDate && <span>{shortDay(localDayKey(new Date(task.dueDate)))}</span>}
+          <NotBefore task={task} />
           {task.priority !== "none" && (
             <span className={task.priority === "high" ? undefined : "sr-only"}>
               {task.priority[0].toUpperCase() + task.priority.slice(1)} priority
@@ -76,7 +78,7 @@ export default function TaskCard({ task, subtasks }: { task: Task; subtasks?: Ta
               {done}/{total} steps
             </span>
           )}
-          {task.recurrence && <span>{RECURRENCE_LABELS[task.recurrence.freq as RecurrenceFreq] ?? "Repeats"}</span>}
+          {task.recurrence && <span>{recurrenceLabel(task.recurrence)}</span>}
           {(task.reminders?.length ?? 0) > 0 && (
             <span>
               {task.reminders!.length} reminder{task.reminders!.length > 1 && "s"}

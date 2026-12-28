@@ -7,7 +7,7 @@ import { localDayKey } from "@/lib/habitStats"
 import { getSettings } from "@/lib/services/profileService"
 import { focusToday } from "@/lib/services/sessionService"
 import { tasksForToday } from "@/lib/services/taskService"
-import { dayForBrowser, timeForBrowser, userClock } from "@/lib/userClock"
+import { datesForBrowser, timeForBrowser, userClock } from "@/lib/userClock"
 
 export default async function TodayPage() {
   const session = await auth()
@@ -35,7 +35,7 @@ export default async function TodayPage() {
             day={localDayKey(clock.now)}
             tasks={tasks.map((task) => ({
               ...task,
-              dueDate: dayForBrowser(task.dueDate),
+              ...datesForBrowser(task),
               completedAt: timeForBrowser(task.completedAt, clock),
             }))}
             lists={lists}

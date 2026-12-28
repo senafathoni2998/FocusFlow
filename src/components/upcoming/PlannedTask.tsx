@@ -2,10 +2,12 @@
 
 import { useDraggable } from "@dnd-kit/core"
 import { CSS } from "@dnd-kit/utilities"
+import NotBefore from "@/components/tasks/NotBefore"
 import MoveMenu from "@/components/today/MoveMenu"
 import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
 import { openTask } from "@/lib/openTask"
+import { recurrenceLabel } from "@/lib/recurrence"
 import { shortDay } from "@/lib/today"
 import { timeLeft } from "@/lib/week"
 import type { Task } from "@/types/task"
@@ -49,7 +51,8 @@ export default function PlannedTask({ task, today, was, onMove }: PlannedTaskPro
         {day && day < today && <span className="text-danger-700">{shortDay(day)}</span>}
         <span>{minutes === null ? "No time yet" : `${formatMinutes(minutes)}${minutes < task.timeEstimateMin! ? " left" : ""}`}</span>
         {task.priority === "high" && <span>High priority</span>}
-        {task.recurrence && <span>Repeats</span>}
+        {task.recurrence && <span>{recurrenceLabel(task.recurrence)}</span>}
+        <NotBefore task={task} />
         {was && <span className="text-primary-700">{was}</span>}
       </p>
     </li>

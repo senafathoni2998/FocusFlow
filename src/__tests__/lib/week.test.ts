@@ -126,6 +126,12 @@ describe("arranging", () => {
     ).toEqual({ urgent: MON, idea: TUE, long: WED })
   })
 
+  it("does not put a task before the day it can start", () => {
+    expect(
+      moves([task("part to come", null, 60, { startDate: `${THU}T00:00` }), task("late start", MON, 200, { startDate: `${WED}T00:00` })]),
+    ).toEqual({ "part to come": THU })
+  })
+
   it("does not guess how long something takes", () => {
     expect(moves([task("idea", null, null), task("spent", null, 30, { actualMin: 30 })])).toEqual({})
   })

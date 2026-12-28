@@ -624,7 +624,7 @@ describe("Task Actions", () => {
         userId: "user-123",
         dueDate: new Date(2026, 0, 31),
         recurrenceId: "r1",
-        recurrence: { freq: "daily" },
+        recurrence: { id: "r1", freq: "daily" },
       })
       mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
 
@@ -632,7 +632,7 @@ describe("Task Actions", () => {
 
       expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
-        data: { freq: "monthly", anchorDate: new Date(2026, 0, 31), completedCount: 0 },
+        data: expect.objectContaining({ freq: "monthly", anchorDate: new Date(2026, 0, 31), completedCount: 0 }),
       })
     })
 
@@ -643,7 +643,7 @@ describe("Task Actions", () => {
         userId: "user-123",
         dueDate: new Date(2026, 0, 15),
         recurrenceId: "r1",
-        recurrence: { freq: "monthly" },
+        recurrence: { id: "r1", freq: "monthly" },
       })
       mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
 
@@ -651,7 +651,7 @@ describe("Task Actions", () => {
 
       expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
-        data: { freq: "monthly", anchorDate: new Date(2026, 0, 25), completedCount: 0 },
+        data: expect.objectContaining({ freq: "monthly", anchorDate: new Date(2026, 0, 25), completedCount: 0 }),
       })
     })
 
@@ -663,7 +663,7 @@ describe("Task Actions", () => {
           userId: "user-123",
           dueDate: new Date(2026, 3, 30),
           recurrenceId: "r1",
-          recurrence: { freq: "monthly" }, // since January 31st, says its anchor
+          recurrence: { id: "r1", freq: "monthly" }, // since January 31st, says its anchor
         })
         mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
       })
@@ -673,7 +673,7 @@ describe("Task Actions", () => {
         await updateTask("task-1", { dueDate: "2026-04-15" })
         expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
           where: { id: "r1" },
-          data: { freq: "monthly", anchorDate: new Date(2026, 3, 15), completedCount: 0 },
+          data: expect.objectContaining({ freq: "monthly", anchorDate: new Date(2026, 3, 15), completedCount: 0 }),
         })
       })
 
@@ -694,7 +694,7 @@ describe("Task Actions", () => {
         await updateTask("task-1", { title: "Pay the rent" })
         expect(mockPrisma.recurrenceRule.delete).not.toHaveBeenCalled()
 
-        await updateTask("task-1", { recurrence: "none" })
+        await updateTask("task-1", { recurrence: null })
         expect(mockPrisma.recurrenceRule.delete).toHaveBeenCalledWith({ where: { id: "r1" } })
       })
     })
@@ -1103,7 +1103,7 @@ describe("Task Actions", () => {
     describe("in the Completed column", () => {
       const doneAt = new Date(2026, 6, 1)
       const recurrence = {
-        id: "r1", freq: "daily", interval: 1, anchorMode: "due",
+        id: "r1", freq: "weekly", interval: 1, anchorMode: "due",
         completedCount: 0, count: null, until: null, byWeekday: [],
       }
       const drop = async (task: object) => {
@@ -1139,7 +1139,7 @@ describe("Task Actions", () => {
         })
         expect(result).toMatchObject({ success: true, recurred: true })
         expect(written).toEqual([
-          { dueDate: new Date(2026, 6, 16), startDate: null, status: "todo", completedAt: null },
+          { dueDate: new Date(2026, 6, 22), startDate: null, status: "todo", completedAt: null },
         ])
       })
 
@@ -1216,7 +1216,7 @@ describe("Task Actions", () => {
           startDate: null,
           reminders: [],
           recurrence: {
-            id: "r1", freq: "daily", interval: 1, anchorMode: "due",
+            id: "r1", freq: "weekly", interval: 1, anchorMode: "due",
             completedCount: 0, count: null, until: null, byWeekday: [],
           },
         })
@@ -1225,7 +1225,7 @@ describe("Task Actions", () => {
 
         // One write: the roll. No position in a column it is no longer in.
         expect(writesTo("b")).toEqual([
-          { dueDate: new Date(2026, 6, 16), startDate: null, status: "todo", completedAt: null },
+          { dueDate: new Date(2026, 6, 22), startDate: null, status: "todo", completedAt: null },
         ])
         expect(writesTo("a")).toEqual([{ order: 0 }])
         expect(writesTo("c")).toEqual([{ order: 20 }])
@@ -1379,7 +1379,7 @@ describe("Task Actions", () => {
         startDate: null,
         recurrence: {
           id: "r1",
-          freq: "daily",
+          freq: "weekly",
           interval: 1,
           anchorMode: "due",
           completedCount: 0,
@@ -1399,7 +1399,7 @@ describe("Task Actions", () => {
           data: expect.objectContaining({
             status: "todo",
             completedAt: null,
-            dueDate: new Date(2026, 6, 16),
+            dueDate: new Date(2026, 6, 22),
           }),
         })
       )
@@ -1419,9 +1419,9 @@ describe("Task Actions", () => {
         before: {
           dueDate: new Date(2026, 6, 15),
           completedCount: 0,
-          rolledTo: { dueDate: new Date(2026, 6, 16), completedCount: 1 },
+          rolledTo: { dueDate: new Date(2026, 6, 22), completedCount: 1 },
         },
-        next: "2026-07-16",
+        next: "2026-07-22",
       })
       expect(mockRevalidatePath).toHaveBeenCalledWith("/today")
     })

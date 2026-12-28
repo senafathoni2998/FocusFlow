@@ -1,5 +1,5 @@
 import { formatMinutes } from "@/lib/duration"
-import { longDay, otherDays, planFor, shortDay } from "@/lib/today"
+import { longDay, otherDays, planFor, shortDay, startsLater } from "@/lib/today"
 import type { Task } from "@/types/task"
 
 const DAY = "2026-12-28" // a Monday
@@ -70,4 +70,13 @@ it("names a day", () => {
 
 it.each([[0, "0m"], [45, "45m"], [60, "1h"], [190, "3h 10m"]])("says %i minutes as %s", (minutes, said) => {
   expect(formatMinutes(minutes)).toBe(said)
+})
+
+it("knows what can't be started yet: not what can from today on, nor what is done", () => {
+  const starts = (day: string | null, status = "todo") =>
+    startsLater(task("x", { status, startDate: day && `${day}T00:00` }), DAY)
+  expect(starts("2026-12-29")).toBe(true)
+  expect(starts(DAY)).toBe(false)
+  expect(starts(null)).toBe(false)
+  expect(starts("2026-12-29", "completed")).toBe(false)
 })

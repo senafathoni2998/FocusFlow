@@ -3,7 +3,7 @@
 import FinishButton from "@/components/tasks/FinishButton"
 import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
-import { RECURRENCE_LABELS, type RecurrenceFreq } from "@/lib/recurrence"
+import { recurrenceLabel } from "@/lib/recurrence"
 import { subtaskProgress } from "@/lib/subtasks"
 import { once } from "@/lib/once"
 import { openTask } from "@/lib/openTask"
@@ -29,7 +29,6 @@ interface TodayTaskProps {
 export default function TodayTask({ task, steps, list, today, onFinish, onMove }: TodayTaskProps) {
   const { done, total } = subtaskProgress(steps)
   const day = localDayKey(new Date(task.dueDate!))
-  const freq = task.recurrence?.freq as RecurrenceFreq | undefined
 
   return (
     <li className="flex items-start gap-1 pl-1 pr-2 py-1">
@@ -58,12 +57,12 @@ export default function TodayTask({ task, steps, list, today, onFinish, onMove }
               {done}/{total} steps
             </span>
           )}
-          {freq && <span>{RECURRENCE_LABELS[freq] ?? "Repeats"}</span>}
+          {task.recurrence && <span>{recurrenceLabel(task.recurrence)}</span>}
           {list && <span className="truncate">{list}</span>}
         </p>
       </div>
 
-      <MoveMenu title={task.title} day={day} today={today} repeats={!!freq} onMove={onMove} />
+      <MoveMenu title={task.title} day={day} today={today} repeats={!!task.recurrence} onMove={onMove} />
     </li>
   )
 }

@@ -4,7 +4,8 @@ import { useState, useRef } from "react"
 import { createTask } from "@/app/actions/tasks"
 import type { ListSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
-import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
+import type { Repeat } from "@/lib/recurrence"
+import RepeatFields from "./RepeatFields"
 import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
 import FormError from "@/components/ui/FormError"
@@ -57,7 +58,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
   const [listId, setListId] = useState(defaultListId)
   const [goalId, setGoalId] = useState("")
   const [tags, setTags] = useState("")
-  const [recurrence, setRecurrence] = useState("")
+  const [repeat, setRepeat] = useState<Repeat | null>(null)
   const [reminders, setReminders] = useState<string[]>([])
   const [reminderDraft, setReminderDraft] = useState("")
   const [timeEstimateMin, setTimeEstimateMin] = useState("")
@@ -67,7 +68,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
   const stillHere = useStillHere()
   useUnsaved({
-    title, description, priority, dueDate, listId, goalId, tags, recurrence, reminders, reminderDraft,
+    title, description, priority, dueDate, listId, goalId, tags, repeat, reminders, reminderDraft,
     timeEstimateMin, estimatedPomos,
   })
 
@@ -101,7 +102,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       goalId: goalId || undefined,
       tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
       reminders: withDraft(reminders, reminderDraft),
-      recurrence: recurrence || null,
+      recurrence: repeat,
       timeEstimateMin: timeEstimateMin ? parseInt(timeEstimateMin, 10) : undefined,
       estimatedPomos: estimatedPomos ? parseInt(estimatedPomos, 10) : undefined,
     }))
@@ -117,7 +118,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       setListId(defaultListId)
       setGoalId("")
       setTags("")
-      setRecurrence("")
+      setRepeat(null)
       setReminders([])
       setReminderDraft("")
       setTimeEstimateMin("")
@@ -284,19 +285,16 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
         <label htmlFor="recurrence" className="block text-sm font-medium text-gray-700 mb-2">
           Repeat
         </label>
-        <select
+        <RepeatFields
           id="recurrence"
-          value={recurrence}
-          onChange={(e) => setRecurrence(e.target.value)}
+          value={repeat}
+          day={dueDate}
+          onChange={(next, day) => {
+            setRepeat(next)
+            setDueDate(day)
+          }}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700"
-        >
-          <option value="">Does not repeat</option>
-          {RECURRENCE_FREQS.map((f) => (
-            <option key={f} value={f}>
-              {RECURRENCE_LABELS[f]}
-            </option>
-          ))}
-        </select>
+        />
       </div>
 
       <TaskReminderFields

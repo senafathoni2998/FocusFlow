@@ -5,7 +5,7 @@ import { updateTask } from "@/app/actions/tasks"
 import { useAutosave } from "@/hooks/useAutosave"
 import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
-import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
+import { repeatOf, simply, type Repeat } from "@/lib/recurrence"
 import { finishTask, removeTask } from "@/lib/taskActions"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 import { otherDays } from "@/lib/today"
@@ -14,6 +14,7 @@ import SaveState from "@/components/ui/SaveState"
 import type { GoalOption } from "@/types/goal"
 import type { ListSummary, Task } from "@/types/task"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
+import RepeatFields from "./RepeatFields"
 import TaskSteps from "./TaskSteps"
 
 export interface LoadedTask {
@@ -96,7 +97,8 @@ export default function TaskDetails({
   const [tags, setTags] = useState((task.tags ?? []).map((t) => t.name).join(", "))
   /** Without the one that is being typed, or "wo" and "wor" would become tags on the way to "work". */
   const [wholeTags, setWholeTags] = useState(tags)
-  const [recurrence, setRecurrence] = useState(task.recurrence?.freq ?? "")
+  const [repeat, setRepeat] = useState(() => repeatOf(task.recurrence))
+  const [startDate, setStartDate] = useState(dayOf(task.startDate))
   const [timeEstimateMin, setTimeEstimateMin] = useState(String(task.timeEstimateMin ?? ""))
   const [estimatedPomos, setEstimatedPomos] = useState(String(task.estimatedPomos ?? ""))
   const [reminders, setReminders] = useState(
@@ -105,8 +107,12 @@ export default function TaskDetails({
   const [reminderDraft, setReminderDraft] = useState("")
   const [busy, setBusy] = useState(false)
 
+  // The last ones that make sense. What repeats has a date, and starts before it is due.
   const wholeDay = useRef(dueDate)
-  if (isWhole(dueDate)) wholeDay.current = dueDate
+  if (isWhole(dueDate) && (dueDate || !repeat)) wholeDay.current = dueDate
+  const wholeStart = useRef(startDate)
+  const startsTooLate = !!startDate && !!dueDate && startDate > dueDate
+  if (isWhole(startDate) && !startsTooLate) wholeStart.current = startDate
 
   const saving = useAutosave(
     {
@@ -115,10 +121,11 @@ export default function TaskDetails({
       status,
       priority,
       dueDate: wholeDay.current,
+      startDate: wholeStart.current,
       listId: listId || null,
       goalId: goalId || null,
       tags: names(wholeTags),
-      recurrence: recurrence || null,
+      recurrence: repeat,
       timeEstimateMin: minutes(timeEstimateMin),
       estimatedPomos: minutes(estimatedPomos),
       reminders,
@@ -189,7 +196,19 @@ export default function TaskDetails({
         </button>
       </div>
 
-      <SaveState {...saving} wrong={title.trim() ? "" : "A task needs a title."} className="px-5" />
+      <SaveState
+        {...saving}
+        wrong={
+          !title.trim()
+            ? "A task needs a title."
+            : repeat && !dueDate
+              ? "A task that repeats needs a date."
+              : startsTooLate
+                ? "It can't start after it is due."
+                : ""
+        }
+        className="px-5"
+      />
 
       <div className="flex-1 overflow-y-auto px-5 pt-2 pb-6 space-y-6">
         <TaskSteps task={task} steps={steps} asked={asked} onChanged={onStepsChanged} settle={addTyped} />
@@ -204,7 +223,7 @@ export default function TaskDetails({
           </Row>
           <div className="flex flex-wrap gap-2 pl-[7.25rem]">
             {[...otherDays(localDayKey(new Date())), { label: "No date", day: "" }]
-              .filter(({ day }) => day !== dueDate)
+              .filter(({ day }) => day !== dueDate && (day || !repeat))
               .map(({ label, day }) => (
                 <button
                   key={label}
@@ -219,16 +238,32 @@ export default function TaskDetails({
 
           <Row label="Repeat">
             {(id) => (
-              <select id={id} value={recurrence} onChange={(e) => setRecurrence(e.target.value)} className={FIELD}>
-                <option value="">Does not repeat</option>
-                {RECURRENCE_FREQS.map((f) => (
-                  <option key={f} value={f}>
-                    {RECURRENCE_LABELS[f]}
-                  </option>
-                ))}
-              </select>
+              <RepeatFields
+                id={id}
+                value={repeat}
+                day={isWhole(dueDate) ? dueDate : wholeDay.current}
+                onChange={(next, day) => {
+                  setRepeat(next)
+                  setDueDate(day)
+                }}
+                className={FIELD}
+              />
             )}
           </Row>
+          <Row label="Not before">
+            {(id) => (
+              <input
+                id={id}
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className={FIELD}
+              />
+            )}
+          </Row>
+          {startDate > localDayKey(new Date()) && !startsTooLate && (
+            <p className="pl-[7.25rem] text-xs text-gray-600">Until then it is left out of your tasks.</p>
+          )}
         </div>
 
         <div
@@ -369,7 +404,7 @@ export default function TaskDetails({
         <AskAI
           taskId={task.id}
           tags={names(tags)}
-          fields={{ title, description, priority, dueDate, listId, goalId, tags, recurrence }}
+          fields={{ title, description, priority, dueDate, listId, goalId, tags, recurrence: repeat }}
           set={(fields) => {
             if (fields.title !== undefined) setTitle(fields.title)
             if (fields.description !== undefined) setDescription(fields.description)
@@ -377,7 +412,7 @@ export default function TaskDetails({
             if (fields.dueDate !== undefined) setDueDate(fields.dueDate)
             if (fields.listId !== undefined) setListId(fields.listId)
             if (fields.goalId !== undefined) setGoalId(fields.goalId)
-            if (fields.recurrence !== undefined) setRecurrence(fields.recurrence)
+            if (fields.recurrence !== undefined) setRepeat(fields.recurrence)
             if (fields.tags !== undefined) {
               setTags(fields.tags)
               setWholeTags(fields.tags)
@@ -442,10 +477,9 @@ function Notes({ text, onChange }: { text: string; onChange: (text: string) => v
   )
 }
 
-type Fields = Record<
-  "title" | "description" | "priority" | "dueDate" | "listId" | "goalId" | "tags" | "recurrence",
-  string
->
+type Fields = Record<"title" | "description" | "priority" | "dueDate" | "listId" | "goalId" | "tags", string> & {
+  recurrence: Repeat | null
+}
 
 const SAID: Record<keyof Fields, string> = {
   title: "Title",
@@ -495,7 +529,9 @@ function AskAI({
       const next: Partial<Fields> = {}
       for (const key of Object.keys(SAID) as (keyof Fields)[]) {
         const value = data.changes?.[key]
-        if (value !== undefined) next[key] = Array.isArray(value) ? value.join(", ") : value ?? ""
+        if (value === undefined) continue
+        if (key === "recurrence") next.recurrence = value ? simply(value) : null
+        else next[key] = Array.isArray(value) ? value.join(", ") : value ?? ""
       }
       const keys = Object.keys(next) as (keyof Fields)[]
       if (keys.length === 0) {

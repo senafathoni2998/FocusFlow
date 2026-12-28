@@ -8,7 +8,7 @@ import * as taskService from "@/lib/services/taskService"
 import * as trashService from "@/lib/services/trashService"
 import { getLists } from "@/app/actions/lists"
 import { getGoalOptions } from "@/app/actions/goals"
-import { dayForBrowser } from "@/lib/userClock"
+import { datesForBrowser, dayForBrowser } from "@/lib/userClock"
 import { z } from "zod"
 import {
   TASK_STATUSES,
@@ -17,39 +17,10 @@ import {
   isTerminalStatus,
   ORDER_STEP,
 } from "@/lib/taskConstants"
-import { isRecurrenceFreq } from "@/lib/recurrence"
+import type { Repeat } from "@/lib/recurrence"
+import { parseDateInput } from "@/lib/dateInput"
+import { NEW_TASK, recurrenceSchema, writeRule } from "@/lib/services/recurrenceService"
 import { localDayKey } from "@/lib/habitStats"
-
-/**
- * Parse a date input into a Date anchored at LOCAL midnight.
- *
- * `<input type="date">` and the AI both send bare `YYYY-MM-DD` strings.
- * `new Date("YYYY-MM-DD")` parses as UTC midnight, which shifts the day
- * backwards in negative-offset timezones. Building from parts preserves the
- * calendar day the user picked. Full ISO strings (with a time) are parsed as-is.
- */
-function parseDateInput(input?: string | null): Date | null {
-  if (!input) return null
-  const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input)
-  if (bare) {
-    const year = Number(bare[1])
-    const month = Number(bare[2])
-    const day = Number(bare[3])
-    const d = new Date(year, month - 1, day)
-    // Reject out-of-range values that JS would silently roll over
-    // (e.g. "2024-13-45"); the components must round-trip exactly.
-    if (
-      d.getFullYear() !== year ||
-      d.getMonth() !== month - 1 ||
-      d.getDate() !== day
-    ) {
-      return null
-    }
-    return d
-  }
-  const d = new Date(input)
-  return isNaN(d.getTime()) ? null : d
-}
 
 /**
  * Normalize an estimate field for an update: `null` clears it, a positive integer
@@ -80,7 +51,7 @@ const taskSchema = z.object({
   goalId: z.string().nullable().optional(),
   tags: z.array(z.string()).optional(),
   reminders: z.array(z.string()).max(100).optional(),
-  recurrence: z.enum(["daily", "weekly", "monthly", "yearly"]).nullable().optional(),
+  recurrence: recurrenceSchema,
 })
 
 export async function createTask(data: {
@@ -97,7 +68,7 @@ export async function createTask(data: {
   goalId?: string | null
   tags?: string[]
   reminders?: string[]
-  recurrence?: string | null
+  recurrence?: Repeat | string | null
 }) {
   const session = await auth()
 
@@ -167,23 +138,10 @@ export async function createTask(data: {
     const tagInput = taskService.tagCreateInput(validated.tags, session.user.id)
     const reminderInput = taskService.reminderCreateInput(validated.reminders, session.user.id)
 
-    // Create the recurrence rule up front (if any) and link it by scalar id, so
-    // the Task create stays in Prisma's "unchecked" (scalar FK) form.
-    let recurrenceId: string | undefined
-    if (isRecurrenceFreq(validated.recurrence)) {
-      const rule = await prisma.recurrenceRule.create({
-        data: {
-          freq: validated.recurrence,
-          interval: 1,
-          anchorMode: "due",
-          // The first occurrence's date, so monthly/yearly rolls don't drift.
-          anchorDate:
-            parseDateInput(validated.dueDate) ?? parseDateInput(validated.startDate) ?? undefined,
-          userId: session.user.id,
-        },
-      })
-      recurrenceId = rule.id
-    }
+    const dueDate = parseDateInput(validated.dueDate)
+    const startDate = parseDateInput(validated.startDate)
+    // Linked by scalar id, so the Task create stays in Prisma's "unchecked" form.
+    const recurrenceId = await writeRule(session.user.id, NEW_TASK, validated.recurrence, dueDate ?? startDate)
 
     const task = await prisma.task.create({
       data: {
@@ -191,8 +149,8 @@ export async function createTask(data: {
         description: validated.description,
         priority: validated.priority,
         priorityRank: priorityRankOf(validated.priority),
-        dueDate: parseDateInput(validated.dueDate),
-        startDate: parseDateInput(validated.startDate),
+        dueDate,
+        startDate,
         isAllDay: validated.isAllDay ?? true,
         timeEstimateMin: validated.timeEstimateMin,
         estimatedPomos: validated.estimatedPomos,
@@ -235,7 +193,7 @@ export async function updateTask(
     goalId?: string | null
     tags?: string[]
     reminders?: string[]
-    recurrence?: string | null
+    recurrence?: Repeat | string | null
   }
 ) {
   const session = await auth()
@@ -251,7 +209,7 @@ export async function updateTask(
       where: { id, userId: session.user.id },
       include: {
         reminders: { select: { id: true, triggerAt: true } },
-        recurrence: { select: { freq: true } },
+        recurrence: true,
       },
     })
 
@@ -393,48 +351,20 @@ export async function updateTask(
       if (toDeleteIds.length || toCreate.length) updateData.reminders = reminderWrite
     }
 
-    // Recurrence handled via scalar recurrenceId + separate rule queries, so the
-    // update stays in the unchecked (scalar FK) form alongside listId/tags.
-    let ruleToDelete: string | null = null
-    // Also when only the date was changed: the rule goes by it.
-    const freq = data.recurrence === undefined ? existingTask.recurrence?.freq : data.recurrence
-    if (isRecurrenceFreq(freq)) {
-      // Anchor to the task's (possibly just-changed) due/start date so
-      // monthly/yearly rolls don't drift.
-      const { dueDate, startDate } = { ...existingTask, ...updateData }
-      const anchorDate = dueDate ?? startDate ?? null
-      if (existingTask.recurrenceId) {
-        // Re-anchor AND restart the occurrence count when the schedule actually
-        // changes — either the frequency or the anchoring due/start date. Keeping
-        // the old completedCount after a re-anchor would make computeNextOccurrence
-        // (which uses anchor + interval*(completedCount+1)) jump far into the
-        // future. A no-op save (the edit form resends recurrence + dates
-        // unchanged) must leave both the anchor and the count alone.
-        const oldAnchor = existingTask.dueDate ?? existingTask.startDate
-        if (existingTask.recurrence?.freq !== freq || anchorDate?.getTime() !== oldAnchor?.getTime()) {
-          await prisma.recurrenceRule.update({
-            where: { id: existingTask.recurrenceId },
-            data: { freq, anchorDate, completedCount: 0 },
-          })
-        }
-      } else {
-        const rule = await prisma.recurrenceRule.create({
-          data: { freq, interval: 1, anchorMode: "due", anchorDate, userId: session.user.id },
-        })
-        updateData.recurrenceId = rule.id
-      }
-    } else if (existingTask.recurrenceId && data.recurrence !== undefined) {
-      updateData.recurrenceId = null
-      ruleToDelete = existingTask.recurrenceId
-    }
+    // After all else, because the series goes by the date that the task has now.
+    const { dueDate, startDate } = { ...existingTask, ...updateData }
+    const recurrenceId = await writeRule(
+      session.user.id, existingTask, recurrenceSchema.parse(data.recurrence), dueDate ?? startDate,
+    )
+    if (recurrenceId !== undefined) updateData.recurrenceId = recurrenceId
 
     const task = await prisma.task.update({
       where: { id },
       data: updateData,
     })
 
-    if (ruleToDelete) {
-      await prisma.recurrenceRule.delete({ where: { id: ruleToDelete } }).catch(() => {})
+    if (recurrenceId === null) {
+      await prisma.recurrenceRule.delete({ where: { id: existingTask.recurrenceId! } }).catch(() => {})
     }
 
     tasksChanged()
@@ -506,8 +436,17 @@ export async function getTaskDetails(id: string) {
     const rows = await taskService.taskRows(userId, { OR: [{ id: taskId }, { parentTaskId: taskId }] })
     const [lists, goals] = await Promise.all([getLists(), getGoalOptions()])
     const steps = rows.filter((row) => row.id !== taskId)
-    const { dueDate, startDate, ...task } = rows.find((row) => row.id === taskId)!
-    return { task: { ...task, dueDate: dayForBrowser(dueDate), startDate: dayForBrowser(startDate) }, steps, lists, goals }
+    const { dueDate, startDate, recurrence, ...task } = rows.find((row) => row.id === taskId)!
+    return {
+      task: {
+        ...task,
+        ...datesForBrowser({ dueDate, startDate }),
+        recurrence: recurrence && { ...recurrence, until: dayForBrowser(recurrence.until) },
+      },
+      steps,
+      lists,
+      goals,
+    }
   } catch {
     return { error: "Couldn't load this task." }
   }

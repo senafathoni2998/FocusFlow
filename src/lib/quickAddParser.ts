@@ -27,6 +27,10 @@ export interface ParsedQuickAdd {
   /** How long it will take. */
   minutes?: number
   repeat?: RecurrenceFreq
+  /** Every so many of those, if that is not every one. */
+  interval?: number
+  /** For "every monday and thursday": 0-6, Sunday first. */
+  byWeekday?: number[]
   /** The name of one of the lists that were given. */
   list?: string
 }
@@ -38,6 +42,13 @@ const DAYS: Record<string, Day> = {
 // Not "minggu": that is a week as well, unless it says "hari minggu". And no short forms:
 // "sun cream", "SAT scores".
 const DAY = Object.keys(DAYS).join("|")
+/** But in "every mon, wed and fri" they are clear, and "minggu" is a day there. */
+const SHORT_DAYS: Record<string, number> = {
+  ...DAYS, minggu: 0,
+  sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6,
+  sen: 1, sel: 2, rab: 3, kam: 4, jum: 5, sab: 6,
+}
+const ANY_DAY = Object.keys(SHORT_DAYS).sort((a, b) => b.length - a.length).join("|")
 
 const MONTH_NAMES = [
   "january|januari|jan", "february|februari|feb", "march|maret|mar", "april|apr", "may|mei", "june|juni|jun",
@@ -55,6 +66,11 @@ const PRIORITY: Record<string, ParsedPriority> = {
 }
 
 const EVERY = "every|each|setiap|tiap"
+const SOME: Record<string, number> = { other: 2, two: 2, dua: 2, three: 3, tiga: 3, four: 4, empat: 4 }
+const NUMBER = `\\d{1,2}|${Object.keys(SOME).join("|")}`
+const SPAN = "days?|weeks?|months?|years?|hari|minggu|bulan|tahun"
+const spanOf = (word: string): RecurrenceFreq =>
+  /^(day|hari)/i.test(word) ? "daily" : /^(week|minggu)/i.test(word) ? "weekly" : /^(month|bulan)/i.test(word) ? "monthly" : "yearly"
 
 // Largest "in N days/weeks" offset we resolve deterministically — beyond this we
 // leave it (a fat-fingered huge N would otherwise overflow to an Invalid Date).
@@ -154,9 +170,23 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
   let time: string | undefined
   let minutes: number | undefined
   let repeat: RecurrenceFreq | undefined
-  const every = (freq: RecurrenceFreq) => () => {
+  let interval: number | undefined
+  let byWeekday: number[] | undefined
+  const every = (freq: RecurrenceFreq, n = 1) => () => {
     repeat = freq
+    if (n > 1) interval = n
     return true
+  }
+  const everyFew = (m: RegExpExecArray) => {
+    const n = SOME[m[1].toLowerCase()] ?? Number(m[1])
+    return n > 0 && every(spanOf(m[2]), n)()
+  }
+  /** The first of them is the date. */
+  const onDays = (days: number[]) => {
+    byWeekday = [...new Set(days)].sort()
+    if (byWeekday.length < 2) byWeekday = undefined
+    due = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(today, n)).find((d) => days.includes(d.getDay()))
+    return every("weekly")()
   }
 
   // 4) So long from now.
@@ -172,7 +202,16 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
   take(`\\b(?:in|dalam) (\\d+) (${HOUR}|${MIN})\\b`, soon) || take(`\\b(\\d+) (${HOUR}|${MIN}) lagi\\b`, soon)
 
   // 5) Repeats. The day in "every monday" is left for the date below.
-  take(`\\b(?:${EVERY}) (?:hari )?(?=(?:${DAY})\\b)`, every("weekly")) ||
+  take(`\\b(?:${EVERY}) (?:hari )?((?:${ANY_DAY})(?:(?: ?[,&/] ?| )(?:(?:and|dan|or|atau) )?(?:${ANY_DAY}))+)\\b`, (m) =>
+    onDays(m[1].toLowerCase().split(/[^\p{L}']+/u).filter((w) => w in SHORT_DAYS).map((w) => SHORT_DAYS[w])),
+  ) ||
+    take(`\\b(?:${EVERY}) (?:weekdays?|workdays?|work days?|hari kerja)\\b`, () => onDays([1, 2, 3, 4, 5])) ||
+    take(`\\b(?:${EVERY}) (${NUMBER}) (${SPAN})\\b`, everyFew) ||
+    take(`\\b(${NUMBER}) (hari|minggu|bulan|tahun) sekali\\b`, everyFew) ||
+    take("\\bse(hari|minggu|bulan|tahun) sekali\\b", (m) => every(spanOf(m[1]))()) ||
+    take(`\\b(?:${EVERY}) other (?=(?:${DAY})\\b)`, every("weekly", 2)) ||
+    take(`\\b(?:${EVERY}) (?=(?:weekend|akhir pekan)\\b)`, every("weekly")) ||
+    take(`\\b(?:${EVERY}) (?:hari )?(?=(?:${DAY})\\b)`, every("weekly")) ||
     take(`\\b(?:${EVERY}) (?=hari minggu\\b)`, every("weekly")) ||
     take(`\\b(?:${EVERY}) (?=(?:tanggal|tgl) \\d)`, every("monthly")) ||
     take(`\\b(?:${EVERY}) (?:day|morning|evening|night|hari|pagi|siang|sore|malam)\\b`, every("daily")) ||
@@ -193,11 +232,8 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
     const day = realDay(Number(year ?? today.getFullYear()), month, Number(d))
     return on(!year && day && day < today ? addYears(day, 1) : day)
   }
-  const other = new RegExp(`\\bevery other (${DAY})\\b`, "i").exec(text)
   const matched =
     due !== undefined ||
-    // More than the date says, so there it stays.
-    (other !== null && on(upcoming(today, DAYS[other[1].toLowerCase()]))) ||
     take(`\\b${ON}(\\d{4})-(\\d{2})-(\\d{2})\\b`, (m) => on(realDay(+m[1], +m[2], +m[3]))) ||
     // An explicit YEAR is required: "1/2 gallon", "score 3/4". With 25/12 there is only
     // one way to read it.
@@ -222,7 +258,7 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
     take("\\b(?:(?:this )?weekend|akhir pekan(?: ini)?)\\b", () => on(upcoming(today, 6))) ||
     take(`\\b${ON}hari minggu\\b(?! (?:depan|lalu))`, () => on(upcoming(today, 0))) ||
     // Not "next friday", nor "senin depan": people mean different days by it.
-    take(`\\b${ON}(?:hari )?(?<!(?:next|other) )(${DAY})\\b(?! (?:depan|lalu|kemarin))`, (m) =>
+    take(`\\b${ON}(?:hari )?(?<!next )(${DAY})\\b(?! (?:depan|lalu|kemarin))`, (m) =>
       on(upcoming(today, DAYS[m[1].toLowerCase()])),
     )
 
@@ -273,6 +309,8 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
     time,
     minutes,
     repeat,
+    interval,
+    byWeekday,
     list,
   }
 }

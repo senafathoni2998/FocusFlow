@@ -2,6 +2,7 @@ import { addDays, format } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
 import type { Move } from "@/lib/moves"
 import { applySort } from "@/lib/taskFilters"
+import { startsLater } from "@/lib/today"
 import type { Task } from "@/types/task"
 
 /**
@@ -101,10 +102,12 @@ export function arrange({ days, waiting }: Week): Move[] {
   const free = days.map((d) => d.room - d.minutes)
   const moves: Move[] = []
 
-  /** To the first day from `first` on that has room for it. */
+  /** To the first day from `first` on that has room for it, and on which it can start. */
   const place = (task: Task, first: number) => {
     const minutes = timeLeft(task)
-    const at = minutes ? free.findIndex((room, i) => i >= first && room >= minutes) : -1
+    const at = minutes
+      ? free.findIndex((room, i) => i >= first && room >= minutes && !startsLater(task, days[i].day))
+      : -1
     if (at < 0) return false
     free[at] -= minutes!
     moves.push({ task, to: days[at].day })

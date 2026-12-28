@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react"
+import { simply } from "@/lib/recurrence"
 import userEvent from "@testing-library/user-event"
 import { addDays } from "date-fns"
 import QuickAddBar from "@/components/tasks/QuickAddBar"
@@ -78,7 +79,17 @@ describe("QuickAddBar", () => {
     expect(screen.getByText("🔁 Daily")).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: "Add" }))
     await waitFor(() => expect(mockCreateTask).toHaveBeenCalled())
-    expect(mockCreateTask.mock.calls[0][0]).toMatchObject({ recurrence: "daily", dueDate: ymd(new Date()) })
+    expect(mockCreateTask.mock.calls[0][0]).toMatchObject({ recurrence: simply("daily"), dueDate: ymd(new Date()) })
+  })
+
+  it("says and saves on which days it repeats, and every how many weeks", async () => {
+    render(<QuickAddBar />)
+    await userEvent.type(screen.getByLabelText("Quick add a task"), "Gym setiap selasa dan jumat")
+    expect(screen.getByText("🔁 Tue, Fri")).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText("Quick add a task"), "{Enter}")
+    expect(mockCreateTask.mock.calls[0][0].recurrence).toEqual({ ...simply("weekly"), byWeekday: [2, 5] })
+    await userEvent.type(screen.getByLabelText("Quick add a task"), "Sheets every 2 weeks")
+    expect(screen.getByText("🔁 Every 2 weeks")).toBeInTheDocument()
   })
 
   it("reminds on the day that the AI found", async () => {

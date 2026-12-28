@@ -1,5 +1,6 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { simply } from "@/lib/recurrence"
 import TaskPanel from "@/components/tasks/TaskPanel"
 import NoteBar from "@/components/ui/NoteBar"
 import { showNote } from "@/lib/note"
@@ -50,6 +51,8 @@ beforeEach(() => {
   act(() => showNote(null))
 })
 afterEach(() => jest.useRealTimers())
+
+const pick = async (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 const page = () =>
   render(
@@ -127,7 +130,8 @@ describe("what is changed", () => {
     ["the priority", () => user.click(screen.getByLabelText("High")), { priority: "high" }],
     ["the day", () => press("Tomorrow"), { dueDate: "2027-01-05" }],
     ["no day", () => press("No date"), { dueDate: "" }],
-    ["the repeat", () => user.selectOptions(screen.getByLabelText("Repeat"), "weekly"), { recurrence: "weekly" }],
+    ["the repeat", () => user.selectOptions(screen.getByLabelText("Repeat"), "weekly"), { recurrence: simply("weekly") }],
+    ["the day it can start", () => pick("Not before", "2027-01-06"), { startDate: "2027-01-06" }],
     ["the list", () => user.selectOptions(screen.getByLabelText("List"), "l1"), { listId: "l1" }],
     ["the status", () => user.selectOptions(screen.getByLabelText("Status"), "wont-do"), { status: "wont-do" }],
     ["the time it takes", () => user.type(screen.getByLabelText("Time it takes"), "45"), { timeEstimateMin: 45 }],
@@ -140,6 +144,36 @@ describe("what is changed", () => {
     await wait()
     expect(actions.updateTask.mock.calls).toEqual([["t1", saved]])
     expect(screen.getByText("Saved")).toBeInTheDocument()
+  })
+
+  it("does not start after it is due", async () => {
+    await open()
+    await pick("Not before", "2027-01-09")
+    expect(screen.getByText("It can't start after it is due.")).toBeInTheDocument()
+    await wait()
+    expect(actions.updateTask).not.toHaveBeenCalled()
+    await pick("Not before", "2027-01-08")
+    expect(screen.getByText("Until then it is left out of your tasks.")).toBeInTheDocument()
+    await wait()
+    expect(actions.updateTask).toHaveBeenCalledWith("t1", { startDate: "2027-01-08" })
+  })
+
+  it("keeps its date while it repeats, and its date is one of its days", async () => {
+    actions.getTaskDetails.mockResolvedValue({ ...loaded, task: { ...task, recurrence: { freq: "weekly", interval: 2, byWeekday: [5] } } })
+    await open()
+    expect(screen.getByLabelText("Every how many")).toHaveValue(2)
+    expect(screen.queryByRole("button", { name: "No date" })).not.toBeInTheDocument()
+    await pick("Due", "")
+    expect(screen.getByText("A task that repeats needs a date.")).toBeInTheDocument()
+    await wait()
+    expect(actions.updateTask).not.toHaveBeenCalled()
+
+    await pick("Due", "2027-01-08") // a Friday
+    await press("Monday")
+    await press("Friday")
+    await wait()
+    const all = Object.assign({}, ...actions.updateTask.mock.calls.map(([, changed]) => changed))
+    expect(all).toEqual({ recurrence: { ...simply("weekly"), interval: 2, byWeekday: [1] }, dueDate: "2027-01-11" })
   })
 
   it("is not saved half typed: a tag, a year", async () => {

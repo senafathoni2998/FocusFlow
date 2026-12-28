@@ -252,6 +252,24 @@ describe("TasksWorkspace", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1)
   })
 
+  it("leaves out what can't start yet, until it is asked for", async () => {
+    const inAWeek = new Date(Date.now() + 7 * 86400_000)
+    const later = { ...mk("later", { dueDate: null }), startDate: inAWeek } as Task
+    const { unmount } = render(<TasksWorkspace tasks={[...tasks, later]} lists={testLists} allTags={testTags} />)
+    const board = () => screen.getByTestId("board").getAttribute("data-count")
+    expect(board()).toBe("3")
+    expect(screen.getByRole("button", { name: /No Date/ })).toHaveTextContent("No Date2") // as if it were not there
+    await userEvent.click(screen.getByRole("button", { name: "Show 1 that can't start yet" }))
+    expect(board()).toBe("4")
+    await userEvent.click(screen.getByRole("button", { name: "Hide 1 that can't start yet" }))
+    expect(board()).toBe("3")
+    unmount()
+
+    mockSearch = "view=calendar"
+    render(<TasksWorkspace tasks={[...tasks, later]} lists={testLists} allTags={testTags} />)
+    expect(screen.getByTestId("calendar")).toHaveAttribute("data-count", "4")
+  })
+
   it("shows the board view by default", () => {
     render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
     expect(screen.getByTestId("board")).toBeInTheDocument()

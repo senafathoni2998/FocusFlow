@@ -6,7 +6,7 @@ import { answered } from "@/lib/answered"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 import { formatMinutes } from "@/lib/duration"
 import { parseQuickAdd, hasDateHint } from "@/lib/quickAddParser"
-import { RECURRENCE_LABELS } from "@/lib/recurrence"
+import { recurrenceLabel, simply } from "@/lib/recurrence"
 import { shortDay } from "@/lib/today"
 import type { ListSummary } from "@/types/task"
 
@@ -87,7 +87,11 @@ export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defau
           priority: parsed.priority,
           listId: lists.find((l) => l.name === parsed.list)?.id ?? listId ?? undefined,
           timeEstimateMin: parsed.minutes,
-          recurrence: parsed.repeat,
+          recurrence: parsed.repeat && {
+            ...simply(parsed.repeat),
+            interval: parsed.interval ?? 1,
+            byWeekday: parsed.byWeekday ?? [],
+          },
           // A task has a day and no hour, so the hour is when to be told.
           reminders: parsed.time && dueDate ? [new Date(`${dueDate}T${parsed.time}`).toISOString()] : undefined,
         }),
@@ -155,7 +159,7 @@ export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defau
           {[
             preview.time && `🔔 ${preview.time}`,
             preview.minutes && `⏱ ${formatMinutes(preview.minutes)}`,
-            preview.repeat && `🔁 ${RECURRENCE_LABELS[preview.repeat]}`,
+            preview.repeat && `🔁 ${recurrenceLabel({ ...preview, freq: preview.repeat })}`,
             preview.list && `📁 ${preview.list}`,
           ].map(
             (said) =>

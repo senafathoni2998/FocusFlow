@@ -66,6 +66,12 @@ export function dayForBrowser(due: Date | null): string | null {
   return due && `${localDayKey(due)}T00:00`
 }
 
+/** Both dates of a task. */
+export const datesForBrowser = (task: { dueDate: Date | null; startDate: Date | null }) => ({
+  dueDate: dayForBrowser(task.dueDate),
+  startDate: dayForBrowser(task.startDate),
+})
+
 /**
  * A moment on its way to a browser, as the time it was where the user is. It names no
  * time zone either, or this server and the browser would put it on different days.

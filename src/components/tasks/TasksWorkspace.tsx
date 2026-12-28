@@ -21,6 +21,7 @@ import { createList, deleteList, updateList } from "@/app/actions/lists"
 import { createSavedFilter, deleteSavedFilter } from "@/app/actions/savedFilters"
 import { deleteTag, updateTag } from "@/app/actions/tags"
 import { groupSubtasksByParent, topLevelTasks } from "@/lib/subtasks"
+import { startsLater } from "@/lib/today"
 import TaskBoard from "./TaskBoard"
 import TaskListView from "./TaskListView"
 import TaskCalendarView from "./TaskCalendarView"
@@ -135,6 +136,14 @@ export default function TasksWorkspace({
   const topLevel = useMemo(() => topLevelTasks(localTasks), [localTasks])
   const subtasksByParent = useMemo(() => groupSubtasksByParent(localTasks), [localTasks])
 
+  // What can't be started yet is not in the way of what can. The calendar has every date.
+  const [showLater, setShowLater] = useState(false)
+  const later = useMemo(() => (today ? topLevel.filter((t) => startsLater(t, today)) : []), [topLevel, today])
+  const current = useMemo(
+    () => (showLater || later.length === 0 ? topLevel : topLevel.filter((t) => !later.includes(t))),
+    [topLevel, later, showLater],
+  )
+
   // Calendar and matrix views group tasks by date / urgency themselves, so the
   // horizon filter (and the custom range) don't apply — they'd conflict with the
   // calendar's own month navigation and the matrix's quadrants.
@@ -146,8 +155,8 @@ export default function TasksWorkspace({
   const visible = useMemo(() => {
     const effective: TaskFilters =
       now && !isDateView ? filters : { ...filters, horizon: "all", custom: undefined }
-    return applyFilters(topLevel, effective, now ?? new Date(0))
-  }, [topLevel, filters, now, isDateView])
+    return applyFilters(view === "calendar" ? topLevel : current, effective, now ?? new Date(0))
+  }, [topLevel, current, filters, now, isDateView, view])
 
   // Manual drag-reorder is only meaningful (and collision-safe) when the board
   // shows the complete, manually-ordered set — not a filtered subset.
@@ -369,7 +378,7 @@ export default function TasksWorkspace({
 
       <div className="flex flex-col lg:flex-row gap-3 lg:gap-6">
         <SmartListSidebar
-          tasks={topLevel}
+          tasks={current}
           now={now}
           activeHorizon={filters.horizon}
           onSelectHorizon={handleSelectHorizon}
@@ -417,6 +426,17 @@ export default function TasksWorkspace({
               now={now}
               subtasksByParent={subtasksByParent}
             />
+          )}
+
+          {later.length > 0 && view !== "calendar" && (
+            <button
+              type="button"
+              onClick={() => setShowLater(!showLater)}
+              aria-pressed={showLater}
+              className="mt-4 text-sm text-primary-700 hover:text-primary-900"
+            >
+              {showLater ? "Hide" : "Show"} {later.length} that can&apos;t start yet
+            </button>
           )}
         </div>
       </div>

@@ -1,4 +1,6 @@
-import { addDays, addWeeks, addMonths, addYears, isAfter } from "date-fns"
+import { addDays, addWeeks, addMonths, addYears, differenceInCalendarWeeks, isAfter } from "date-fns"
+import { localDayKey } from "@/lib/habitStats"
+import type { RecurrenceSummary } from "@/types/task"
 
 /**
  * Pure recurrence engine. A recurring task rolls the SAME row forward to the
@@ -18,6 +20,64 @@ export const RECURRENCE_LABELS: Record<RecurrenceFreq, string> = {
 
 export function isRecurrenceFreq(v: string | null | undefined): v is RecurrenceFreq {
   return v != null && (RECURRENCE_FREQS as string[]).includes(v)
+}
+
+const UNITS: Record<RecurrenceFreq, string> = { daily: "day", weekly: "week", monthly: "month", yearly: "year" }
+
+/** "2 weeks", "day" */
+export const unitOf = (freq: RecurrenceFreq, n: number) => `${UNITS[freq]}${n === 1 ? "" : "s"}`
+
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+/** "Weekly", "Tue, Thu", "Every 2 weeks: Mon" */
+export function recurrenceLabel({ freq, interval = 1, byWeekday = [] }: RecurrenceSummary): string {
+  if (!isRecurrenceFreq(freq)) return "Repeats"
+  const every = interval > 1 ? `Every ${interval} ${unitOf(freq, interval)}` : RECURRENCE_LABELS[freq]
+  if (freq !== "weekly" || byWeekday.length === 0) return every
+  const days = [...byWeekday].sort()
+  const named = days.join() === "1,2,3,4,5" ? "Weekdays" : days.map((d) => WEEKDAYS[d].slice(0, 3)).join(", ")
+  return interval > 1 ? `${every}: ${named}` : named
+}
+
+/** What can be set about how a task repeats. The rest of a rule is where it has got to. */
+export interface Repeat {
+  freq: RecurrenceFreq
+  interval: number
+  /** 0-6, Sunday first. Weekly only; none: on the weekday of the date. */
+  byWeekday: number[]
+  /** Counted from the date, or from the day it is finished. */
+  anchorMode: "due" | "completion"
+  /** The last day, as yyyy-MM-dd. */
+  until: string | null
+  /** How many more times, this one included. */
+  times: number | null
+}
+
+export const simply = (freq: RecurrenceFreq): Repeat => ({
+  freq, interval: 1, byWeekday: [], anchorMode: "due", until: null, times: null,
+})
+
+/** Of a rule as it comes to a browser. */
+export function repeatOf(rule: RecurrenceSummary | null | undefined): Repeat | null {
+  if (!rule || !isRecurrenceFreq(rule.freq)) return null
+  return {
+    freq: rule.freq,
+    interval: rule.interval ?? 1,
+    byWeekday: rule.byWeekday ?? [],
+    anchorMode: rule.anchorMode === "completion" ? "completion" : "due",
+    until: rule.until ? localDayKey(new Date(rule.until)) : null,
+    times: rule.count != null ? Math.max(1, rule.count - (rule.completedCount ?? 0)) : null,
+  }
+}
+
+/** The first of these days of the week from `day` on. */
+export function firstDayOf(byWeekday: number[], day: string): string {
+  const date = new Date(`${day}T00:00`)
+  for (let i = 0; i < 7; i++) {
+    const other = addDays(date, i)
+    if (byWeekday.includes(other.getDay())) return localDayKey(other)
+  }
+  return day
 }
 
 export interface RecurrenceLike {
@@ -42,7 +102,7 @@ export interface Occurrence {
  * The next occurrence strictly after `from`, or null when exhausted (the count
  * limit is reached, or the next date would be past `until`).
  *
- * All but the daily ones on a fixed schedule (anchorMode !== "completion") are
+ * All but those of every day on a fixed schedule (anchorMode !== "completion") are
  * computed from the ORIGINAL anchor as `anchor + interval*N`, where N is the
  * occurrence number being produced. That way a short month (Feb for a "31st" task)
  * clamps for that month but the next long month recovers to the 31st — instead of
@@ -50,8 +110,11 @@ export interface Occurrence {
  *
  * It also keeps a series where it was when one of its tasks was done on another day:
  * a Monday that was put off to Wednesday (moveTasks) is followed by a Monday.
+ *
+ * With `today`, a daily one that is late goes on after it. The days that were missed are
+ * over, and were to be ticked off one by one. A rent that was missed is still to be paid.
  */
-export function computeNextOccurrence(rule: RecurrenceLike, from: Date): Occurrence | null {
+export function computeNextOccurrence(rule: RecurrenceLike, from: Date, today?: Date): Occurrence | null {
   // count = total occurrences; this completion makes it completedCount + 1.
   if (rule.count != null && (rule.completedCount ?? 0) + 1 >= rule.count) return null
 
@@ -59,22 +122,24 @@ export function computeNextOccurrence(rule: RecurrenceLike, from: Date): Occurre
   const useAnchor = rule.anchorMode !== "completion" && rule.anchorDate != null
   let number = (rule.completedCount ?? 0) + 1
 
-  const inSeries = (add: (date: Date, amount: number) => Date) => {
-    if (!useAnchor) return add(from, interval)
-    const anchor = new Date(rule.anchorDate!)
-    while (add(anchor, interval * number) <= from) number++ // put off past the next one
+  const anchor = useAnchor ? new Date(rule.anchorDate!) : from
+  const inSeries = (add: (date: Date, amount: number) => Date, after = from) => {
+    if (!useAnchor) return add(after, interval)
+    while (add(anchor, interval * number) <= after) number++ // put off past the next one
     return add(anchor, interval * number)
   }
 
   let next: Date
   switch (rule.freq) {
-    case "daily":
-      next = addDays(from, interval)
+    case "daily": {
+      const after = today && today > from ? today : from
+      next = interval === 1 ? addDays(after, 1) : inSeries(addDays, after)
       break
+    }
     case "weekly":
       next =
         rule.byWeekday && rule.byWeekday.length > 0
-          ? nextWeekday(from, rule.byWeekday)
+          ? nextWeekday(from, rule.byWeekday, interval, anchor)
           : inSeries(addWeeks)
       break
     case "monthly":
@@ -132,12 +197,14 @@ export function shiftedReminders(
   }))
 }
 
-/** The next calendar day strictly after `from` whose weekday is in the set. */
-function nextWeekday(from: Date, weekdays: number[]): Date {
-  const days = Array.from(new Set(weekdays))
-  for (let i = 1; i <= 7; i++) {
+/**
+ * The next calendar day strictly after `from` whose weekday is in the set, in every
+ * `interval`th week from that of `first` on. A week begins on Sunday, as in the calendar.
+ */
+function nextWeekday(from: Date, weekdays: number[], interval: number, first: Date): Date {
+  for (let i = 1; i <= 7 * (interval + 1); i++) {
     const cand = addDays(from, i)
-    if (days.includes(cand.getDay())) return cand
+    if (weekdays.includes(cand.getDay()) && differenceInCalendarWeeks(cand, first) % interval === 0) return cand
   }
-  return addWeeks(from, 1)
+  return addWeeks(from, interval)
 }

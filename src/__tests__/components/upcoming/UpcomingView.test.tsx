@@ -92,7 +92,7 @@ describe("what the week holds", () => {
     const [rent, read, report] = within(place(/^Today/)).getAllByRole("listitem")
     expect(rent).toHaveTextContent("Fri, Dec 25")
     expect(rent).toHaveTextContent("No time yet")
-    expect(read).toHaveTextContent("Repeats")
+    expect(read).toHaveTextContent("Daily")
     expect(report).toHaveTextContent("40m left")
     expect(titlesIn(/^Tue/)).toEqual(["Read"])
     expect(within(place(/^Tue/)).queryByRole("button", { name: "Move Read" })).not.toBeInTheDocument()

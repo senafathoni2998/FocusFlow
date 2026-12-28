@@ -127,6 +127,17 @@ describe("taskService.completeTask", () => {
     })
   })
 
+  it("has a daily one that was late for a week go on tomorrow, and not catch up day by day", async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 28, 14) })
+    prisma.task.findFirst.mockResolvedValue({
+      id: "t1", dueDate: new Date(2026, 11, 20), startDate: null,
+      recurrence: { id: "r1", freq: "daily", interval: 1, anchorMode: "due", completedCount: 3 },
+    })
+    await completeTask("u1", "t1")
+    expect(prisma.task.update.mock.calls[0][0].data.dueDate).toEqual(new Date(2026, 11, 29))
+    jest.useRealTimers()
+  })
+
   it("counts the ones it skipped, or the next would be offered twice", async () => {
     // Every Monday since December 7th. The one of the 28th was put off to January 5th,
     // past the one of the 4th. The next, on the 11th, was done on the Saturday before.
@@ -261,6 +272,24 @@ describe("taskService.tasksForToday", () => {
   })
 })
 
+describe("how a task repeats, on its way in and out", () => {
+  it("can be said in full, and comes back with days that are days", async () => {
+    prisma.recurrenceRule.create.mockResolvedValue({ id: "r1" })
+    prisma.task.create.mockResolvedValue({
+      id: "t1", tags: [], recurrence: { freq: "weekly", interval: 2, byWeekday: [2], until: new Date(2027, 2, 1), count: null },
+    })
+    const task = await createTask("u1", {
+      title: "Bins", dueDate: "2026-12-29", recurrence: { freq: "weekly", interval: 2, byWeekday: [2], until: "2027-03-01" },
+    })
+    expect(prisma.recurrenceRule.create.mock.calls[0][0].data).toMatchObject({
+      interval: 2, byWeekday: [2], until: new Date(2027, 2, 1), anchorDate: new Date(2026, 11, 29), userId: "u1",
+    })
+    expect(prisma.task.create.mock.calls[0][0].data.recurrenceId).toBe("r1")
+    // Not an instant, which is the day before in New York.
+    expect(task.recurrence).toMatchObject({ freq: "weekly", interval: 2, until: "2027-03-01" })
+  })
+})
+
 describe("planning", () => {
   // Nine in the morning on the 28th in Jakarta.
   const ahead = 7 * 60 * 60_000
@@ -367,19 +396,19 @@ describe("taskService.reorderTask", () => {
   })
 
   it("rolls a repeating task forward instead of ending its series", async () => {
-    const recurrence = { id: "r1", freq: "daily", interval: 1, anchorMode: "due", completedCount: 0 }
+    const recurrence = { id: "r1", freq: "weekly", interval: 1, anchorMode: "due", completedCount: 0 }
     prisma.task.findFirst.mockResolvedValue({
       id: "t1", status: "todo", dueDate: new Date(2026, 6, 15), completedAt: null, recurrence, tags: [],
     })
 
     await reorderTask("u1", { id: "t1", newStatus: "completed", newOrder: 5 })
     expect(prisma.task.update.mock.calls.map(([arg]: any) => arg.data)).toEqual([
-      { dueDate: new Date(2026, 6, 16), startDate: undefined, status: "todo", completedAt: null },
+      { dueDate: new Date(2026, 6, 22), startDate: undefined, status: "todo", completedAt: null },
     ])
   })
 
   it("only moves one that is finished already", async () => {
-    const recurrence = { id: "r1", freq: "daily", interval: 1, anchorMode: "due", completedCount: 0 }
+    const recurrence = { id: "r1", freq: "weekly", interval: 1, anchorMode: "due", completedCount: 0 }
     const completedAt = new Date(2026, 6, 1)
     prisma.task.findFirst.mockResolvedValue({ id: "t1", status: "completed", completedAt, recurrence })
     prisma.task.update.mockResolvedValue({ id: "t1", tags: [] })
@@ -448,7 +477,7 @@ describe("taskService.updateTask", () => {
   describe("a repeating task", () => {
     beforeEach(() => {
       prisma.task.findFirst.mockResolvedValue({
-        id: "t1", dueDate: new Date(2026, 3, 30), recurrenceId: "r1", recurrence: { freq: "monthly" },
+        id: "t1", dueDate: new Date(2026, 3, 30), recurrenceId: "r1", recurrence: { id: "r1", freq: "monthly" },
       })
       prisma.task.update.mockResolvedValue({ id: "t1", tags: [] })
     })
@@ -457,7 +486,7 @@ describe("taskService.updateTask", () => {
       await updateTask("u1", "t1", { dueDate: "2026-04-15" })
       expect(prisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
-        data: { freq: "monthly", anchorDate: new Date(2026, 3, 15), completedCount: 0 },
+        data: expect.objectContaining({ freq: "monthly", anchorDate: new Date(2026, 3, 15), completedCount: 0 }),
       })
     })
 
@@ -475,7 +504,7 @@ describe("taskService.updateTask", () => {
       await updateTask("u1", "t1", { recurrence: "weekly" })
       expect(prisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
-        data: { freq: "weekly", anchorDate: new Date(2026, 3, 30), completedCount: 0 },
+        data: expect.objectContaining({ freq: "weekly", anchorDate: new Date(2026, 3, 30), completedCount: 0 }),
       })
     })
 
