@@ -32,7 +32,9 @@ const askAI = async (user: UserEvent) => {
   await screen.findByText(/AI updated/)
 }
 const addReminder = async (user: UserEvent) => {
-  await user.type(screen.getByLabelText("Reminder time"), "2027-01-05T09:00")
+  // On another day than the reminder that the task has. On the same day this is that
+  // very reminder in UTC, where CI runs, and nothing would have changed.
+  await user.type(screen.getByLabelText("Reminder time"), "2027-01-08T09:00")
   await user.click(screen.getByRole("button", { name: "Add reminder" }))
 }
 
