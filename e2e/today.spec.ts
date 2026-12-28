@@ -27,7 +27,7 @@ test("what is done today counts as today", async ({ page }) => {
   await expect(page.getByRole("alert").filter({ hasText: "Focus time is over" })).toBeVisible()
   const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"))
   const { dailyData } = await (await page.request.get("/api/analytics")).json()
-  expect(dailyData).toMatchObject([{ date: today, sessions: 1 }])
+  expect(dailyData.at(-1)).toMatchObject({ date: today, sessions: 1 })
 
   await page.goto("/dashboard")
   await expect(page.getByText("Great job staying consistent!")).toBeVisible()

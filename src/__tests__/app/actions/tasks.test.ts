@@ -24,6 +24,7 @@ jest.mock("@/lib/prisma", () => ({
       update: jest.fn(),
       delete: jest.fn(),
       findMany: jest.fn(),
+      updateMany: jest.fn(),
       aggregate: jest.fn(),
     },
     recurrenceRule: {
@@ -607,23 +608,47 @@ describe("Task Actions", () => {
       })
     })
 
-    it("does NOT reset the anchor on a no-op recurrence save", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
-        id: "task-1",
-        userId: "user-123",
-        dueDate: new Date(2026, 3, 30),
-        recurrenceId: "r1",
-        recurrence: { freq: "monthly" },
+    describe("a repeating task that is on its April 30th", () => {
+      beforeEach(() => {
+        mockAuth.mockResolvedValue(mockSession)
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
+          id: "task-1",
+          userId: "user-123",
+          dueDate: new Date(2026, 3, 30),
+          recurrenceId: "r1",
+          recurrence: { freq: "monthly" }, // since January 31st, says its anchor
+        })
+        mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
       })
-      mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
 
-      await updateTask("task-1", { recurrence: "monthly" })
+      it("repeats from its new date when only that is changed", async () => {
+        // As by dragging it in the calendar. It went back to the old day of the month.
+        await updateTask("task-1", { dueDate: "2026-04-15" })
+        expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
+          where: { id: "r1" },
+          data: { freq: "monthly", anchorDate: new Date(2026, 3, 15), completedCount: 0 },
+        })
+      })
 
-      // Same freq -> update touches only freq, leaving the original anchor intact.
-      expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
-        where: { id: "r1" },
-        data: { freq: "monthly" },
+      it.each([
+        ["saved as it was", { dueDate: "2026-04-30", recurrence: "monthly" }],
+        ["given another title", { title: "Pay the rent" }],
+        ["given a date that is none", { dueDate: "soon" }],
+      ])("keeps its schedule when it is %s", async (_, data) => {
+        await updateTask("task-1", data)
+        expect(mockPrisma.recurrenceRule.update).not.toHaveBeenCalled()
+        expect(mockPrisma.recurrenceRule.delete).not.toHaveBeenCalled()
+      })
+
+      it("keeps a rule this version does not know, unless told to stop", async () => {
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
+          id: "task-1", recurrenceId: "r1", recurrence: { freq: "lunar" },
+        })
+        await updateTask("task-1", { title: "Pay the rent" })
+        expect(mockPrisma.recurrenceRule.delete).not.toHaveBeenCalled()
+
+        await updateTask("task-1", { recurrence: "none" })
+        expect(mockPrisma.recurrenceRule.delete).toHaveBeenCalledWith({ where: { id: "r1" } })
       })
     })
 
@@ -1378,6 +1403,11 @@ describe("Task Actions", () => {
       expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
         data: { completedCount: { increment: 1 } },
+      })
+      // Its steps are to be done again, too.
+      expect(mockPrisma.task.updateMany).toHaveBeenCalledWith({
+        where: { parentTaskId: "task-1", status: "completed" },
+        data: { status: "todo", completedAt: null },
       })
       expect(res).toEqual({ success: true, recurred: true })
     })

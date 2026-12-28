@@ -92,6 +92,7 @@ beforeEach(() => {
     findFirst: jest.fn(),
     count: jest.fn().mockResolvedValue(0),
     update: jest.fn(),
+    updateMany: jest.fn(),
   }
   prisma.focusSession.findMany = jest.fn().mockResolvedValue([])
   prisma.habit = {
@@ -238,7 +239,10 @@ it("the dashboard's charts", async () => {
 
   const data = await (await analytics(new Request("http://localhost/api/analytics"))).json()
 
-  expect(data.dailyData).toEqual([{ date: "2026-12-28", minutes: 25, sessions: 1 }])
+  // Every day has its place, up to the user's today.
+  expect(data.dailyData).toHaveLength(31)
+  expect(data.dailyData[0]).toEqual({ date: "2026-11-28", minutes: 0, sessions: 0 })
+  expect(data.dailyData.at(-1)).toEqual({ date: "2026-12-28", minutes: 25, sessions: 1 })
   expect(data.peakHours).toEqual([{ hour: 0, count: 1 }])
 })
 

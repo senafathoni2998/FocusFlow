@@ -216,6 +216,21 @@ describe("Analytics API Route", () => {
       expect(streakCall).toBeDefined()
     })
 
+    it.each([
+      ["7", 8],
+      ["100000", 367], // a year is plenty: every day is a row of the answer
+      ["-3", 2],
+      ["abc", 31],
+    ])("answers days=%s with %i days", async (days, rows) => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.focusSession.findMany.mockResolvedValue([])
+      mockPrisma.task.findMany.mockResolvedValue([])
+
+      const response = await GET(new Request(`http://localhost:3000/api/analytics?days=${days}`))
+
+      expect((await response.json()).dailyData).toHaveLength(rows)
+    })
+
     it("should handle days=7 parameter", async () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.focusSession.findMany.mockResolvedValue([])
@@ -530,7 +545,8 @@ describe("Analytics API Route", () => {
       const data = await response.json()
 
       expect(data.sessionStats.totalMinutes).toBe(25)
-      expect(data.dailyData).toEqual([{ date: "2024-01-15", minutes: 25, sessions: 1 }])
+      const daysWithFocus = data.dailyData.filter((d: { minutes: number }) => d.minutes > 0)
+      expect(daysWithFocus).toEqual([{ date: "2024-01-15", minutes: 25, sessions: 1 }])
       expect(data.peakHours).toEqual([
         { hour: new Date("2024-01-15T10:00:00Z").getHours(), count: 1 },
       ])

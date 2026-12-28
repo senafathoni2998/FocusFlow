@@ -14,12 +14,11 @@ export default function SignUpPage() {
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
 
-  // Redirect if already logged in (only when session is loaded and authenticated)
+  // Signed in in another tab. By loading the page, as the sign-in page does.
+  const signedIn = !!session?.user
   useEffect(() => {
-    if (status === "authenticated" && session?.user) {
-      router.push("/dashboard")
-    }
-  }, [status, session, router])
+    if (signedIn) window.location.replace("/dashboard")
+  }, [signedIn])
 
   // Show loading while checking session
   if (status === "loading") {

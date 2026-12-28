@@ -21,6 +21,17 @@ it("requires only settings that .env.prod.example has you fill in", () => {
   expect(required.filter((name) => !filledIn.includes(name))).toEqual([])
 })
 
+it.each(["docker-compose.yml", "docker-compose.prod.yml"])("%s hands the app every AI setting it knows", (file) => {
+  // Only Groq's key got through: the others could be filled in, and did nothing.
+  const app = read(file)
+  for (const provider of ["GROQ", "OPENAI", "ANTHROPIC", "DEEPSEEK", "GEMINI"]) {
+    for (const name of [`${provider}_API_KEY`, `${provider}_MODEL`]) {
+      expect(app).toContain(`      ${name}: \${${name}:-}\n`)
+    }
+  }
+  expect(app).toContain("      AI_PROVIDER: ${AI_PROVIDER:-groq}\n")
+})
+
 it("says what is missing when push is turned on without CRON_SECRET", () => {
   const sidecar = compose.slice(compose.indexOf("reminders-cron:"))
   const script = /- \|\n([\s\S]*?)\n {4}\w/.exec(sidecar)![1].replaceAll("$$", "$")

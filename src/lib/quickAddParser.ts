@@ -138,9 +138,10 @@ export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuic
   let text = ` ${input} `
 
   // 1) Tags: #word (unicode letters/digits/_/-). Collected, deduped, stripped whole
-  //    so no fragment (e.g. an accent) leaks into the title.
+  //    so no fragment (e.g. an accent) leaks into the title. Without any letter it is
+  //    a number: "Review PR #123".
   const tags: string[] = []
-  text = text.replace(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu, (_, tag: string) => {
+  text = text.replace(/(?:^|\s)#((?=[\p{N}_-]*\p{L})[\p{L}\p{N}_-]+)/gu, (_, tag: string) => {
     const t = tag.trim()
     if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t)
     return " "
@@ -168,14 +169,18 @@ export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuic
   const dateHit = extractDate(text, now)
   if (dateHit) {
     dueDate = dateHit.iso
+    const before = text.slice(0, dateHit.index)
     // Cut at the matched OFFSET, not by value. `String.replace(string, …)` hits the
     // first textual occurrence, which is not necessarily the one the regex matched:
     // the weekday pattern deliberately skips "Monday" in "next Monday" via a
     // lookbehind, but replace() then deleted that very word — "Reschedule next
     // Monday meeting to Monday" saved as "Reschedule next meeting to Monday".
     // Embedded substrings broke the same way ("Buy todays paper today").
-    text =
-      text.slice(0, dateHit.index) + " " + text.slice(dateHit.index + dateHit.match.length)
+    //
+    // "every monday" says more than the date does, so there it stays.
+    if (!/\b(every|each)\s(other\s)?$/i.test(before)) {
+      text = before + " " + text.slice(dateHit.index + dateHit.match.length)
+    }
   }
 
   const title = text.replace(/\s+/g, " ").trim()

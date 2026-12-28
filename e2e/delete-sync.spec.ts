@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test"
-import { closeDb, E2E_EMAIL, E2E_PASSWORD, seed } from "./support/db"
-import { signIn } from "./support/board"
+import { closeDb, seed } from "./support/db"
+import { signIn, signInAsPhone } from "./support/board"
 
 /**
  * Deleting in the browser, as a phone hears about it.
@@ -18,14 +18,6 @@ test.afterAll(async () => {
 interface Delta {
   changed: { tasks: { title: string; listId: string | null; goalId: string | null; tags: unknown[] }[] }
   deleted: { entityType: string; entityId: string }[]
-}
-
-/** Signs in as the phone does, and returns the header its requests carry. */
-async function signInAsPhone(request: APIRequestContext) {
-  const login = await request.post("/api/v1/auth/login", {
-    data: { email: E2E_EMAIL, password: E2E_PASSWORD },
-  })
-  return { Authorization: `Bearer ${(await login.json()).accessToken}` }
 }
 
 async function browserAndPhone(page: Page, request: APIRequestContext) {

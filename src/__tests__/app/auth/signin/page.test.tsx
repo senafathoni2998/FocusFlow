@@ -2,15 +2,12 @@
  * Unit tests for src/app/auth/signin/page.tsx
  *
  * Tests cover:
- * - Session check using useSession
- * - Redirect to dashboard when already authenticated
- * - Loading state while checking session
  * - Form rendering with email and password inputs
- * - Form submission with signIn
- * - Error handling and display
- * - Loading state during submission
+ * - A wrong password, and coming from a new account
  * - Link to signup page
  * - Styling classes
+ *
+ * Where signing in leads to is in e2e/sign-in.spec.ts.
  */
 
 import { render, screen, waitFor } from "@testing-library/react"
@@ -18,11 +15,9 @@ import userEvent from "@testing-library/user-event"
 import SignInPage from "@/app/auth/signin/page"
 
 // Mock next/navigation
+let mockSearch = ""
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: jest.fn(),
-    refresh: jest.fn(),
-  }),
+  useSearchParams: () => new URLSearchParams(mockSearch),
 }))
 
 // Mock next-auth/react
@@ -34,25 +29,15 @@ jest.mock("next-auth/react", () => ({
   })),
 }))
 
-import { useRouter } from "next/navigation"
 import { useSession, signIn } from "next-auth/react"
 
 const mockUseSession = useSession as jest.MockedFunction<typeof useSession>
 const mockSignIn = signIn as jest.MockedFunction<typeof signIn>
 
 describe("SignIn Page", () => {
-  let mockPush: jest.MockedFunction<any>
-  let mockRefresh: jest.MockedFunction<any>
-
   beforeEach(() => {
     jest.clearAllMocks()
-
-    // Setup router mock
-    const router = useRouter()
-    mockPush = jest.fn()
-    mockRefresh = jest.fn()
-    router.push = mockPush
-    router.refresh = mockRefresh
+    mockSearch = ""
 
     // Default to unauthenticated state
     mockUseSession.mockReturnValue({
@@ -216,6 +201,29 @@ describe("SignIn Page", () => {
 
       expect(screen.getByText(/Don't have an account/)).toBeInTheDocument()
     })
+  })
+
+  it("says that a password was wrong, and takes another", async () => {
+    mockSignIn.mockResolvedValue({ error: "CredentialsSignin" } as never)
+    const user = userEvent.setup()
+    render(<SignInPage />)
+    await user.type(screen.getByLabelText("Email"), "test@example.com")
+    await user.type(screen.getByLabelText("Password"), "password123")
+    await user.click(screen.getByRole("button", { name: "Sign In" }))
+
+    expect(await screen.findByText("Invalid email or password")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Sign In" })).toBeEnabled()
+  })
+
+  it("greets who has just made an account", () => {
+    const greeting = "Your account is ready. Sign in to start."
+    const { unmount } = render(<SignInPage />)
+    expect(screen.queryByText(greeting)).not.toBeInTheDocument()
+    unmount()
+
+    mockSearch = "registered=true"
+    render(<SignInPage />)
+    expect(screen.getByRole("status")).toHaveTextContent(greeting)
   })
 
   describe("Full Integration", () => {

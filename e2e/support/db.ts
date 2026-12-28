@@ -90,7 +90,7 @@ export interface SeedTask {
   status?: string
   /** "YYYY-MM-DD" */
   due?: string
-  repeats?: "daily" | "weekly"
+  repeats?: "daily" | "weekly" | "monthly"
   /** "YYYY-MM-DD HH:MM" in UTC. */
   reminder?: string
   /** Names. Each is created with the first task that mentions it. */
@@ -98,6 +98,8 @@ export interface SeedTask {
   goal?: string
   tag?: string
   estimateMin?: number
+  /** The title of a task seeded before it. */
+  stepOf?: string
 }
 
 /**
@@ -148,15 +150,16 @@ export async function seed(tasks: SeedTask[], also: { habit?: string; savedView?
     const status = t.status ?? "todo"
     await c.query(
       `INSERT INTO "Task" (id, title, status, priority, "priorityRank", "isAllDay", "order", "userId", "createdAt", "updatedAt",
-                           "dueDate", "recurrenceId", "completedAt", "listId", "goalId", "timeEstimateMin")
+                           "dueDate", "recurrenceId", "completedAt", "listId", "goalId", "timeEstimateMin", "parentTaskId")
        VALUES ($1, $2, $6, 'medium', 2, true, $3, $4, now() - ($5 || ' seconds')::interval, ${AN_HOUR_AGO},
-               $7, $8, CASE WHEN $6 = 'completed' THEN now() END, $9, $10, $11)`,
+               $7, $8, CASE WHEN $6 = 'completed' THEN now() END, $9, $10, $11, $12)`,
       [
         id, t.title, t.order, E2E_USER_ID, String(tasks.length - i),
         status, t.due ?? null, t.repeats ? `${id}-rule` : null,
         t.list ? await named("List", t.list) : null,
         t.goal ? await named("Goal", t.goal) : null,
         t.estimateMin ?? null,
+        t.stepOf ? `e2e-${t.stepOf.toLowerCase()}` : null,
       ],
     )
     if (t.tag) {

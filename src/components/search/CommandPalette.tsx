@@ -14,10 +14,10 @@ import Modal from "@/components/ui/Modal"
  * they can look for it.
  *
  * Navigation targets are honest about what the app can address: there are no
- * per-entity detail routes, so a task jumps to the tasks view pre-filtered to its
- * title, a list jumps to that list, and goals/habits jump to their board. That is
- * one click from the thing rather than zero, but it beats the alternative of
- * inventing routes this change has no business adding.
+ * per-entity detail routes, so a task jumps to the tasks list pre-filtered to its
+ * title (a step: to that of its task), a list jumps to that list, and goals/habits
+ * jump to their board. That is one click from the thing rather than zero, but it
+ * beats the alternative of inventing routes this change has no business adding.
  */
 
 const TYPE_LABEL: Record<SearchHit["type"], string> = {
@@ -85,7 +85,7 @@ export default function CommandPalette() {
       setOpen(false)
       switch (hit.type) {
         case "task":
-          router.push(`/tasks?q=${encodeURIComponent(hit.title)}`)
+          router.push(`/tasks?view=list&q=${encodeURIComponent(hit.of ?? hit.title)}`)
           break
         case "list":
           router.push(`/tasks?list=${encodeURIComponent(hit.id)}`)

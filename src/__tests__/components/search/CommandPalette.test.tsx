@@ -26,6 +26,17 @@ it("opens what is chosen with the arrows and Enter", async () => {
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 })
 
+it.each([
+  ["a task", { title: "Buy milk & bread" }, "Buy%20milk%20%26%20bread"],
+  ["a step, in its task", { title: "Find a bag", of: "Buy groceries" }, "Buy%20groceries"],
+])("shows %s in the list, which has them all", async (_, hit, q) => {
+  // The board has no column for a task that will not be done, and no card for a step.
+  mockSearch.mockResolvedValue([{ id: "t1", type: "task", ...hit }])
+  await user.keyboard("bu")
+  await user.click(await screen.findByText(hit.title))
+  expect(mockPush).toHaveBeenCalledWith(`/tasks?view=list&q=${q}`)
+})
+
 it("does not open a result of what was typed before", async () => {
   mockSearch.mockResolvedValue([list("a")])
   await user.keyboard("li")

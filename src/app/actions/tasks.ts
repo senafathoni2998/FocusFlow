@@ -444,47 +444,36 @@ export async function updateTask(
     // Recurrence handled via scalar recurrenceId + separate rule queries, so the
     // update stays in the unchecked (scalar FK) form alongside listId/tags.
     let ruleToDelete: string | null = null
-    if (data.recurrence !== undefined) {
-      if (isRecurrenceFreq(data.recurrence)) {
-        // Anchor to the task's (possibly just-changed) due/start date so
-        // monthly/yearly rolls don't drift.
-        const newDue = data.dueDate !== undefined ? updateData.dueDate : existingTask.dueDate
-        const newStart = data.startDate !== undefined ? updateData.startDate : existingTask.startDate
-        const anchorDate = newDue ?? newStart ?? null
-        if (existingTask.recurrenceId) {
-          // Re-anchor AND restart the occurrence count when the schedule actually
-          // changes — either the frequency or the anchoring due/start date. Keeping
-          // the old completedCount after a re-anchor would make computeNextOccurrence
-          // (which uses anchor + interval*(completedCount+1)) jump far into the
-          // future. A no-op save (the edit form resends recurrence + dates
-          // unchanged) must leave both the anchor and the count alone.
-          const oldAnchor = existingTask.dueDate ?? existingTask.startDate ?? null
-          const freqChanged = existingTask.recurrence?.freq !== data.recurrence
-          const anchorChanged =
-            (anchorDate?.getTime() ?? null) !== (oldAnchor?.getTime() ?? null)
+    // Also when only the date was changed: the rule goes by it.
+    const freq = data.recurrence === undefined ? existingTask.recurrence?.freq : data.recurrence
+    if (isRecurrenceFreq(freq)) {
+      // Anchor to the task's (possibly just-changed) due/start date so
+      // monthly/yearly rolls don't drift.
+      const { dueDate, startDate } = { ...existingTask, ...updateData }
+      const anchorDate = dueDate ?? startDate ?? null
+      if (existingTask.recurrenceId) {
+        // Re-anchor AND restart the occurrence count when the schedule actually
+        // changes — either the frequency or the anchoring due/start date. Keeping
+        // the old completedCount after a re-anchor would make computeNextOccurrence
+        // (which uses anchor + interval*(completedCount+1)) jump far into the
+        // future. A no-op save (the edit form resends recurrence + dates
+        // unchanged) must leave both the anchor and the count alone.
+        const oldAnchor = existingTask.dueDate ?? existingTask.startDate
+        if (existingTask.recurrence?.freq !== freq || anchorDate?.getTime() !== oldAnchor?.getTime()) {
           await prisma.recurrenceRule.update({
             where: { id: existingTask.recurrenceId },
-            data:
-              freqChanged || anchorChanged
-                ? { freq: data.recurrence, anchorDate, completedCount: 0 }
-                : { freq: data.recurrence },
+            data: { freq, anchorDate, completedCount: 0 },
           })
-        } else {
-          const rule = await prisma.recurrenceRule.create({
-            data: {
-              freq: data.recurrence,
-              interval: 1,
-              anchorMode: "due",
-              anchorDate,
-              userId: session.user.id,
-            },
-          })
-          updateData.recurrenceId = rule.id
         }
-      } else if (existingTask.recurrenceId) {
-        updateData.recurrenceId = null
-        ruleToDelete = existingTask.recurrenceId
+      } else {
+        const rule = await prisma.recurrenceRule.create({
+          data: { freq, interval: 1, anchorMode: "due", anchorDate, userId: session.user.id },
+        })
+        updateData.recurrenceId = rule.id
       }
+    } else if (existingTask.recurrenceId && data.recurrence !== undefined) {
+      updateData.recurrenceId = null
+      ruleToDelete = existingTask.recurrenceId
     }
 
     const task = await prisma.task.update({
@@ -576,6 +565,11 @@ export async function completeTask(id: string) {
           prisma.recurrenceRule.update({
             where: { id: task.recurrence.id },
             data: { completedCount: { increment: 1 } },
+          }),
+          // Its steps are to be done again, too.
+          prisma.task.updateMany({
+            where: { parentTaskId: id, status: "completed" },
+            data: { status: "todo", completedAt: null },
           }),
           ...reminderMoves.map((r) =>
             prisma.reminder.update({

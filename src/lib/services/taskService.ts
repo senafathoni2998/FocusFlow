@@ -444,32 +444,29 @@ export async function updateTask(userId: string, id: string, input: unknown) {
   }
 
   let ruleToDelete: string | null = null
-  if (data.recurrence !== undefined) {
-    if (isRecurrenceFreq(data.recurrence)) {
-      const newDue = data.dueDate !== undefined ? updateData.dueDate : existingTask.dueDate
-      const newStart = data.startDate !== undefined ? updateData.startDate : existingTask.startDate
-      const anchorDate = (newDue as Date | null) ?? (newStart as Date | null) ?? null
-      if (existingTask.recurrenceId) {
-        const oldAnchor = existingTask.dueDate ?? existingTask.startDate ?? null
-        const freqChanged = existingTask.recurrence?.freq !== data.recurrence
-        const anchorChanged = (anchorDate?.getTime() ?? null) !== (oldAnchor?.getTime() ?? null)
+  // Also when only the date was changed: the rule goes by it. See updateTask in
+  // actions/tasks.ts for why the count starts anew.
+  const freq = data.recurrence === undefined ? existingTask.recurrence?.freq : data.recurrence
+  if (isRecurrenceFreq(freq)) {
+    const { dueDate, startDate } = { ...existingTask, ...updateData }
+    const anchorDate = dueDate ?? startDate ?? null
+    if (existingTask.recurrenceId) {
+      const oldAnchor = existingTask.dueDate ?? existingTask.startDate
+      if (existingTask.recurrence?.freq !== freq || anchorDate?.getTime() !== oldAnchor?.getTime()) {
         await prisma.recurrenceRule.update({
           where: { id: existingTask.recurrenceId },
-          data:
-            freqChanged || anchorChanged
-              ? { freq: data.recurrence, anchorDate, completedCount: 0 }
-              : { freq: data.recurrence },
+          data: { freq, anchorDate, completedCount: 0 },
         })
-      } else {
-        const rule = await prisma.recurrenceRule.create({
-          data: { freq: data.recurrence, interval: 1, anchorMode: "due", anchorDate, userId },
-        })
-        updateData.recurrenceId = rule.id
       }
-    } else if (existingTask.recurrenceId) {
-      updateData.recurrenceId = null
-      ruleToDelete = existingTask.recurrenceId
+    } else {
+      const rule = await prisma.recurrenceRule.create({
+        data: { freq, interval: 1, anchorMode: "due", anchorDate, userId },
+      })
+      updateData.recurrenceId = rule.id
     }
+  } else if (existingTask.recurrenceId && data.recurrence !== undefined) {
+    updateData.recurrenceId = null
+    ruleToDelete = existingTask.recurrenceId
   }
 
   const task = await prisma.task.update({
@@ -521,6 +518,11 @@ export async function completeTask(userId: string, id: string) {
           where: { id: task.recurrence.id },
           data: { completedCount: { increment: 1 } },
         }),
+        // Its steps are to be done again, too.
+        prisma.task.updateMany({
+          where: { parentTaskId: id, status: "completed" },
+          data: { status: "todo", completedAt: null },
+        }),
         ...reminderMoves.map((r) =>
           prisma.reminder.update({
             where: { id: r.id },
@@ -564,6 +566,13 @@ export async function reorderTask(userId: string, input: unknown) {
   const data = reorderSchema.parse(input)
   const existing = await prisma.task.findFirst({ where: { id: data.id, userId } })
   if (!existing) throw notFound("Task not found")
+
+  // Moved to Completed is finished. If that rolled it forward, it is back in To Do,
+  // where this position means nothing.
+  if (data.newStatus === "completed" && existing.status !== "completed") {
+    const { recurred, task } = await completeTask(userId, data.id)
+    if (recurred) return task
+  }
 
   const task = await prisma.task.update({
     where: { id: data.id },

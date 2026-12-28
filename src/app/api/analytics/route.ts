@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { eachDayOfInterval } from "date-fns"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { localDayKey } from "@/lib/habitStats"
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
 
   try {
     const url = new URL(request.url)
-    const days = parseInt(url.searchParams.get("days") || "30")
+    const days = Math.min(Math.max(parseInt(url.searchParams.get("days") ?? "") || 30, 1), 366)
 
     const startDate = new Date()
     startDate.setDate(startDate.getDate() - days)
@@ -63,8 +64,12 @@ export async function GET(request: Request) {
 
     const clock = await userClock()
 
-    // Calculate daily focus time
-    const dailyFocusTime: Record<string, number> = {}
+    // Calculate daily focus time. Every day is in it, also one without: left out,
+    // a week off looked like any other step from one day to the next.
+    const window = { start: clock.at(startDate), end: clock.now }
+    const dailyFocusTime: Record<string, number> = Object.fromEntries(
+      eachDayOfInterval(window).map((day) => [localDayKey(day), 0]),
+    )
     const sessionsPerDay: Record<string, number> = {}
 
     finished.forEach((session) => {

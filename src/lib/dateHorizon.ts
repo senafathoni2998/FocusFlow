@@ -7,6 +7,7 @@ import {
   addYears,
 } from "date-fns"
 import type { Task } from "@/types/task"
+import { isTerminalStatus } from "@/lib/taskConstants"
 
 /**
  * Date-horizon engine — the heart of the task workspace's date views.
@@ -171,7 +172,8 @@ export interface HorizonBucket {
 /**
  * Group tasks into ordered "time-section" bands for the List view:
  * Overdue → Today → Tomorrow → Next 7 Days → This Month → Later → No Date.
- * First-match by due date; only non-empty bands are returned.
+ * First-match by due date; only non-empty bands are returned. What is done comes
+ * last, whatever its date was: it is not overdue any more.
  */
 export function bucketByHorizon(tasks: Task[], now: Date = new Date()): HorizonBucket[] {
   const sod = startOfDay(now)
@@ -190,10 +192,18 @@ export function bucketByHorizon(tasks: Task[], now: Date = new Date()): HorizonB
   ]
 
   const buckets: Record<string, Task[]> = {}
-  const order = [...bands.map((b) => b.key), "noDate"]
-  const labels: Record<string, string> = { ...Object.fromEntries(bands.map((b) => [b.key, b.label])), noDate: "No Date" }
+  const labels: Record<string, string> = {
+    ...Object.fromEntries(bands.map((b) => [b.key, b.label])),
+    noDate: "No Date",
+    completed: "Completed",
+    "wont-do": "Won't Do",
+  }
 
   for (const task of tasks) {
+    if (isTerminalStatus(task.status)) {
+      ;(buckets[task.status] ??= []).push(task)
+      continue
+    }
     if (task.dueDate == null) {
       ;(buckets.noDate ??= []).push(task)
       continue
@@ -203,7 +213,7 @@ export function bucketByHorizon(tasks: Task[], now: Date = new Date()): HorizonB
     ;(buckets[band.key] ??= []).push(task)
   }
 
-  return order
+  return Object.keys(labels)
     .filter((key) => buckets[key]?.length)
     .map((key) => ({ key, label: labels[key], tasks: buckets[key] }))
 }

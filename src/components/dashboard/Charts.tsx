@@ -122,7 +122,7 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
             />
             <Legend />
             <Line
-              type="monotone"
+              type="linear"
               dataKey="minutes"
               stroke={COLORS.primary}
               strokeWidth={2}

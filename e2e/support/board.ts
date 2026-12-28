@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import { expect, type APIRequestContext, type Page } from "@playwright/test"
 import { E2E_EMAIL, E2E_PASSWORD } from "./db"
 
 export async function signIn(page: Page) {
@@ -7,6 +7,22 @@ export async function signIn(page: Page) {
   await page.locator("input[type=password]").fill(E2E_PASSWORD)
   await page.locator("button[type=submit]").click()
   await page.waitForURL("**/dashboard")
+}
+
+/** The shortcut does nothing until the page has come to life: press until it does. */
+export async function openSearch(page: Page) {
+  await expect(async () => {
+    await page.keyboard.press("Control+k")
+    await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible({ timeout: 1000 })
+  }).toPass()
+}
+
+/** Signs in as the phone does, and returns the header its requests carry. */
+export async function signInAsPhone(request: APIRequestContext) {
+  const login = await request.post("/api/v1/auth/login", {
+    data: { email: E2E_EMAIL, password: E2E_PASSWORD },
+  })
+  return { Authorization: `Bearer ${(await login.json()).accessToken}` }
 }
 
 /** Card titles in the todo column, top to bottom. */
