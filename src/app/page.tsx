@@ -1,12 +1,13 @@
 import { auth } from "@/lib/auth"
+import { HOME } from "@/lib/home"
 import { redirect } from "next/navigation"
 
 export default async function Home() {
   const session = await auth()
 
-  // Redirect to dashboard if already logged in
+  // Nothing to say to who is signed in already
   if (session?.user) {
-    redirect("/dashboard")
+    redirect(HOME)
   }
 
   return (

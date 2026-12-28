@@ -73,7 +73,7 @@ test("signing in says so too, and goes on once the connection is back", async ({
   await context.setOffline(false)
   await page.route("**/api/auth/session", (route) => route.abort()) // the last thing it asks for
   await button.click()
-  await page.waitForURL("**/dashboard")
+  await page.waitForURL("**/today")
 })
 
 test("a page from before an update of the server asks to be loaded anew", async ({ page }) => {

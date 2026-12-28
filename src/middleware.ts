@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth"
+import { HOME } from "@/lib/home"
 import { NextResponse } from "next/server"
 
 export const runtime = "nodejs"
@@ -9,7 +10,7 @@ export default auth((req) => {
 
   // Redirect authenticated users away from auth pages
   if (isLoggedIn && (pathname.startsWith("/auth/signin") || pathname.startsWith("/auth/signup"))) {
-    return NextResponse.redirect(new URL("/dashboard", req.url))
+    return NextResponse.redirect(new URL(HOME, req.url))
   }
 })
 

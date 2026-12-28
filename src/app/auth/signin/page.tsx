@@ -5,6 +5,7 @@ import { getProviders, signIn, useSession } from "next-auth/react"
 import { useSearchParams } from "next/navigation"
 import { useEffect } from "react"
 import { UNREACHABLE } from "@/lib/answered"
+import { HOME } from "@/lib/home"
 
 export default function SignInPage() {
   const registered = useSearchParams().get("registered") === "true"
@@ -19,7 +20,7 @@ export default function SignInPage() {
   // the reminders are in the layout, which moving within the app leaves as it was.
   const signedIn = entered || !!session?.user
   useEffect(() => {
-    if (signedIn) window.location.replace("/dashboard")
+    if (signedIn) window.location.replace(HOME)
   }, [signedIn])
 
   // Show loading while checking session, and until the dashboard is there

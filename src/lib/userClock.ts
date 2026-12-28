@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers"
+import { format } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
 
 /**
@@ -63,4 +64,12 @@ async function minutesAhead(): Promise<number | undefined> {
  */
 export function dayForBrowser(due: Date | null): string | null {
   return due && `${localDayKey(due)}T00:00`
+}
+
+/**
+ * A moment on its way to a browser, as the time it was where the user is. It names no
+ * time zone either, or this server and the browser would put it on different days.
+ */
+export function timeForBrowser(moment: Date | null, clock: UserClock): string | null {
+  return moment && format(clock.at(moment), "yyyy-MM-dd'T'HH:mm:ss")
 }

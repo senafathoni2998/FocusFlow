@@ -25,7 +25,7 @@ export interface Task {
   // Phase 1 additions
   startDate?: Date | null
   isAllDay?: boolean
-  completedAt?: Date | null
+  completedAt?: Date | string | null
   timeEstimateMin?: number | null
   estimatedPomos?: number | null
   /** Derived: summed wall-clock minutes of this task's completed pomodoros. */

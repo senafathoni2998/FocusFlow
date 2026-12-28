@@ -5,11 +5,12 @@ A modern, single-user productivity app that blends **TickTick-class task managem
 ## Features
 
 ### Tasks
+- **Today**: The page you start on: what is overdue, what is due, and the day's habits. Finish a task or move it to another day from its line, and take either back with Undo
 - **Lists & Inbox**: Group tasks into custom lists; anything without a list lives in the Inbox
 - **Subtasks**: Break a task into a checklist of child tasks with a progress badge
 - **Tags**: Free-form, per-user tags with AND filtering
 - **Priorities & dates**: None/Low/Medium/High priority, start date, and due date
-- **Recurrence**: Daily / weekly / monthly / yearly repeats that roll the task forward on completion
+- **Recurrence**: Daily / weekly / monthly / yearly repeats that roll the task forward on completion. A new date in the form moves the whole series; one from the Today page only that occurrence
 - **Reminders**: Schedule one or more reminder times per task, delivered as in-app banners and browser notifications while the app is open
 - **Multiple views**: Switch between **Board** (Kanban drag-and-drop), **List** (time-grouped), **Calendar** (month grid by due date), and **Matrix** (Eisenhower urgency × importance)
 - **Smart lists / date horizons**: One-click views for Overdue, Today, Tomorrow, Next 7 Days, This Month, Next Month, This Year, Next Year, No Date, and a Custom range
@@ -197,10 +198,11 @@ Notes worth knowing before you enable it:
 
 ### 1. Sign Up & Sign In
 - Visit the home page, click "Sign Up", and create an account with email + password
-- Sign in to reach the dashboard
+- Sign in, and you start on the **Today** page
 
 ### 2. Manage Tasks
-- Go to the **Tasks** workspace
+- **Today** has what is due now. What you type there without a date is for today
+- Everything else is in the **Tasks** workspace
 - Create tasks with a title, description, list, priority, tags, due/start dates, recurrence, subtasks, and reminders
 - Switch views (Board / List / Calendar / Matrix) and use the sidebar smart lists (Today, This Month, etc.), lists, tags, and saved filters to slice your work
 
@@ -239,6 +241,7 @@ Focus_Flow/
 │   │   │   ├── chat/               # AI assistant (tool calling)
 │   │   │   └── reminders/due/      # Due-reminder dispatch query
 │   │   ├── auth/{signin,signup}/   # Auth pages
+│   │   ├── today/                  # Today: the first page after signing in
 │   │   ├── tasks/                  # Tasks workspace (board/list/calendar/matrix)
 │   │   ├── timer/                  # Pomodoro timer
 │   │   ├── habits/                 # Habits
@@ -249,6 +252,7 @@ Focus_Flow/
 │   │   ├── layout.tsx              # Root layout
 │   │   └── page.tsx                # Home page
 │   ├── components/
+│   │   ├── today/                  # Today page: its lines, move menu, Undo
 │   │   ├── tasks/                  # Task workspace, board, views, forms
 │   │   ├── habits/                 # Habit board, rows, heatmap, detail
 │   │   ├── goals/                  # Goal board, cards, detail

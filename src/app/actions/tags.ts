@@ -38,6 +38,7 @@ export async function deleteTag(id: string) {
   try {
     await tagService.deleteTag(session.user.id, id)
 
+    revalidatePath("/today")
     revalidatePath("/tasks")
 
     return { success: true }

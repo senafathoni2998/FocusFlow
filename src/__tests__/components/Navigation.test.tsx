@@ -109,16 +109,14 @@ describe("Navigation Component", () => {
       expect(container.textContent).toContain("🎯")
     })
 
-    it("should navigate to dashboard when logo is clicked", async () => {
+    it("goes to the Today page from the logo, and has it first", async () => {
       const user = userEvent.setup()
-
+      const router = getMockRouter()
+      mockUseRouter.mockReturnValue(router as any)
       render(<Navigation />)
-
-      const logoButton = screen.getByText("FocusFlow").closest("button")
-      await user.click(logoButton!)
-
-      // If no error is thrown, the click was successful
-      expect(logoButton).toBeInTheDocument()
+      await user.click(screen.getByText("FocusFlow").closest("button")!)
+      expect(router.push).toHaveBeenCalledWith("/today")
+      expect(screen.getAllByRole("button")[1]).toHaveTextContent("Today")
     })
   })
 
@@ -284,7 +282,7 @@ describe("Navigation Component", () => {
     it("should render desktop navigation", () => {
       const { container } = render(<Navigation />)
 
-      const desktopNav = container.querySelector(".hidden.md\\:flex")
+      const desktopNav = container.querySelector(".hidden.lg\\:flex")
       expect(desktopNav).toBeInTheDocument()
     })
 
@@ -314,7 +312,7 @@ describe("Navigation Component", () => {
     it("should render mobile menu button", () => {
       const { container } = render(<Navigation />)
 
-      const mobileButton = container.querySelector(".md\\:hidden")
+      const mobileButton = container.querySelector(".lg\\:hidden")
       expect(mobileButton).toBeInTheDocument()
     })
 

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation"
 import { useState, useEffect, useRef, startTransition, useCallback } from "react"
 import { signOut, useSession } from "next-auth/react"
 import { UNREACHABLE } from "@/lib/answered"
+import { HOME } from "@/lib/home"
 import { useRouter } from "next/navigation"
 
 export default function Navigation() {
@@ -29,7 +30,7 @@ export default function Navigation() {
     // Navigating to the route you are already on never changes `pathname`, so the
     // effect above — the only fast dismissal path — never fires and the full-screen
     // overlay swallowed every click for the whole 5s fallback. Clicking "Tasks"
-    // while on /tasks, or the logo while on /dashboard, hit this every time.
+    // while on /tasks, or the logo while on the page it leads to, hit this every time.
     if (href === pathname) return
 
     setIsLoading(true)
@@ -64,6 +65,7 @@ export default function Navigation() {
   }
 
   const navLinks = [
+    { href: HOME, label: "Today", icon: "⭐" },
     { href: "/dashboard", label: "Dashboard", icon: "📊" },
     { href: "/tasks", label: "Tasks", icon: "📋" },
     { href: "/habits", label: "Habits", icon: "🔁" },
@@ -83,14 +85,14 @@ export default function Navigation() {
         <div className="flex justify-between h-16">
           {/* Logo */}
           <div className="flex items-center">
-            <button onClick={() => navigate("/dashboard")} className="flex items-center gap-2">
+            <button onClick={() => navigate(HOME)} className="flex items-center gap-2">
               <span className="text-2xl">🎯</span>
               <span className="text-xl font-bold text-primary-600">FocusFlow</span>
             </button>
           </div>
 
           {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center space-x-1">
+          <div className="hidden lg:flex items-center space-x-1">
             {navLinks.map((link) => (
               <button
                 key={link.href}
@@ -101,7 +103,8 @@ export default function Navigation() {
                     : "text-gray-700 hover:bg-gray-100"
                 }`}
               >
-                <span>{link.icon}</span>
+                {/* There is no room for all of them before that. */}
+                <span className="hidden xl:inline">{link.icon}</span>
                 <span>{link.label}</span>
               </button>
             ))}
@@ -117,9 +120,11 @@ export default function Navigation() {
           </div>
 
           {/* Mobile menu button */}
-          <div className="md:hidden flex items-center">
+          <div className="lg:hidden flex items-center">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label="Menu"
+              aria-expanded={mobileMenuOpen}
               className="text-gray-700 hover:bg-gray-100 p-2 rounded-lg"
             >
               <svg
@@ -141,7 +146,7 @@ export default function Navigation() {
 
       {/* Mobile menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-gray-200 bg-white">
+        <div className="lg:hidden border-t border-gray-200 bg-white">
           <div className="px-4 py-3 space-y-1">
             {navLinks.map((link) => (
               <button

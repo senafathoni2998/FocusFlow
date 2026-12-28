@@ -122,6 +122,7 @@ export async function createHabit(data: {
       },
     })
 
+    revalidatePath("/today")
     revalidatePath("/habits")
     revalidatePath("/dashboard")
     return { success: true, habit }
@@ -142,6 +143,7 @@ export async function updateHabit(id: string, data: Record<string, unknown>) {
     const v = habitSchema.partial().parse(data)
     const habit = await prisma.habit.update({ where: { id }, data: v })
 
+    revalidatePath("/today")
     revalidatePath("/habits")
     revalidatePath("/dashboard")
     return { success: true, habit }
@@ -160,6 +162,7 @@ export async function archiveHabit(id: string, archived: boolean) {
     if (!existing) return { error: "Habit not found" }
 
     await prisma.habit.update({ where: { id }, data: { archived } })
+    revalidatePath("/today")
     revalidatePath("/habits")
     revalidatePath("/dashboard")
     return { success: true }
@@ -174,6 +177,7 @@ export async function deleteHabit(id: string) {
 
   try {
     await habitService.deleteHabit(session.user.id, id)
+    revalidatePath("/today")
     revalidatePath("/habits")
     revalidatePath("/dashboard")
     return { success: true }
@@ -229,6 +233,7 @@ export async function checkInHabit(data: { habitId: string; date?: string; delta
       habitService.touchHabitOnCheckIn(v.habitId),
     ])
 
+    revalidatePath("/today")
     revalidatePath("/habits")
     revalidatePath("/dashboard")
     return { success: true }

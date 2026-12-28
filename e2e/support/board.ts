@@ -6,7 +6,7 @@ export async function signIn(page: Page) {
   await page.locator("input[type=email], input[name=email]").fill(E2E_EMAIL)
   await page.locator("input[type=password]").fill(E2E_PASSWORD)
   await page.locator("button[type=submit]").click()
-  await page.waitForURL("**/dashboard")
+  await page.waitForURL("**/today")
 }
 
 /** The shortcut does nothing until the page has come to life: press until it does. */

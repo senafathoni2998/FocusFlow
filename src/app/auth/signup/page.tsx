@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useSession } from "next-auth/react"
 import { useEffect } from "react"
+import { HOME } from "@/lib/home"
 
 export default function SignUpPage() {
   const router = useRouter()
@@ -17,7 +18,7 @@ export default function SignUpPage() {
   // Signed in in another tab. By loading the page, as the sign-in page does.
   const signedIn = !!session?.user
   useEffect(() => {
-    if (signedIn) window.location.replace("/dashboard")
+    if (signedIn) window.location.replace(HOME)
   }, [signedIn])
 
   // Show loading while checking session
