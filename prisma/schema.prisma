@@ -246,6 +246,8 @@ model Task {
   status      String   @default("todo") // todo, in-progress, completed, wont-do
   priority    String   @default("medium") // none, low, medium, high
   dueDate     DateTime?
+  /// How often it was given a later date when it was due: see putOff in taskService.ts.
+  postponed Int @default(0)
   order       Int      @default(0)
 
   // Phase 1 additions

@@ -1492,7 +1492,7 @@ describe("Task Actions", () => {
       expect(await moveTasks([{ id: "task-1", to: "2026-12-29" }])).toEqual({ success: true })
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
         where: { id: "task-1" },
-        data: { dueDate: new Date(2026, 11, 29), startDate: null },
+        data: { dueDate: new Date(2026, 11, 29), startDate: null, postponed: { increment: 1 } },
       })
       expect(mockRevalidatePath).toHaveBeenCalledWith("/today")
     })

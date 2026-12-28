@@ -177,6 +177,7 @@ describe("snoozeReminder", () => {
   it("is refused for somebody else's, and for no time to come", async () => {
     prisma.reminder.findFirst.mockResolvedValue(null)
     await expect(snoozeReminder("u2", { id: "r1", at: "2026-12-28T10:00:00Z" })).rejects.toMatchObject({ status: 404 })
+    prisma.reminder.findFirst.mockResolvedValue({ id: "r1", triggerAt: NOW, snoozedFrom: null })
     for (const at of ["2026-12-28T08:00:00Z", "2030-01-01T00:00:00Z", "soon"]) {
       await expect(snoozeReminder("u1", { id: "r1", at })).rejects.toThrow()
     }

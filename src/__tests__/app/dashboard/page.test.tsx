@@ -74,6 +74,9 @@ jest.mock("@/app/actions/habits", () => ({
 }))
 
 jest.mock("@/lib/services/analyticsService", () => ({ getAnalytics: jest.fn() }))
+jest.mock("@/lib/services/reviewService", () => ({ undecided: jest.fn().mockResolvedValue([]) }))
+jest.mock("@/components/dashboard/DecideCard", () => () => null)
+jest.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => new Map() }))
 
 import { auth } from "@/lib/auth"
 import { getAnalytics } from "@/lib/services/analyticsService"

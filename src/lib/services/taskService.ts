@@ -380,6 +380,21 @@ export async function createTask(userId: string, input: unknown) {
   return serializeTask(task as RawTask, 0)
 }
 
+/**
+ * What a new date says about how often a task was put off. Not when it is only planned
+ * for another day to come, and taking it back takes that back as well.
+ */
+export function putOff(
+  task: { dueDate: Date | null; recurrenceId: string | null; postponed: number },
+  to: Date | null | undefined,
+  today: Date,
+) {
+  const from = task.dueDate
+  if (task.recurrenceId || !from || !to || (from > today && to > today)) return {}
+  if (to > from) return { postponed: { increment: 1 } }
+  return to < from && task.postponed > 0 ? { postponed: { decrement: 1 } } : {}
+}
+
 export const FOR_SHIFTING = { id: true, triggerAt: true, snoozedFrom: true } as const
 
 /** What takes the reminders of a task along to another day. */
@@ -525,6 +540,7 @@ export async function updateTask(userId: string, id: string, input: unknown) {
   // After all else, because the series goes by the date that the task has now.
   const { dueDate, startDate } = { ...existingTask, ...updateData }
   if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
+  Object.assign(updateData, putOff(existingTask, dueDate, startOfDay((await userClock()).now)))
   if (data.reminders === undefined) {
     const update = reminderShifts(existingTask.reminders, existingTask.dueDate, dueDate)
     if (update.length) updateData.reminders = { update }
@@ -722,10 +738,14 @@ export async function moveTasks(userId: string, input: unknown) {
   const to = new Map(movesSchema.parse(input).map((move) => [move.id, move.to]))
   const tasks = await prisma.task.findMany({
     where: { id: { in: [...to.keys()] }, userId },
-    select: { id: true, dueDate: true, startDate: true, reminders: { select: FOR_SHIFTING } },
+    select: {
+      id: true, dueDate: true, startDate: true, recurrenceId: true, postponed: true,
+      reminders: { select: FOR_SHIFTING },
+    },
   })
   if (tasks.length !== to.size) throw notFound("Task not found")
 
+  const today = startOfDay((await userClock()).now)
   const writes = tasks.flatMap((task) => {
     const day = to.get(task.id)!
     const dueDate = parseDateInput(day)
@@ -733,7 +753,7 @@ export async function moveTasks(userId: string, input: unknown) {
     return [
       prisma.task.update({
         where: { id: task.id },
-        data: { dueDate, startDate: startFor(task, dueDate) },
+        data: { dueDate, startDate: startFor(task, dueDate), ...putOff(task, dueDate, today) },
       }),
       ...reminderShifts(task.reminders, task.dueDate, dueDate).map((write) => prisma.reminder.update(write)),
     ]

@@ -3,13 +3,17 @@ import { redirect } from "next/navigation"
 import StatsCards from "@/components/dashboard/StatsCards"
 import Charts from "@/components/dashboard/Charts"
 import AIInsights from "@/components/dashboard/AIInsights"
+import DecideCard from "@/components/dashboard/DecideCard"
 import WeeklyReview from "@/components/dashboard/WeeklyReview"
 import FocusStreak from "@/components/dashboard/FocusStreak"
 import GoalsWidget from "@/components/dashboard/GoalsWidget"
 import HabitsWidget from "@/components/dashboard/HabitsWidget"
 import { getGoals } from "@/app/actions/goals"
 import { getHabits } from "@/app/actions/habits"
+import { localDayKey } from "@/lib/habitStats"
 import { getAnalytics } from "@/lib/services/analyticsService"
+import { undecided } from "@/lib/services/reviewService"
+import { userClock } from "@/lib/userClock"
 
 export default async function DashboardPage() {
   const session = await auth()
@@ -18,13 +22,15 @@ export default async function DashboardPage() {
     redirect("/auth/signin")
   }
 
-  const [analytics, goals, habits] = await Promise.all([
+  const clock = await userClock()
+  const [analytics, goals, habits, toDecide] = await Promise.all([
     getAnalytics(session.user.id, 30).catch((error) => {
       console.error("Analytics error:", error)
       return null
     }),
     getGoals(),
     getHabits(),
+    undecided(session.user.id, clock),
   ])
 
   return (
@@ -53,6 +59,10 @@ export default async function DashboardPage() {
             Couldn&apos;t load your figures. Reload the page to try again.
           </p>
         )}
+
+        <div className="mt-6">
+          <DecideCard tasks={toDecide} today={localDayKey(clock.now)} />
+        </div>
 
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">

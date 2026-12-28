@@ -184,3 +184,23 @@ test("without a connection a task is not lost, and the page says so", async ({ p
   await finish(page, "ALPHA").click()
   await expect.poll(() => readColumn("completed").then((rows) => rows.length)).toBe(1)
 })
+
+test("what was put off too often asks for a decision", async ({ page }) => {
+  await seed([{ title: "ATTIC", order: 1, due: await day(page, -1) }, { title: "TAXES", order: 2, due: await day(page, -20) }])
+  await signIn(page)
+  const link = page.getByRole("link", { name: "1 task needs a decision" })
+  await expect(link).toBeVisible()
+  // Three times to tomorrow, each with the note of the one before still there.
+  for (let i = 0; i < 3; i++) {
+    await page.goto("/upcoming")
+    await page.getByRole("button", { name: "Move ATTIC" }).click()
+    await page.getByRole("menuitem", { name: i % 2 ? /^Today/ : /^Tomorrow/ }).click()
+    await expect(page.getByRole("status").filter({ hasText: "Moved" })).toBeVisible()
+    await page.waitForLoadState("networkidle")
+  }
+  await page.goto("/dashboard#decide")
+  await expect(page.getByRole("region", { name: /^Needs a decision/ })).toContainText("Late for 2 weeks")
+  await page.getByRole("button", { name: "Let go of TAXES" }).click()
+  await expect(page.getByRole("region", { name: /^Needs a decision/ })).toBeHidden()
+  expect((await readColumn("wont-do")).map(([title]) => title)).toEqual(["TAXES"])
+})

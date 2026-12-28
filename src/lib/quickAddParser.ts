@@ -309,8 +309,9 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
   }
   const plainly = (m: RegExpExecArray) => {
     const hour = m[1].length === 1 && part ? hourOf(Number(m[1]), part) : Number(m[1])
+    if (hour === null || hour > 23 || Number(m[2]) > 59) return false
     time = `${String(hour).padStart(2, "0")}:${m[2]}`
-    return hour !== null && hour < 24 && Number(m[2]) < 60
+    return true
   }
   if (!time) {
     take("\\b(?:at )?(\\d{1,2})(?:[:.](\\d{2}))? ?(am|pm)\\b", at) ||

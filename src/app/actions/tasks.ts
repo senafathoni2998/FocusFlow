@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { startOfDay } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { ApiError } from "@/lib/apiResponse"
@@ -8,7 +9,7 @@ import * as taskService from "@/lib/services/taskService"
 import * as trashService from "@/lib/services/trashService"
 import { getLists } from "@/app/actions/lists"
 import { getGoalOptions } from "@/app/actions/goals"
-import { datesForBrowser, dayForBrowser } from "@/lib/userClock"
+import { datesForBrowser, dayForBrowser, userClock } from "@/lib/userClock"
 import { z } from "zod"
 import {
   TASK_STATUSES,
@@ -354,6 +355,7 @@ export async function updateTask(
     // After all else, because the series goes by the date that the task has now.
     const { dueDate, startDate } = { ...existingTask, ...updateData }
     if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
+    Object.assign(updateData, taskService.putOff(existingTask, dueDate, startOfDay((await userClock()).now)))
     if (data.reminders === undefined) {
       const update = taskService.reminderShifts(existingTask.reminders, existingTask.dueDate, dueDate)
       if (update.length) updateData.reminders = { update }

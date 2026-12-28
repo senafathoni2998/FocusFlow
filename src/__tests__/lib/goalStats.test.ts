@@ -96,6 +96,7 @@ describe("the pace of a goal", () => {
 
   it("counts whole books, and more than a few percent of a guess", () => {
     expect(on(6, books(1.5))).toMatchObject({ expected: 17, behind: 0 }) // two by now
+    expect(on(19, books(3))).toMatchObject({ expected: 60, behind: 4 }) // of 7.2
     expect(on(16, books(0, { progressType: "manual", manualProgress: 46 }))).toMatchObject({ behind: 0 })
     expect(on(16, books(0, { progressType: "manual", manualProgress: 40 }))).toMatchObject({ behind: 10 })
     expect(on(16, books(0, { progressType: "tasks", taskTotal: 4, taskCompleted: 1 }))).toMatchObject({ behind: 1 })

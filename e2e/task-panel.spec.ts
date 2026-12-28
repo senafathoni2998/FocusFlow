@@ -8,7 +8,8 @@ test.afterAll(async () => {
   await closeDb()
 })
 
-const today = () => new Date().toLocaleDateString("en-CA")
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA")
+const today = () => inDays(0)
 
 test("stands beside the list, and the list goes on working", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -64,7 +65,7 @@ test("what is changed is in the list behind it, and a new day takes the task alo
   await panel.getByRole("button", { name: "Next week" }).click()
   await expect(page.getByText("Nothing is due today.")).toBeVisible()
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("ALPHA") // still open
-  expect(await readReminders()).toEqual([`${today()} 09:00`])
+  await expect.poll(readReminders).toEqual([`${inDays(7)} 09:00`]) // at the same hour
 })
 
 test("deleting asks nothing, and Undo brings it back with its steps", async ({ page }) => {

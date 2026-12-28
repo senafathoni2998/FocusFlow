@@ -29,6 +29,8 @@ interface TodayViewProps {
   habits: Habit[]
   /** Minutes of focus: so far today, and enough for a day. */
   focus: { done: number; goal: number | null }
+  /** How many tasks have been put off for too long. */
+  toDecide: number
 }
 
 const dayOf = (task: Task) => localDayKey(new Date(task.dueDate!))
@@ -37,7 +39,7 @@ const dayOf = (task: Task) => localDayKey(new Date(task.dueDate!))
  * What there is to do today, and nothing else: no filters, no columns. A task is
  * finished or moved from its line, and every such step can be taken back.
  */
-export default function TodayView({ day: serverDay, tasks: fromServer, lists, habits, focus }: TodayViewProps) {
+export default function TodayView({ day: serverDay, tasks: fromServer, lists, habits, focus, toDecide }: TodayViewProps) {
   const router = useRouter()
   const today = useToday() ?? serverDay
   const [showDone, setShowDone] = useState(false)
@@ -188,6 +190,15 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
       )}
 
       <TodayHabits habits={habits} today={today} say={sayError} />
+
+      {toDecide > 0 && (
+        <p className="text-sm text-gray-600">
+          <Link href="/dashboard#decide" className="text-primary-700 hover:text-primary-900 underline">
+            {toDecide} task{toDecide === 1 ? " needs" : "s need"} a decision
+          </Link>
+          : put off for too long.
+        </p>
+      )}
 
       {plan.done.length > 0 && (
         <div>

@@ -13,6 +13,7 @@ import {
   moveTasks,
   reorderTask,
   doneToday,
+  putOff,
   tasksForToday,
   tasksToPlan,
   undoCompleteTask,
@@ -332,6 +333,23 @@ describe("how a task repeats, on its way in and out", () => {
   })
 })
 
+describe("putOff", () => {
+  const day = (n: number) => new Date(2026, 11, n)
+  const move = (from: Date | null, to: Date | null, given = {}) =>
+    putOff({ dueDate: from, recurrenceId: null, postponed: 2, ...given }, to, day(28))
+  it.each([
+    ["a late one that gets another day", move(day(25), day(28)), { postponed: { increment: 1 } }],
+    ["one of today that is for tomorrow now", move(day(28), day(29)), { postponed: { increment: 1 } }],
+    ["taking that back", move(day(29), day(28)), { postponed: { decrement: 1 } }],
+    ["planning ahead", move(day(29), day(31)), {}],
+    ["one that has no date any more", move(day(25), null), {}],
+    ["one that gets its first", move(null, day(28)), {}],
+    ["one of a series", move(day(25), day(28), { recurrenceId: "r1" }), {}],
+    ["bringing one forward that was never put off", move(day(29), day(28), { postponed: 0 }), {}],
+    ["the same day", move(day(28), day(28)), {}],
+  ])("%s", (_, written, wanted) => expect(written).toEqual(wanted))
+})
+
 describe("planning", () => {
   // Nine in the morning on the 28th in Jakarta.
   const ahead = 7 * 60 * 60_000
@@ -393,8 +411,8 @@ describe("taskService.moveTasks", () => {
 
     expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({ id: { in: ["rent", "trip"] }, userId: "u1" })
     expect(prisma.task.update.mock.calls.map(([arg]: any) => arg)).toEqual([
-      { where: { id: "rent" }, data: { dueDate: new Date(2026, 11, 28), startDate: null } },
-      { where: { id: "trip" }, data: { dueDate: new Date(2026, 11, 29), startDate: new Date(2026, 11, 27) } },
+      { where: { id: "rent" }, data: { dueDate: new Date(2026, 11, 28), startDate: null, postponed: { increment: 1 } } },
+      { where: { id: "trip" }, data: { dueDate: new Date(2026, 11, 29), startDate: new Date(2026, 11, 27), postponed: { increment: 1 } } },
     ])
     expect(prisma.reminder.update.mock.calls.map(([arg]: any) => arg)).toEqual([
       { where: { id: "morning" }, data: { triggerAt: new Date(2026, 11, 28, 9), snoozedFrom: null, dispatchedAt: new Date(2026, 11, 28, 14) } },
