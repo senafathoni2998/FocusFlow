@@ -67,14 +67,14 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
   }
 
   /** Say what was done, with a way back. */
-  const say = (text: string, undo: () => void) => {
+  const say = (text: string, undo: () => unknown) => {
     turn.current++
     showNote({ text, undo })
   }
 
   const finish = async (task: Task) => {
     goOnFrom(task)
-    const asked = completeTask(task.id)
+    const asked = completeTask(task.id, dayOf(task))
     const sayFinished = () => say(`Finished “${task.title}”`, () => reopen(task, task.status))
     if (!task.recurrence) {
       sayFinished()

@@ -1,12 +1,11 @@
 import { act, renderHook } from "@testing-library/react"
 import { useTaskChanges } from "@/hooks/useTaskChanges"
+import { listenToTaskUpdates } from "@/lib/taskEvents"
 import type { Task } from "@/types/task"
 
-const mockRefresh = jest.fn()
-jest.mock("next/navigation", () => ({
-  ...jest.requireActual("next/dist/client/components/unrecognized-action-error"),
-  useRouter: () => ({ refresh: mockRefresh }),
-}))
+// What a page does about it is refresh (useTaskUpdates), and an open task loads itself anew.
+const told = jest.fn()
+listenToTaskUpdates(told)
 
 const task = (id: string, given: Partial<Task> = {}): Task => ({ id, title: id, status: "todo", priority: "none", ...given })
 const done = { status: "completed" }
@@ -41,7 +40,7 @@ it("shows a change at once, and until the rows of the server have it", async () 
   expect(page.shown()).toEqual(["a completed", "b todo"])
   await server.takes()
   expect(page.shown()).toEqual(["a completed", "b todo"])
-  expect(mockRefresh).toHaveBeenCalledTimes(1)
+  expect(told).toHaveBeenCalledTimes(1)
 
   // From here on the server is right, whatever it says.
   page.receive([task("a", { status: "wont-do" }), task("b")])
@@ -84,7 +83,7 @@ it("goes back and says why when it is refused, and asks how things are", async (
   await page.ask({ a: done }).refuses()
   expect(page.shown()).toEqual(["a todo"])
   expect(say).toHaveBeenCalledWith("Task not found")
-  expect(mockRefresh).toHaveBeenCalledTimes(1)
+  expect(told).toHaveBeenCalledTimes(1)
 })
 
 it("asks for nothing more when the server is out of reach", async () => {
@@ -92,5 +91,5 @@ it("asks for nothing more when the server is out of reach", async () => {
   await page.ask({ a: done }).isGone()
   expect(page.shown()).toEqual(["a todo"])
   expect(say).toHaveBeenCalledWith(expect.stringMatching(/couldn't reach the server/i))
-  expect(mockRefresh).not.toHaveBeenCalled()
+  expect(told).not.toHaveBeenCalled()
 })

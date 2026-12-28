@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials"
 import { compare } from "bcryptjs"
 import { findUserByEmail, normalizeEmail } from "./email"
 import { clearRateLimit, clientKey, rateLimit, refundRateLimit, LOGIN_LIMIT } from "./rateLimit"
+import { isSignedIn } from "./signedIn"
 import { z } from "zod"
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -60,12 +61,24 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id
+        token.signedInAt = Date.now()
+        return token
       }
-      return token
+      try {
+        const at = token.signedInAt as number | undefined
+        const account = await isSignedIn(token.id as string, at ?? 0)
+        // One from before that was kept gets it now, for it to be told from the others.
+        return account && { ...token, name: account.name, signedInAt: at ?? Date.now() }
+      } catch (error) {
+        // The database is down. That signs nobody out.
+        console.error("Session error:", error)
+        return token
+      }
     },
     async session({ session, token }) {
       if (token && session.user) {
         session.user.id = token.id as string
+        session.signedInAt = token.signedInAt as number
       }
       return session
     }

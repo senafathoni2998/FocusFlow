@@ -46,10 +46,25 @@ export async function moveToTrash(userId: string, id: string) {
     prisma.task.delete({ where: { id } }), // and with it what is under it
     prisma.recurrenceRule.deleteMany({ where: { id: { in: rules } } }),
     prisma.trash.deleteMany({
-      where: { userId, deletedAt: { lt: new Date(Date.now() - DAYS * 24 * 60 * 60_000) } },
+      where: { userId, deletedAt: { lt: tooOld() } },
     }),
   ])
   return { trashId: kept.id, taskIds: tasks.map((t) => t.id) }
+}
+
+const tooOld = () => new Date(Date.now() - DAYS * 24 * 60 * 60_000)
+
+/** What can still be restored, the last one first. */
+export async function listTrash(userId: string) {
+  const kept = await prisma.trash.findMany({
+    where: { userId, deletedAt: { gte: tooOld() } },
+    orderBy: { deletedAt: "desc" },
+    take: 100,
+  })
+  return kept.map(({ id, deletedAt, tasks }) => {
+    const [task, ...steps] = tasks as unknown as Kept[]
+    return { id, title: task.title, steps: steps.length, deletedAt }
+  })
 }
 
 export async function restoreTask(userId: string, trashId: string) {

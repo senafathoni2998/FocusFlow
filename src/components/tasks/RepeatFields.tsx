@@ -4,7 +4,7 @@ import { useState } from "react"
 import { addMonths } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
 import {
-  firstDayOf,
+  dayFor,
   RECURRENCE_FREQS,
   RECURRENCE_LABELS,
   simply,
@@ -31,7 +31,7 @@ const weekdayOf = (day: string) => new Date(`${day}T00:00`).getDay()
 /** How a task repeats: every so often, on which days, and until when. */
 export default function RepeatFields({ id, value, day, onChange, className }: RepeatFieldsProps) {
   const on = day || localDayKey(new Date())
-  const change = (next: Repeat) => onChange(next, next.byWeekday.length ? firstDayOf(next.byWeekday, on) : on)
+  const change = (next: Repeat) => onChange(next, dayFor(next, day))
   const small = `${className} !w-20`
 
   const toggle = (d: number) => {

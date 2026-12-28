@@ -8,7 +8,7 @@ import { answered } from "@/lib/answered"
 import { putBehind } from "@/lib/behind"
 import { closeTask, taskIsClosed } from "@/lib/openTask"
 import { useTaskUpdates } from "@/hooks/useTaskUpdates"
-import TaskDetails, { type LoadedTask } from "./TaskDetails"
+import TaskDetails, { type LoadedTask, type OpenForm } from "./TaskDetails"
 
 /** Beside the page from here on, and in front of it on anything smaller. */
 const BESIDE = "(min-width: 1024px)"
@@ -30,16 +30,20 @@ function OpenTask({ id }: { id: string }) {
   const [error, setError] = useState("")
   /** Counts how often the form starts over with what the server has. */
   const [round, setRound] = useState(0)
-  /** Saves what is left. Says whether the form can go. */
-  const settle = useRef<() => Promise<boolean>>(async () => true)
+  const form = useRef<OpenForm>({ settle: async () => true, isTouched: () => false })
+  /** The form shows something that is not so any more. */
+  const stale = useRef(false)
 
   const load = useCallback(
     async ({ again = false } = {}) => {
       const res = await answered(getTaskDetails(id))
       if ("task" in res && res.task) {
+        // Asked now, and not before the server was: somebody may have begun to type since.
+        const atWork = panel.current?.contains(document.activeElement) || form.current.isTouched()
         setLoaded(res as LoadedTask)
         setError("")
-        if (again) setRound((n) => n + 1)
+        stale.current = again && !!atWork
+        if (again && !atWork) setRound((n) => n + 1)
       } else {
         setError(res.error ?? "")
       }
@@ -52,13 +56,13 @@ function OpenTask({ id }: { id: string }) {
   // of somebody who is at work in here.
   useTaskUpdates(
     ({ task }) => {
-      if (task?.by !== "panel") void load({ again: !panel.current?.contains(document.activeElement) })
+      if (task?.by !== "panel") void load({ again: true })
     },
     [load],
   )
 
   const close = useCallback(async () => {
-    if (await settle.current()) closeTask()
+    if (await form.current.settle()) closeTask()
   }, [])
 
   // The rest of the page makes room, or is out of reach on a phone.
@@ -97,6 +101,9 @@ function OpenTask({ id }: { id: string }) {
       ref={panel}
       aria-label="Task details"
       tabIndex={-1}
+      onBlur={(e) => {
+        if (stale.current && !e.currentTarget.contains(e.relatedTarget)) void load({ again: true })
+      }}
       className="fixed inset-0 z-50 flex flex-col bg-white outline-none lg:left-auto lg:top-16 lg:bottom-[var(--dock,0px)] lg:z-30 lg:w-[26rem] lg:border-l lg:border-gray-200"
     >
       {loaded ? (
@@ -104,7 +111,7 @@ function OpenTask({ id }: { id: string }) {
           key={round}
           {...loaded}
           asked={id}
-          settle={settle}
+          form={form}
           onStepsChanged={() => load()}
           onClose={close}
           onGone={closeTask}

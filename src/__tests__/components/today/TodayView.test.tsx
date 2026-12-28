@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import TodayView from "@/components/today/TodayView"
 import NoteBar from "@/components/ui/NoteBar"
 import { showNote } from "@/lib/note"
+import { listenToTaskUpdates } from "@/lib/taskEvents"
 import type { Habit } from "@/types/habit"
 import type { Task } from "@/types/task"
 
@@ -62,6 +63,21 @@ const finish = (title: string) => user.click(screen.getByRole("button", { name: 
 const undo = () => user.click(screen.getByRole("button", { name: "Undo" }))
 const note = () => screen.getByRole("status").textContent
 
+it("has an open task ask how it is now, and a refused Undo is offered again", async () => {
+  const told = jest.fn()
+  const stop = listenToTaskUpdates(told)
+  open([call])
+  await finish("Call home")
+  await waitFor(() => expect(told).toHaveBeenCalledTimes(1))
+  actions.updateTask.mockResolvedValueOnce({ error: "Failed to update task" })
+  await undo()
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed to update task")
+  await user.click(screen.getByRole("button", { name: "Try again" }))
+  expect(actions.updateTask).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
+  stop()
+})
+
 describe("what there is", () => {
   it("says what day it is, what is late, what is due and how long that takes", () => {
     open([report, call, rent, plants])
@@ -115,7 +131,7 @@ describe("finishing a task", () => {
     open([report, call])
     await finish("Write report")
     expect(shownIn(/^Today/)).toEqual(["Call home"])
-    expect(actions.completeTask).toHaveBeenCalledWith("Write report")
+    expect(actions.completeTask).toHaveBeenCalledWith("Write report", DAY)
     expect(note()).toContain("Finished “Write report”")
     expect(screen.getByRole("button", { name: "1 done today" })).toBeInTheDocument()
 

@@ -109,17 +109,53 @@ const deleteSchema = z.object({ password: z.string().min(1) })
  */
 export async function deleteAccount(userId: string, input: unknown) {
   const { password } = deleteSchema.parse(input)
+  await provenBy(userId, password)
+  await prisma.user.delete({ where: { id: userId } })
+  return { success: true }
+}
 
-  const limited = rateLimit(`delete:user:${userId}`, LOGIN_LIMIT)
+/** The account, for whoever knows its password. */
+async function provenBy(userId: string, password: string) {
+  const key = `delete:user:${userId}`
+  const limited = rateLimit(key, LOGIN_LIMIT)
   if (!limited.allowed) throw tooManyRequests(limited.retryAfter)
 
   const user = await prisma.user.findUnique({ where: { id: userId } })
   if (!user) throw unauthorized()
+  if (!(await compare(password, user.password))) throw unauthorized("Invalid password")
+  clearRateLimit(key)
+  return user
+}
 
-  const match = await compare(password, user.password)
-  if (!match) throw unauthorized("Invalid password")
+const elsewhereSchema = z.object({
+  password: z.string().min(1),
+  newPassword: credentialsSchema.shape.password.optional(),
+  /** The push endpoint of the browser that asks. */
+  keep: z.string().max(2000).optional(),
+})
 
-  await prisma.user.delete({ where: { id: userId } })
-  clearRateLimit(`delete:user:${userId}`)
-  return { success: true }
+/**
+ * Sign out every device but the one that asks, with another password from now on if one
+ * is given. A phone that asks has the new tokens in the answer. A browser says when it
+ * signed in (`since`), and stays as it is.
+ *
+ * Tokens can't be taken back. What can be said is from when on they count.
+ */
+export async function signOutElsewhere(userId: string, input: unknown, since?: number) {
+  const { password, newPassword, keep } = elsewhereSchema.parse(input)
+  const user = await provenBy(userId, password)
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        // A token has whole seconds, and the new one is to count.
+        sessionsFrom: new Date(Math.floor(Date.now() / 1000) * 1000),
+        sessionKept: since ? new Date(since) : null,
+        ...(newPassword && { password: await hash(newPassword, 10) }),
+      },
+    }),
+    // They would go on showing the reminders.
+    prisma.pushSubscription.deleteMany({ where: { userId, ...(keep && { endpoint: { not: keep } }) } }),
+  ])
+  return { user: publicUser(user), ...(await issueTokens(userId)) }
 }

@@ -1,13 +1,18 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { getAISettings } from "@/app/actions/settings"
+import AccountCard from "@/components/settings/AccountCard"
 import AISettingsForm from "@/components/settings/AISettingsForm"
 import DataExportCard from "@/components/settings/DataExportCard"
 import DeleteAccountCard from "@/components/settings/DeleteAccountCard"
+import DeletedTasksCard from "@/components/settings/DeletedTasksCard"
 import PushNotificationsCard from "@/components/settings/PushNotificationsCard"
 import FocusSettingsForm from "@/components/timer/FocusSettingsForm"
 import Card from "@/components/ui/Card"
-import { getSettings } from "@/lib/services/profileService"
+import { localDayKey } from "@/lib/habitStats"
+import { getMe } from "@/lib/services/profileService"
+import { listTrash } from "@/lib/services/trashService"
+import { userClock } from "@/lib/userClock"
 
 export default async function SettingsPage() {
   const session = await auth()
@@ -16,7 +21,12 @@ export default async function SettingsPage() {
     redirect("/auth/signin")
   }
 
-  const [settings, focus] = await Promise.all([getAISettings(), getSettings(session.user.id)])
+  const clock = await userClock()
+  const [settings, { user }, deleted] = await Promise.all([
+    getAISettings(),
+    getMe(session.user.id),
+    listTrash(session.user.id),
+  ])
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -25,9 +35,13 @@ export default async function SettingsPage() {
         <AISettingsForm settings={settings} />
         <Card className="mt-6 p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Focus timer</h2>
-          <FocusSettingsForm settings={focus} />
+          <FocusSettingsForm settings={user} />
         </Card>
         <PushNotificationsCard />
+        <AccountCard name={user.name ?? ""} email={user.email} />
+        <DeletedTasksCard
+          tasks={deleted.map(({ deletedAt, ...task }) => ({ ...task, day: localDayKey(clock.at(deletedAt)) }))}
+        />
         <DataExportCard />
         <DeleteAccountCard email={session.user.email} />
       </div>

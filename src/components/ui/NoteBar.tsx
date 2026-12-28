@@ -70,6 +70,11 @@ export default function NoteBar() {
           className="pointer-events-auto max-w-lg flex items-center gap-4 pl-4 pr-2 py-2 bg-danger-50 border border-danger-200 text-danger-700 text-sm rounded-lg shadow-lg"
         >
           <span className="min-w-0 break-words">{note.text}</span>
+          {undo && (
+            <button type="button" onClick={undo} className="shrink-0 px-3 py-1.5 font-semibold rounded hover:bg-danger-100">
+              Try again
+            </button>
+          )}
           <button type="button" onClick={onClose} className="shrink-0 px-3 py-1.5 font-semibold rounded hover:bg-danger-100">
             Dismiss
           </button>

@@ -1,9 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
 import type { Task } from "@/types/task"
 import { answered } from "@/lib/answered"
+import { dispatchTaskUpdate } from "@/lib/taskEvents"
 
 /** What is different about a task, all of it to put one back, or null when it goes. */
 type Patch = Partial<Task> | null
@@ -16,7 +16,6 @@ type Patch = Partial<Task> | null
  * every answer, so there the second would be back for a moment.)
  */
 export function useTaskChanges(fromServer: Task[], say: (error: string) => void) {
-  const router = useRouter()
   const [ahead, setAhead] = useState<Record<string, { patch: Patch; settled: boolean }>>({})
 
   // New rows have all that was settled before them.
@@ -56,10 +55,11 @@ export function useTaskChanges(fromServer: Task[], say: (error: string) => void)
         return next
       })
       if (res.error) say(res.error)
-      if (!("unreachable" in res)) router.refresh()
+      // For the page itself, which is to listen (useTaskUpdates), and for an open task.
+      if (!("unreachable" in res)) dispatchTaskUpdate("task-updated")
       return res
     },
-    [router, say],
+    [say],
   )
 
   return { tasks, change }

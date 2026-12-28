@@ -13,12 +13,19 @@ interface TaskStepsProps {
   /** The one that was looked for. */
   asked?: string
   onChanged: () => void
-  /** Adds the step that was typed, if any. Says what went wrong with those on their way. */
-  settle: RefObject<() => Promise<string>>
+  typed: RefObject<TypedStep>
+}
+
+/** The step that is in the box, but not on the list yet. */
+export interface TypedStep {
+  /** Adds it. Says what went wrong with those on their way. */
+  add: () => Promise<string>
+  isThere: () => boolean
+  drop: () => void
 }
 
 /** The steps of a task: tick off, delete, add, or have the AI suggest some. */
-export default function TaskSteps({ task, steps, asked, onChanged, settle }: TaskStepsProps) {
+export default function TaskSteps({ task, steps, asked, onChanged, typed: outside }: TaskStepsProps) {
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -65,23 +72,24 @@ export default function TaskSteps({ task, steps, asked, onChanged, settle }: Tas
     }
     return adding.current?.wrong ?? ""
   }
-  useEffect(() => {
-    settle.current = add
-  })
-
   // Left with something typed, by Back for one: that is saved like the rest of the form.
   const left = useRef("")
   left.current = adding.current?.title === typed.trim() ? "" : typed.trim()
+  const listId = useRef(task.listId)
+  listId.current = task.listId
+  useEffect(() => {
+    outside.current = { add, isThere: () => !!left.current, drop: () => (left.current = "") }
+  })
   useEffect(
     () => () => {
-      if (!left.current) return
-      const sent = createTask({ title: left.current, parentTaskId: task.id, listId: task.listId ?? undefined })
-      void answered(sent).then(({ error }) => {
-        if (error) sayError(`"${left.current}" was not added. ${error}`)
+      const title = left.current
+      if (!title) return
+      void answered(createTask({ title, parentTaskId: task.id, listId: listId.current ?? undefined })).then(({ error }) => {
+        if (error) sayError(`"${title}" was not added. ${error}`)
         else dispatchTaskUpdate("task-updated")
       })
     },
-    [task.id, task.listId],
+    [task.id],
   )
 
   const suggest = async () => {

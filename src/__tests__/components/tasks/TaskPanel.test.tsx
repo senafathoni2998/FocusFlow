@@ -201,6 +201,27 @@ describe("what is changed", () => {
     })
   })
 
+  it("is saved when it is left with Back, with a tag and a reminder that were only typed", async () => {
+    await open()
+    await user.type(screen.getByLabelText("Reminder time"), "2027-01-07T09:00")
+    await user.type(screen.getByLabelText("Tags"), ", urgent")
+    await act(async () => window.history.back())
+    await waitFor(() => expect(panel()).not.toBeInTheDocument())
+    await wait(0)
+    const all = Object.assign({}, ...actions.updateTask.mock.calls.map(([, changed]) => changed))
+    expect(all).toEqual({
+      tags: ["home", "urgent"],
+      reminders: ["2027-01-05T09:00:00.000Z", new Date(2027, 0, 7, 9).toISOString()],
+    })
+  })
+
+  it("takes its start along when it is due before that", async () => {
+    await open()
+    await pick("Not before", "2027-01-07")
+    await pick("Due", "2027-01-06")
+    expect(screen.getByLabelText("Not before")).toHaveValue("2027-01-06")
+  })
+
   it("keeps the panel open when it could not be saved, and says why", async () => {
     actions.updateTask.mockResolvedValue({ error: "A tag can have at most 50 characters." })
     await open()
@@ -250,6 +271,71 @@ describe("what is changed", () => {
   })
 })
 
+describe("while something else changes the task", () => {
+  const elsewhere = () => act(async () => dispatchTaskUpdate("task-updated"))
+  const away = () => act(async () => (document.activeElement as HTMLElement).blur())
+
+  it("does not make a step of one that is half typed", async () => {
+    await open()
+    await user.type(screen.getByLabelText("Add a step"), "Call the ba")
+    await away()
+    await elsewhere()
+    await pick("List", "l1") // nor when the task gets another list
+    await wait()
+    await elsewhere()
+    expect(actions.createTask).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("Add a step")).toHaveValue("Call the ba")
+  })
+
+  it("does not take away what is typed while it is asking", async () => {
+    await open()
+    let answer!: (now: object) => void
+    actions.getTaskDetails.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await away()
+    await elsewhere()
+    await user.type(screen.getByLabelText("Title"), " and eggs")
+    await act(async () => answer({ ...loaded, task: { ...task, priority: "high" } }))
+    expect(screen.getByLabelText("Title")).toHaveValue("Buy milk and eggs")
+    await wait()
+    expect(actions.updateTask.mock.calls).toEqual([["t1", { title: "Buy milk and eggs" }]])
+
+    // The rest of it is there as soon as nobody is at work in it.
+    actions.getTaskDetails.mockResolvedValue({ ...loaded, task: { ...task, title: "Buy milk and eggs", priority: "high" } })
+    await away()
+    await waitFor(() => expect(screen.getByLabelText("High")).toBeChecked())
+  })
+})
+
+describe("what can't be saved", () => {
+  it("can be left behind: the task may be gone", async () => {
+    await open()
+    actions.updateTask.mockResolvedValue({ error: "Task not found" })
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.type(screen.getByLabelText("Add a step"), "Ask")
+    actions.createTask.mockResolvedValue({ error: "Parent task not found" })
+    await press("Close")
+    expect(await screen.findByText(/Not saved. Task not found/)).toBeInTheDocument()
+    expect(panel()).toBeInTheDocument()
+    actions.updateTask.mockClear()
+    actions.createTask.mockClear()
+    await press("close without saving")
+    await waitFor(() => expect(panel()).not.toBeInTheDocument())
+    await wait(3000)
+    expect(actions.updateTask).not.toHaveBeenCalled()
+    expect(actions.createTask).not.toHaveBeenCalled()
+  })
+
+  it("is no title at all: then it is the last one that was", async () => {
+    await open()
+    await user.clear(screen.getByLabelText("Title"))
+    await user.type(screen.getByLabelText("Title"), "Buy oat milk")
+    await wait()
+    await user.clear(screen.getByLabelText("Title"))
+    await wait()
+    expect(actions.updateTask.mock.calls).toEqual([["t1", { title: "Buy oat milk" }]])
+  })
+})
+
 describe("the end of a task", () => {
   it("is finished with what was typed, and can be taken back after the panel is gone", async () => {
     await open()
@@ -257,7 +343,7 @@ describe("the end of a task", () => {
     await press("Finish Buy milk")
     await waitFor(() => expect(panel()).not.toBeInTheDocument())
     expect(actions.updateTask).toHaveBeenCalledWith("t1", { title: "Buy milk!" })
-    expect(actions.completeTask).toHaveBeenCalledWith("t1")
+    expect(actions.completeTask).toHaveBeenCalledWith("t1", "2027-01-08")
     expect(screen.getByText("Finished “Buy milk!”")).toBeInTheDocument()
     await press("Undo")
     expect(actions.updateTask).toHaveBeenLastCalledWith("t1", { status: "todo" })

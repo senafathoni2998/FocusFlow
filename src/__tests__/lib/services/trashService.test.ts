@@ -1,6 +1,6 @@
 /** Taking back that a task was deleted. That the rows are the same again is in e2e/trash.spec.ts, on a real database. */
 
-import { moveToTrash, restoreTask } from "@/lib/services/trashService"
+import { listTrash, moveToTrash, restoreTask } from "@/lib/services/trashService"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const prisma = (global as any).__mockPrismaClient
@@ -84,4 +84,13 @@ describe("taking it back", () => {
     await expect(restoreTask("u1", "k1")).rejects.toMatchObject({ status: 409 })
     expect(prisma.$transaction).not.toHaveBeenCalled()
   })
+})
+
+it("lists what can still be brought back, with its steps counted", async () => {
+  jest.useFakeTimers({ now: new Date("2026-12-28T00:00:00Z") })
+  const deletedAt = new Date("2026-12-27T00:00:00Z")
+  prisma.trash.findMany = jest.fn().mockResolvedValue([{ id: "k1", deletedAt, tasks: [row("Rent"), row("Transfer"), row("Receipt")] }])
+  expect(await listTrash("u1")).toEqual([{ id: "k1", title: "Rent", steps: 2, deletedAt }])
+  expect(prisma.trash.findMany.mock.calls[0][0].where).toEqual({ userId: "u1", deletedAt: { gte: new Date("2026-11-28T00:00:00Z") } })
+  jest.useRealTimers()
 })

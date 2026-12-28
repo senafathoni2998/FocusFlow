@@ -56,6 +56,7 @@ const MONTH_NAMES = [
   "november|nov", "december|desember|dec|des",
 ]
 const MONTH = MONTH_NAMES.join("|")
+const LONG_MONTH = MONTH.split("|").filter((name) => name.length > 4 || /^(may|mei|june|juni|july|juli)$/.test(name)).join("|")
 const monthOf = (name: string) => MONTH_NAMES.findIndex((m) => m.split("|").includes(name.toLowerCase()))
 
 const PRIORITY: Record<string, ParsedPriority> = {
@@ -94,6 +95,10 @@ function upcoming(from: Date, day: Day): Date {
   return from.getDay() === day ? from : nextDay(from, day)
 }
 
+const PART = "subuh|pagi|siang|sore|malam"
+/** What the hours of "every morning" are like. */
+const partOf: Record<string, string> = { morning: "pagi", evening: "malam", night: "malam", tonight: "malam" }
+
 /** The hour of the day for "7" and "malam", or null when that makes no sense. */
 function hourOf(hour: number, part?: string): number | null {
   if (hour > 23) return null
@@ -103,6 +108,8 @@ function hourOf(hour: number, part?: string): number | null {
       return hour % 12
     case "pm":
       return (hour % 12) + 12
+    case "subuh":
+      return hour < 7 ? hour : null
     case "pagi":
       return hour < 12 ? hour : null
     case "siang":
@@ -168,6 +175,15 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
     return true
   }
   let time: string | undefined
+  /** Of the day: "besok malam jam 8", where the hour alone would be one in the morning. */
+  let part: string | undefined
+  const during = (word: string) => {
+    part = partOf[word.toLowerCase()] ?? (new RegExp(`^(?:${PART})$`, "i").test(word) ? word : part)
+    return true
+  }
+  /** A date, with the part of that day if an hour comes after it. */
+  const takeDate = (pattern: string, read: (m: RegExpExecArray) => boolean) =>
+    take(`${pattern}(?: (${PART})(?= (?:jam|pukul) ))?`, (m) => read(m) && during(m[m.length - 1] ?? ""))
   let minutes: number | undefined
   let repeat: RecurrenceFreq | undefined
   let interval: number | undefined
@@ -214,7 +230,8 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
     take(`\\b(?:${EVERY}) (?:hari )?(?=(?:${DAY})\\b)`, every("weekly")) ||
     take(`\\b(?:${EVERY}) (?=hari minggu\\b)`, every("weekly")) ||
     take(`\\b(?:${EVERY}) (?=(?:tanggal|tgl) \\d)`, every("monthly")) ||
-    take(`\\b(?:${EVERY}) (?:day|morning|evening|night|hari|pagi|siang|sore|malam)\\b`, every("daily")) ||
+    take(`\\b(?:${EVERY}) (day|morning|evening|night|hari|${PART})\\b`, (m) => during(m[1]) && every("daily")()) ||
+    take(`\\bon the (?=\\d{1,2}(?:st|nd|rd|th) of (?:${EVERY}) month\\b)`, every("monthly")) ||
     take(`\\b(?:${EVERY}) (?:week|minggu)\\b`, every("weekly")) ||
     take(`\\b(?:${EVERY}) (?:month|bulan)\\b`, every("monthly")) ||
     take(`\\b(?:${EVERY}) (?:year|tahun)\\b`, every("yearly")) ||
@@ -232,33 +249,43 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
     const day = realDay(Number(year ?? today.getFullYear()), month, Number(d))
     return on(!year && day && day < today ? addYears(day, 1) : day)
   }
+  /** In this month or the next that has such a day. */
+  const ofMonth = (d: string) => {
+    const months = [0, 1, 2].map((n) => addMonths(startOfMonth(today), n))
+    const days = months.map((first) => realDay(first.getFullYear(), first.getMonth() + 1, Number(d)))
+    return on(days.find((day) => day && day >= today) ?? null)
+  }
+  const TH = "(?:st|nd|rd|th)?"
   const matched =
     due !== undefined ||
-    take(`\\b${ON}(\\d{4})-(\\d{2})-(\\d{2})\\b`, (m) => on(realDay(+m[1], +m[2], +m[3]))) ||
+    takeDate(`\\b${ON}(\\d{4})-(\\d{2})-(\\d{2})\\b`, (m) => on(realDay(+m[1], +m[2], +m[3]))) ||
     // An explicit YEAR is required: "1/2 gallon", "score 3/4". With 25/12 there is only
     // one way to read it.
-    take(`\\b${ON}(\\d{1,2})/(\\d{1,2})/(\\d{2,4})\\b`, (m) => {
+    takeDate(`\\b${ON}(\\d{1,2})/(\\d{1,2})/(\\d{2,4})\\b`, (m) => {
       const year = Number(m[3]) < 100 ? Number(m[3]) + 2000 : Number(m[3])
       return on(realDay(year, +m[1], +m[2]) ?? realDay(year, +m[2], +m[1]))
     }) ||
-    take(`\\b${ON}(\\d{1,2})(?:st|nd|rd|th)? (${MONTH})(?: (\\d{4}))?\\b`, (m) => inYear(m[1], m[2], m[3])) ||
-    take(`\\b${ON}(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?\\b(?![:/.]\\d)`, (m) => inYear(m[2], m[1], m[3])) ||
-    take(`\\b(?:pada )?(?:tanggal|tgl) (\\d{1,2})\\b`, (m) => {
-      // In this month or the next that has such a day.
-      const months = [0, 1, 2].map((n) => addMonths(startOfMonth(today), n))
-      const days = months.map((first) => realDay(first.getFullYear(), first.getMonth() + 1, +m[1]))
-      return on(days.find((day) => day && day >= today) ?? null)
-    }) ||
-    take("\\b(?:in|dalam) (\\d+) (days?|weeks?|hari|minggu)\\b", inDays) ||
-    take("\\b(\\d+) (hari|minggu) lagi\\b", inDays) ||
-    take("\\b(?:today|tonight|hari ini|malam ini|nanti malam)\\b", () => on(today)) ||
-    take("\\b(?:besok lusa|lusa)\\b", () => on(addDays(today, 2))) ||
-    take("\\b(?:tomorrow|tmr|tmrw|besok)\\b", () => on(addDays(today, 1))) ||
-    take("\\b(?:next week|minggu depan)\\b", () => on(addDays(today, 7))) ||
-    take("\\b(?:(?:this )?weekend|akhir pekan(?: ini)?)\\b", () => on(upcoming(today, 6))) ||
-    take(`\\b${ON}hari minggu\\b(?! (?:depan|lalu))`, () => on(upcoming(today, 0))) ||
+    takeDate(`\\b${ON}(\\d{1,2})${TH} (${LONG_MONTH})(?: (\\d{4}))?\\b`, (m) => inYear(m[1], m[2], m[3])) ||
+    // A short name is one only where it can't be anything else: "2 mar bars".
+    takeDate(`\\b(?:on|by|pada) (\\d{1,2})${TH} (${MONTH})(?: (\\d{4}))?\\b`, (m) => inYear(m[1], m[2], m[3])) ||
+    takeDate(`\\b(\\d{1,2})${TH} (${MONTH}) (\\d{4})\\b`, (m) => inYear(m[1], m[2], m[3])) ||
+    takeDate(`\\b(\\d{1,2})${TH} (${MONTH})(?= $| \\d| (?:at|jam|pukul|${PART})\\b)`, (m) => inYear(m[1], m[2])) ||
+    takeDate(`\\b${ON}(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?\\b(?![:/.]\\d)`, (m) => inYear(m[2], m[1], m[3])) ||
+    takeDate(`\\b(?:pada )?(?:tanggal|tgl) (\\d{1,2})\\b`, (m) => ofMonth(m[1])) ||
+    takeDate(`\\b(\\d{1,2})(?:st|nd|rd|th) of (?:${EVERY}) month\\b`, (m) => ofMonth(m[1])) ||
+    // "On the 1st" alone may be a floor.
+    takeDate(`\\bon the (\\d{1,2})(?:st|nd|rd|th)\\b`, (m) => repeat === "monthly" && ofMonth(m[1])) ||
+    takeDate("\\b(?:in|dalam) (\\d+) (days?|weeks?|hari|minggu)\\b", inDays) ||
+    takeDate("\\b(\\d+) (hari|minggu) lagi\\b", inDays) ||
+    takeDate(`\\b(?:nanti (${PART})|(${PART}) ini|(tonight))\\b`, (m) => during(m[1] ?? m[2] ?? m[3]) && on(today)) ||
+    takeDate("\\b(?:today|hari ini)\\b", () => on(today)) ||
+    takeDate("\\b(?:besok lusa|lusa)\\b", () => on(addDays(today, 2))) ||
+    takeDate("\\b(?:tomorrow|tmr|tmrw|besok)\\b", () => on(addDays(today, 1))) ||
+    takeDate("\\b(?:next week|minggu depan)\\b", () => on(addDays(today, 7))) ||
+    takeDate("\\b(?:(?:this )?weekend|akhir pekan(?: ini)?)\\b", () => on(upcoming(today, 6))) ||
+    takeDate(`\\b${ON}hari minggu\\b(?! (?:depan|lalu))`, () => on(upcoming(today, 0))) ||
     // Not "next friday", nor "senin depan": people mean different days by it.
-    take(`\\b${ON}(?:hari )?(?<!next )(${DAY})\\b(?! (?:depan|lalu|kemarin))`, (m) =>
+    takeDate(`\\b${ON}(?:hari )?(?<!next )(${DAY})\\b(?! (?:depan|lalu|kemarin))`, (m) =>
       on(upcoming(today, DAYS[m[1].toLowerCase()])),
     )
 
@@ -269,27 +296,36 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
     minutes = n
     return true
   }
-  take(`\\b(\\d{1,2})(?:h|j| ?(?:${HOUR})) ?(\\d{1,2})(?:m| (?:${MIN}))\\b`, (m) => takes(m[1], m[2])) ||
-    take(`\\b(\\d{1,2}(?:[.,]\\d)?)(?:h|j| ?(?:${HOUR}))\\b(?! (?:\\d|tangan|dinding))`, (m) => takes(m[1])) ||
-    take(`\\b(\\d{1,3})(?:m| ?(?:${MIN}))\\b`, (m) => takes("0", m[1]))
+  take(`\\b(\\d{1,2}) ?(?:${HOUR}) ?(\\d{1,2}) ?(?:${MIN})\\b`, (m) => takes(m[1], m[2])) ||
+    take(`\\b(\\d{1,2}(?:[.,]\\d)?) ?(?:${HOUR})\\b(?! (?:\\d|tangan|dinding))`, (m) => takes(m[1])) ||
+    take(`\\b(\\d{1,3}) ?(?:${MIN})\\b`, (m) => takes("0", m[1]))
 
   // 8) When.
   const at = (m: RegExpExecArray) => {
-    const hour = hourOf(Number(m[1]), m[3])
+    const hour = hourOf(Number(m[1]), m[3] ?? m[4] ?? part)
     if (hour === null || Number(m[2] ?? 0) > 59) return false
     time = `${String(hour).padStart(2, "0")}:${m[2] ?? "00"}`
     return true
   }
   const plainly = (m: RegExpExecArray) => {
-    time = `${m[1].padStart(2, "0")}:${m[2]}`
-    return Number(m[1]) < 24 && Number(m[2]) < 60
+    const hour = m[1].length === 1 && part ? hourOf(Number(m[1]), part) : Number(m[1])
+    time = `${String(hour).padStart(2, "0")}:${m[2]}`
+    return hour !== null && hour < 24 && Number(m[2]) < 60
   }
   if (!time) {
     take("\\b(?:at )?(\\d{1,2})(?:[:.](\\d{2}))? ?(am|pm)\\b", at) ||
-      take("\\b(?:jam|pukul) (\\d{1,2})(?:[:.](\\d{2}))?(?: (pagi|siang|sore|malam))?\\b(?! malam| ?-)", at) ||
+      // "Makan malam jam 7" is at 19:00, and stays "Makan malam".
+      take(`\\b(?:jam|pukul) (\\d{1,2})(?:[:.](\\d{2}))?(?: (${PART}))?(?<=\\b(?:(${PART}) )?(?:jam|pukul) [\\d:.]+(?: \\w+)?)\\b(?! malam| ?-)`, at) ||
       take("\\bat (\\d{1,2}):(\\d{2})\\b", plainly) ||
       take("(?<![\\d.:])\\b([01]\\d|2[0-3]):([0-5]\\d)\\b(?! ?-)", plainly)
   }
+
+  // 9) How long, in short: "45m", "1j30m". Only at either end, for "10m cable" is a cable,
+  //    and 100 m are run.
+  const SHORT = "(?:(\\d{1,2})[hj] ?(\\d{1,2})m|(\\d{1,2}(?:[.,]\\d)?)[hj]|(\\d{1,3})m)"
+  const short = (m: RegExpExecArray) =>
+    Number(m[4] ?? 1) % 100 !== 0 && (m[4] ? takes("0", m[4]) : takes(m[1] ?? m[3], m[2]))
+  if (minutes === undefined) take(`(?<= )${SHORT} $`, short) || take(`^ ${SHORT}(?= )`, short)
 
   const title = text.trim()
 

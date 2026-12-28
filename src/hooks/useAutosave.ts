@@ -10,16 +10,22 @@ const PAUSE = 800
 /**
  * Saves a form while it is filled in: what is different from what was last saved, a
  * moment after the last change, and never two at once.
+ *
+ * `whole` is the same with what is only half typed, such as a tag. That is not to be
+ * saved on the way, but it is when the form is left.
  */
 export function useAutosave<T extends object>(
   values: T,
   save: (changed: Partial<T>) => Promise<{ error?: string }>,
+  whole: T = values,
 ) {
   const [state, setState] = useState<"saved" | "waiting" | "saving" | "failed">("saved")
   const [error, setError] = useState("")
   const saved = useRef(values)
   const now = useRef(values)
   now.current = values
+  const atEnd = useRef(whole)
+  atEnd.current = whole
   const send = useRef(save)
   send.current = save
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -27,11 +33,20 @@ export function useAutosave<T extends object>(
   const gone = useRef(false)
 
   /** Null when there is nothing to save. */
-  const changed = useCallback(() => {
-    const keys = (Object.keys(now.current) as (keyof T)[]).filter(
-      (key) => JSON.stringify(now.current[key]) !== JSON.stringify(saved.current[key]),
+  const changed = useCallback((given = now.current) => {
+    const keys = (Object.keys(given) as (keyof T)[]).filter(
+      (key) => JSON.stringify(given[key]) !== JSON.stringify(saved.current[key]),
     )
-    return keys.length ? (Object.fromEntries(keys.map((key) => [key, now.current[key]])) as Partial<T>) : null
+    return keys.length ? (Object.fromEntries(keys.map((key) => [key, given[key]])) as Partial<T>) : null
+  }, [])
+
+  /** Whether there is anything here that the server does not have. */
+  const isUnsaved = useCallback(() => !!underWay.current || !!changed(atEnd.current), [changed])
+
+  /** Let go of what could not be saved. */
+  const drop = useCallback(() => {
+    saved.current = atEnd.current
+    now.current = atEnd.current
   }, [])
 
   /** Save now. Says whether all of it is saved. */
@@ -71,7 +86,7 @@ export function useAutosave<T extends object>(
     gone.current = false
     const onOnline = () => void flush()
     const onLeave = (e: BeforeUnloadEvent) => {
-      if (changed()) e.preventDefault()
+      if (changed(atEnd.current)) e.preventDefault()
     }
     window.addEventListener("online", onOnline)
     window.addEventListener("beforeunload", onLeave)
@@ -80,9 +95,10 @@ export function useAutosave<T extends object>(
       window.removeEventListener("beforeunload", onLeave)
       // Another task was opened, or another page.
       gone.current = true
+      now.current = atEnd.current
       if (!underWay.current) void flush() // it goes on by itself with what is left
     }
   }, [changed, flush])
 
-  return { state, error, flush }
+  return { state, error, flush, drop, isUnsaved }
 }

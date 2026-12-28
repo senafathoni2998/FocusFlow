@@ -187,8 +187,8 @@ describe("GET /api/v1/auth/me", () => {
     expect(res.status).toBe(200)
     expect(bodyOf(res)).toEqual({ user: profile })
     // An explicit select is the only thing keeping the bcrypt hash out of the response.
-    const select = prisma.user.findUnique.mock.calls[0][0].select
-    expect(prisma.user.findUnique.mock.calls[0][0].where).toEqual({ id: "u7" })
+    const select = prisma.user.findUnique.mock.lastCall[0].select
+    expect(prisma.user.findUnique.mock.lastCall[0].where).toEqual({ id: "u7" })
     expect(select).not.toHaveProperty("password")
     expect(select).toMatchObject({ id: true, email: true, name: true })
   })
@@ -240,7 +240,7 @@ describe("GET /api/v1/auth/me", () => {
     const res = await ME(authedReq(`Bearer ${token}`), ctx)
 
     expect(res.status).toBe(401)
-    expect(bodyOf(res)).toEqual({ error: "Unauthorized" })
+    expect(bodyOf(res)).toEqual({ error: "Invalid or expired token" })
   })
 
   it("scopes the lookup to the token's subject, so two tokens never see each other's profile", async () => {

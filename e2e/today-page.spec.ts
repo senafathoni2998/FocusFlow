@@ -124,7 +124,8 @@ test("a repeating task can be finished and taken back, with its steps and remind
 
   await undo(page).click()
   await expect(page.getByRole("region", { name: /^Today/ })).toContainText("1/2 steps")
-  expect(await readSeries("Team meeting")).toEqual({ status: "todo", due, done: 0 })
+  // It is on the page before the server has heard of it.
+  await expect.poll(() => readSeries("Team meeting")).toEqual({ status: "todo", due, done: 0 })
   expect(await readReminders()).toEqual([`${due} 09:00`])
   expect((await readColumn("completed")).map(([title]) => title)).toEqual(["Book the room"])
 })

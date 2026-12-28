@@ -108,7 +108,7 @@ describe("a form says so, keeps what was typed, and can be sent again", () => {
 describe("the steps of a task", () => {
   const step = { ...task, id: "s1", title: "Find a bag", parentTaskId: "t1" } as Task
   const steps = (there: Task[], onChanged = jest.fn()) => (
-    <TaskSteps task={task} steps={there} onChanged={onChanged} settle={{ current: async () => "" }} />
+    <TaskSteps task={task} steps={there} onChanged={onChanged} typed={{ current: { add: async () => "", isThere: () => false, drop: () => {} } }} />
   )
 
   it("say so, and keep the one that was typed", async () => {

@@ -21,6 +21,7 @@ import { createList, deleteList, updateList } from "@/app/actions/lists"
 import { createSavedFilter, deleteSavedFilter } from "@/app/actions/savedFilters"
 import { deleteTag, updateTag } from "@/app/actions/tags"
 import { groupSubtasksByParent, topLevelTasks } from "@/lib/subtasks"
+import { dispatchTaskUpdate } from "@/lib/taskEvents"
 import { startsLater } from "@/lib/today"
 import TaskBoard from "./TaskBoard"
 import TaskListView from "./TaskListView"
@@ -108,7 +109,8 @@ export default function TasksWorkspace({
   const [showCreate, setShowCreate] = useState(false)
   const [editing, setEditing] = useState<({ what: "list" | "tag" } & ListSummary) | null>(null)
 
-  useTaskUpdates(() => {
+  useTaskUpdates(({ task }) => {
+    if (task?.by === "board") return // that is from here, and seen to
     setIsRefreshing(true)
     router.refresh()
     setTimeout(() => setIsRefreshing(false), 600)
@@ -248,7 +250,10 @@ export default function TasksWorkspace({
     async <R extends { error?: string }>(asked: Promise<R>, gone?: () => void) => {
       const res = await answered(asked)
       if (!res.error) gone?.()
-      if (!("unreachable" in res)) router.refresh()
+      if (!("unreachable" in res)) {
+        router.refresh()
+        dispatchTaskUpdate("task-updated", { by: "board" }) // an open task may have that tag
+      }
       return res
     },
     [router]
@@ -290,6 +295,7 @@ export default function TasksWorkspace({
       // knows to which date.
       await settle(change, { refresh: completed })
       if (rolls) rolling.delete(id) // no other move of it can say that it is through
+      dispatchTaskUpdate("task-updated", { by: "board" }) // it may be open
     },
     [settle, localTasks]
   )

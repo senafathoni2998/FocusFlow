@@ -181,6 +181,13 @@ describe("arranging", () => {
     expect(screen.queryByText(/^was /)).not.toBeInTheDocument()
   })
 
+  it("is not taken for done by the second half of a double click", async () => {
+    open([task("Proposal", DAY, 90), task("Slides", DAY, 60)])
+    await user.dblClick(screen.getByRole("button", { name: "Arrange" }))
+    expect(moveTasks).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument()
+  })
+
   it.each([
     [[task("a", DAY, 60)], "Every day has room for what is on it."],
     [[task("b", null, null)], "A task without a day gets one once it says how long it takes."],

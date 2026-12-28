@@ -1,8 +1,9 @@
 "use server"
 
+import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { ApiError } from "@/lib/apiResponse"
-import { deleteAccount } from "@/lib/services/authService"
+import { deleteAccount, signOutElsewhere } from "@/lib/services/authService"
 
 /**
  * Delete the signed-in account. The web half of the same feature the mobile
@@ -22,5 +23,19 @@ export async function deleteMyAccount(password: string) {
     return { success: true }
   } catch (e) {
     return { error: e instanceof ApiError ? e.message : "Could not delete the account" }
+  }
+}
+
+/** Sign out every other device, with another password from now on if one is given. */
+export async function signOutOthers(input: { password: string; newPassword?: string; keep?: string }) {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+
+  try {
+    await signOutElsewhere(session.user.id, input, session.signedInAt)
+    return { success: true }
+  } catch (e) {
+    if (e instanceof z.ZodError) return { error: "A password has at least 6 characters." }
+    return { error: e instanceof ApiError ? e.message : "Could not change that. Try again." }
   }
 }

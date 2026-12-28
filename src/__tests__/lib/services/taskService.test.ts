@@ -138,6 +138,34 @@ describe("taskService.completeTask", () => {
     jest.useRealTimers()
   })
 
+  it("refuses one that has gone on since it was shown, and says where it is", async () => {
+    prisma.task.findFirst.mockResolvedValue({
+      id: "t1", dueDate: new Date(2027, 0, 4), startDate: null,
+      recurrence: { id: "r1", freq: "weekly", anchorDate: new Date(2026, 11, 28), completedCount: 1 },
+    })
+    await expect(completeTask("u1", "t1", "2026-12-28")).rejects.toMatchObject({
+      status: 409, message: "This was finished already. It is on Mon, Jan 4 now.",
+    })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+    await completeTask("u1", "t1", "2027-01-04")
+    expect(prisma.$transaction).toHaveBeenCalled()
+  })
+
+  it("takes a night owl's daily task for yesterday's: today's is still to come", async () => {
+    prisma.task.findFirst.mockResolvedValue({
+      id: "t1", dueDate: new Date(2026, 11, 27), startDate: null, recurrence: { id: "r1", freq: "daily", completedCount: 3 },
+    })
+    const nextAt = async (hour: number) => {
+      jest.useFakeTimers({ now: new Date(2026, 11, 28, hour, 10) })
+      prisma.task.update.mockClear()
+      await completeTask("u1", "t1")
+      jest.useRealTimers()
+      return prisma.task.update.mock.calls[0][0].data.dueDate
+    }
+    expect(await nextAt(0)).toEqual(new Date(2026, 11, 28))
+    expect(await nextAt(8)).toEqual(new Date(2026, 11, 29))
+  })
+
   it("counts the ones it skipped, or the next would be offered twice", async () => {
     // Every Monday since December 7th. The one of the 28th was put off to January 5th,
     // past the one of the 4th. The next, on the 11th, was done on the Saturday before.
@@ -516,6 +544,20 @@ describe("taskService.updateTask", () => {
       await updateTask("u1", "t1", { recurrence: null })
       expect(prisma.recurrenceRule.delete).toHaveBeenCalledWith({ where: { id: "r1" } })
     })
+  })
+
+  it("does not hide a task past its date: it starts then at the latest", async () => {
+    prisma.task.findFirst.mockResolvedValue({ id: "t1", dueDate: new Date(2027, 0, 20), startDate: new Date(2027, 0, 10) })
+    prisma.task.update.mockResolvedValue({ id: "t1", tags: [] })
+    const written = async (data: object) => {
+      prisma.task.update.mockClear()
+      await updateTask("u1", "t1", data)
+      return prisma.task.update.mock.calls[0][0].data
+    }
+    expect(await written({ dueDate: "2027-01-05" })).toMatchObject({ dueDate: new Date(2027, 0, 5), startDate: new Date(2027, 0, 5) })
+    expect(await written({ startDate: "2027-01-25" })).toMatchObject({ startDate: new Date(2027, 0, 20) })
+    expect(await written({ dueDate: "2027-01-15" })).not.toHaveProperty("startDate")
+    expect(await written({ title: "x" })).not.toHaveProperty("startDate")
   })
 
   it("404s a task the user doesn't own", async () => {

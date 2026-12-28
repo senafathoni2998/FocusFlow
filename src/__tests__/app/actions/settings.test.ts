@@ -120,7 +120,7 @@ describe("settings actions", () => {
     })
     it("says what is wrong", async () => {
       mockAuth.mockResolvedValue({ user: { id: "u1" } })
-      expect(await saveSettings({ focusMin: 0 })).toEqual({ error: "That is not a number of minutes" })
+      expect(await saveSettings({ focusMin: 0 })).toEqual({ error: "That can't be saved. Look at what you typed." })
       mockUserUpdate.mockRejectedValue(new Error("db down"))
       expect(await saveSettings({ focusMin: 50 })).toEqual({ error: "Failed to save" })
     })

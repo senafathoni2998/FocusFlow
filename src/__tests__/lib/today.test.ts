@@ -73,10 +73,11 @@ it.each([[0, "0m"], [45, "45m"], [60, "1h"], [190, "3h 10m"]])("says %i minutes 
 })
 
 it("knows what can't be started yet: not what can from today on, nor what is done", () => {
-  const starts = (day: string | null, status = "todo") =>
-    startsLater(task("x", { status, startDate: day && `${day}T00:00` }), DAY)
+  const starts = (day: string | null, status = "todo", due: string | null = null) =>
+    startsLater(task("x", { status, dueDate: due, startDate: day && `${day}T00:00` }), DAY)
   expect(starts("2026-12-29")).toBe(true)
   expect(starts(DAY)).toBe(false)
   expect(starts(null)).toBe(false)
   expect(starts("2026-12-29", "completed")).toBe(false)
+  expect(starts("2026-12-29", "todo", `${DAY}T00:00`)).toBe(false) // due already: it must not be missed
 })

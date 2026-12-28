@@ -5,7 +5,7 @@ import { updateTask } from "@/app/actions/tasks"
 import { useAutosave } from "@/hooks/useAutosave"
 import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
-import { repeatOf, simply, type Repeat } from "@/lib/recurrence"
+import { dayFor, repeatOf, type Repeat } from "@/lib/recurrence"
 import { finishTask, removeTask } from "@/lib/taskActions"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 import { otherDays } from "@/lib/today"
@@ -15,7 +15,7 @@ import type { GoalOption } from "@/types/goal"
 import type { ListSummary, Task } from "@/types/task"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 import RepeatFields from "./RepeatFields"
-import TaskSteps from "./TaskSteps"
+import TaskSteps, { type TypedStep } from "./TaskSteps"
 
 export interface LoadedTask {
   task: Task
@@ -24,11 +24,18 @@ export interface LoadedTask {
   goals: GoalOption[]
 }
 
+/** What the panel asks of the form in it. */
+export interface OpenForm {
+  /** Saves what is left. Says whether all is saved. */
+  settle: () => Promise<boolean>
+  /** Whether it has anything that is not saved, or only half typed. */
+  isTouched: () => boolean
+}
+
 interface TaskDetailsProps extends LoadedTask {
   /** What was opened: the task, or one of its steps. */
   asked: string
-  /** Set to what saves the rest. It says whether all is saved. */
-  settle: RefObject<() => Promise<boolean>>
+  form: RefObject<OpenForm>
   onStepsChanged: () => void
   onClose: () => void
   /** The task was finished or deleted. */
@@ -82,7 +89,7 @@ export default function TaskDetails({
   lists,
   goals,
   asked,
-  settle,
+  form,
   onStepsChanged,
   onClose,
   onGone,
@@ -99,6 +106,10 @@ export default function TaskDetails({
   const [wholeTags, setWholeTags] = useState(tags)
   const [repeat, setRepeat] = useState(() => repeatOf(task.recurrence))
   const [startDate, setStartDate] = useState(dayOf(task.startDate))
+  const changeDue = (day: string) => {
+    setDueDate(day)
+    if (day && isWhole(day) && startDate > day) setStartDate(day)
+  }
   const [timeEstimateMin, setTimeEstimateMin] = useState(String(task.timeEstimateMin ?? ""))
   const [estimatedPomos, setEstimatedPomos] = useState(String(task.estimatedPomos ?? ""))
   const [reminders, setReminders] = useState(
@@ -108,15 +119,16 @@ export default function TaskDetails({
   const [busy, setBusy] = useState(false)
 
   // The last ones that make sense. What repeats has a date, and starts before it is due.
+  const wholeTitle = useRef(title)
+  if (title.trim()) wholeTitle.current = title.trim()
   const wholeDay = useRef(dueDate)
   if (isWhole(dueDate) && (dueDate || !repeat)) wholeDay.current = dueDate
   const wholeStart = useRef(startDate)
   const startsTooLate = !!startDate && !!dueDate && startDate > dueDate
   if (isWhole(startDate) && !startsTooLate) wholeStart.current = startDate
 
-  const saving = useAutosave(
-    {
-      title: title.trim() || task.title,
+  const values = {
+      title: wholeTitle.current,
       description,
       status,
       priority,
@@ -129,35 +141,41 @@ export default function TaskDetails({
       timeEstimateMin: minutes(timeEstimateMin),
       estimatedPomos: minutes(estimatedPomos),
       reminders,
-    },
+  }
+  const saving = useAutosave(
+    values,
     async (changed) => {
       const res = await updateTask(task.id, changed)
       if (!("error" in res)) dispatchTaskUpdate("task-updated", { by: "panel" })
       return res
     },
+    { ...values, tags: names(tags), reminders: withDraft(reminders, reminderDraft) },
   )
 
-  const addTyped = useRef<() => Promise<string>>(async () => "")
+  const typedStep = useRef<TypedStep>({ add: async () => "", isThere: () => false, drop: () => {} })
   useEffect(() => {
-    settle.current = async () => {
-      setWholeTags(tags)
-      setReminders((all) => withDraft(all, reminderDraft))
-      setReminderDraft("")
-      await new Promise((drawn) => setTimeout(drawn))
-      const wrong = await addTyped.current()
-      return (await saving.flush()) && !wrong
+    form.current = {
+      settle: async () => {
+        setWholeTags(tags)
+        setReminders((all) => withDraft(all, reminderDraft))
+        setReminderDraft("")
+        await new Promise((drawn) => setTimeout(drawn))
+        const wrong = await typedStep.current.add()
+        return (await saving.flush()) && !wrong
+      },
+      isTouched: () => typedStep.current.isThere() || saving.isUnsaved(),
     }
   })
 
   /** Finish it or delete it, with all that was typed: Undo is to bring that back as well. */
   const leave = async (act: () => Promise<boolean>) => {
     setBusy(true)
-    if ((await settle.current()) && (await act())) onGone()
+    if ((await form.current.settle()) && (await act())) onGone()
     else setBusy(false)
   }
 
   // A repeating task goes on to its next date then, which this is not the place to see.
-  const finish = () => leave(() => finishTask({ ...task, title, status }))
+  const finish = () => leave(() => finishTask({ ...task, title, status, dueDate: wholeDay.current && `${wholeDay.current}T00:00` }))
   const finished = status === "completed"
 
   const actual = task.actualMin ?? 0
@@ -207,18 +225,23 @@ export default function TaskDetails({
                 ? "It can't start after it is due."
                 : ""
         }
+        onGiveUp={() => {
+          saving.drop()
+          typedStep.current.drop()
+          onGone()
+        }}
         className="px-5"
       />
 
       <div className="flex-1 overflow-y-auto px-5 pt-2 pb-6 space-y-6">
-        <TaskSteps task={task} steps={steps} asked={asked} onChanged={onStepsChanged} settle={addTyped} />
+        <TaskSteps task={task} steps={steps} asked={asked} onChanged={onStepsChanged} typed={typedStep} />
 
         <Notes text={description} onChange={setDescription} />
 
         <div className="space-y-3">
           <Row label="Due">
             {(id) => (
-              <input id={id} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={FIELD} />
+              <input id={id} type="date" value={dueDate} onChange={(e) => changeDue(e.target.value)} className={FIELD} />
             )}
           </Row>
           <div className="flex flex-wrap gap-2 pl-[7.25rem]">
@@ -228,7 +251,7 @@ export default function TaskDetails({
                 <button
                   key={label}
                   type="button"
-                  onClick={() => setDueDate(day)}
+                  onClick={() => changeDue(day)}
                   className="px-2.5 py-1 text-xs text-gray-700 border border-gray-300 rounded-full hover:bg-gray-100"
                 >
                   {label}
@@ -244,7 +267,7 @@ export default function TaskDetails({
                 day={isWhole(dueDate) ? dueDate : wholeDay.current}
                 onChange={(next, day) => {
                   setRepeat(next)
-                  setDueDate(day)
+                  changeDue(day)
                 }}
                 className={FIELD}
               />
@@ -409,7 +432,7 @@ export default function TaskDetails({
             if (fields.title !== undefined) setTitle(fields.title)
             if (fields.description !== undefined) setDescription(fields.description)
             if (fields.priority !== undefined) setPriority(fields.priority)
-            if (fields.dueDate !== undefined) setDueDate(fields.dueDate)
+            if (fields.dueDate !== undefined) changeDue(fields.dueDate)
             if (fields.listId !== undefined) setListId(fields.listId)
             if (fields.goalId !== undefined) setGoalId(fields.goalId)
             if (fields.recurrence !== undefined) setRepeat(fields.recurrence)
@@ -530,8 +553,13 @@ function AskAI({
       for (const key of Object.keys(SAID) as (keyof Fields)[]) {
         const value = data.changes?.[key]
         if (value === undefined) continue
-        if (key === "recurrence") next.recurrence = value ? simply(value) : null
+        if (key === "recurrence") next.recurrence = value
         else next[key] = Array.isArray(value) ? value.join(", ") : value ?? ""
+      }
+      if (next.recurrence) {
+        const day = next.dueDate ?? fields.dueDate
+        const fits = dayFor(next.recurrence, day)
+        if (fits !== day) next.dueDate = fits
       }
       const keys = Object.keys(next) as (keyof Fields)[]
       if (keys.length === 0) {

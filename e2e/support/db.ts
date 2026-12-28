@@ -197,3 +197,13 @@ export async function seed(tasks: SeedTask[], also: { habit?: string; savedView?
     }
   }
 }
+
+/** Have the database fail on every task, as after half a migration, for as long as `run` takes. */
+export async function withoutTasks(run: () => Promise<void>) {
+  await db().query('ALTER TABLE "Task" RENAME TO "TaskAway"')
+  try {
+    await run()
+  } finally {
+    await db().query('ALTER TABLE "TaskAway" RENAME TO "Task"')
+  }
+}

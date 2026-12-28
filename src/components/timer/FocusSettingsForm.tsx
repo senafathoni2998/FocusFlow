@@ -35,7 +35,7 @@ export default function FocusSettingsForm({ settings: fromServer, onChange }: Fo
   const [typed, setTyped] = useState(
     () => Object.fromEntries(FIELDS.map(([key]) => [key, String(fromServer[key] ?? "")])) as Record<Key, string>,
   )
-  const saving = useAutosave(settings, saveSettings)
+  const saving = useAutosave<UserSettings>(settings, saveSettings)
 
   const change = (key: Key, text: string) => {
     setTyped({ ...typed, [key]: text })

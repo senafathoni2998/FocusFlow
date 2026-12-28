@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { addDays, differenceInCalendarDays, startOfDay } from "date-fns"
+import { addDays, differenceInCalendarDays, startOfDay, subHours } from "date-fns"
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { ApiError, badRequest, notFound } from "@/lib/apiResponse"
@@ -12,11 +12,12 @@ import {
 import { computeNextOccurrence, laterOccurrences, shiftedReminders } from "@/lib/recurrence"
 import { minutesOf } from "@/lib/sessionTiming"
 import { normalizeTagName } from "@/lib/tags"
-import { parseDateInput } from "@/lib/dateInput"
+import { parseDateInput, startBy } from "@/lib/dateInput"
 import { localDayKey } from "@/lib/habitStats"
 import { NEW_TASK, recurrenceSchema, writeRule } from "@/lib/services/recurrenceService"
 import { focusToday } from "@/lib/services/sessionService"
 import { moveToTrash } from "@/lib/services/trashService"
+import { shortDay } from "@/lib/today"
 import { recordTombstone } from "@/lib/tombstones"
 import { userClock, type UserClock } from "@/lib/userClock"
 
@@ -347,7 +348,7 @@ export async function createTask(userId: string, input: unknown) {
   const reminderInput = reminderCreateInput(v.reminders, userId)
 
   const dueDate = parseDateInput(v.dueDate)
-  const startDate = parseDateInput(v.startDate)
+  const startDate = startBy(parseDateInput(v.startDate), dueDate)
   const recurrenceId = await writeRule(userId, NEW_TASK, v.recurrence, dueDate ?? startDate)
 
   const task = await prisma.task.create({
@@ -504,6 +505,7 @@ export async function updateTask(userId: string, id: string, input: unknown) {
 
   // After all else, because the series goes by the date that the task has now.
   const { dueDate, startDate } = { ...existingTask, ...updateData }
+  if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
   const recurrenceId = await writeRule(userId, existingTask, data.recurrence, dueDate ?? startDate)
   if (recurrenceId !== undefined) updateData.recurrenceId = recurrenceId
 
@@ -546,8 +548,12 @@ function startFor(task: { startDate: Date | null; dueDate: Date | null }, end: D
  * Mark a task complete. A recurring one with an occurrence left does not end: the
  * SAME row rolls forward to it, and stays in the horizon queries. `before` is what
  * that wrote over.
+ *
+ * `on` is the day that the client showed it on, "yyyy-MM-dd". Without that, one that was
+ * finished in another tab or on the phone would be finished once more, for a day that
+ * nobody has seen yet.
  */
-export async function completeTask(userId: string, id: string) {
+export async function completeTask(userId: string, id: string, on?: string) {
   const task = await prisma.task.findFirst({
     where: { id, userId },
     include: {
@@ -557,11 +563,16 @@ export async function completeTask(userId: string, id: string) {
   })
   if (!task) throw notFound("Task not found")
 
+  if (task.recurrence && on && task.dueDate && localDayKey(task.dueDate) !== on) {
+    throw new ApiError(409, `This was finished already. It is on ${shortDay(localDayKey(task.dueDate))} now.`)
+  }
   if (task.recurrence) {
-    const today = startOfDay((await userClock()).now)
+    const { now } = await userClock()
+    const today = startOfDay(now)
     const anchor =
       task.recurrence.anchorMode === "completion" ? today : task.dueDate ?? task.startDate ?? today
-    const next = computeNextOccurrence(task.recurrence, anchor, today)
+    // What is ticked off at one at night belongs to the day that is just over.
+    const next = computeNextOccurrence(task.recurrence, anchor, startOfDay(subHours(now, 4)))
 
     if (next) {
       const rolledTo = { dueDate: next.date, completedCount: next.number }

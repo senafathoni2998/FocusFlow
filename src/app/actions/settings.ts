@@ -80,8 +80,8 @@ export async function setAIProvider(providerId: string) {
   }
 }
 
-/** How long sessions are, and how much there is time for. Only what is given is changed. */
-export async function saveSettings(changed: Partial<UserSettings>) {
+/** The name of the user, and how they like things. Only what is given is changed. */
+export async function saveSettings(changed: Partial<UserSettings & { name: string }>) {
   const session = await auth()
   if (!session?.user?.id) return { error: "Unauthorized" }
 
@@ -90,6 +90,6 @@ export async function saveSettings(changed: Partial<UserSettings>) {
     revalidatePath("/", "layout") // every page that shows one of them
     return { success: true }
   } catch (error) {
-    return { error: error instanceof z.ZodError ? "That is not a number of minutes" : "Failed to save" }
+    return { error: error instanceof z.ZodError ? "That can't be saved. Look at what you typed." : "Failed to save" }
   }
 }

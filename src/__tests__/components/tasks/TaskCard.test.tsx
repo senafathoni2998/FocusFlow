@@ -64,11 +64,11 @@ it("opens the task from its title", async () => {
 it("finishes the task, shows it at once, and lets that be taken back", async () => {
   let answer!: (res: object) => void
   actions.completeTask.mockReturnValue(new Promise((resolve) => (answer = resolve)))
-  show({ status: "in-progress" })
+  show({ status: "in-progress", dueDate: "2026-12-28T00:00" })
   await user.click(screen.getByRole("button", { name: "Finish Buy milk" }))
   expect(screen.getByRole("button", { name: "Reopen Buy milk" })).toBeDisabled()
   await act(async () => answer({ success: true }))
-  expect(actions.completeTask).toHaveBeenCalledWith("t1")
+  expect(actions.completeTask).toHaveBeenCalledWith("t1", "2026-12-28") // the day it was shown on
   expect(refreshed).toHaveBeenCalledTimes(1)
   await user.click(screen.getByRole("button", { name: "Undo" }))
   expect(actions.updateTask).toHaveBeenCalledWith("t1", { status: "in-progress" })

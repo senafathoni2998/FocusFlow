@@ -84,6 +84,8 @@ jest.mock("@/components/tasks/CreateTaskForm", () => {
 import TasksWorkspace from "@/components/tasks/TasksWorkspace"
 import TaskCard from "@/components/tasks/TaskCard"
 import { completeTask, renumberTasks, reorderTask, updateTask } from "@/app/actions/tasks"
+import { useTaskUpdates } from "@/hooks/useTaskUpdates"
+import { listenToTaskUpdates } from "@/lib/taskEvents"
 import type { Task } from "@/types/task"
 
 const mk = (id: string, o: Partial<Task> = {}): Task =>
@@ -238,6 +240,20 @@ describe("TasksWorkspace", () => {
     await userEvent.click(screen.getByRole("button", { name: `Finish ${tasks[0].title}` }))
     await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
     expect(reorderTask).toHaveBeenCalledTimes(1)
+  })
+
+  it("has an open task ask how it is after a card was moved, without loading the page for that", async () => {
+    const told = jest.fn()
+    const stop = listenToTaskUpdates(told)
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+    await userEvent.click(screen.getByRole("button", { name: "drop among those in progress" }))
+    await waitFor(() => expect(told).toHaveBeenCalledTimes(1))
+    const onUpdate = (useTaskUpdates as jest.Mock).mock.lastCall[0]
+    act(() => onUpdate(told.mock.calls[0][0]))
+    expect(mockRefresh).not.toHaveBeenCalled()
+    act(() => onUpdate({ type: "task-updated" })) // from the assistant, say
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
+    stop()
   })
 
   it("puts the card back, and says why, when the server refuses", async () => {

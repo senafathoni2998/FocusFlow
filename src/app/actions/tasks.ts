@@ -18,7 +18,7 @@ import {
   ORDER_STEP,
 } from "@/lib/taskConstants"
 import type { Repeat } from "@/lib/recurrence"
-import { parseDateInput } from "@/lib/dateInput"
+import { parseDateInput, startBy } from "@/lib/dateInput"
 import { NEW_TASK, recurrenceSchema, writeRule } from "@/lib/services/recurrenceService"
 import { localDayKey } from "@/lib/habitStats"
 
@@ -139,7 +139,7 @@ export async function createTask(data: {
     const reminderInput = taskService.reminderCreateInput(validated.reminders, session.user.id)
 
     const dueDate = parseDateInput(validated.dueDate)
-    const startDate = parseDateInput(validated.startDate)
+    const startDate = startBy(parseDateInput(validated.startDate), dueDate)
     // Linked by scalar id, so the Task create stays in Prisma's "unchecked" form.
     const recurrenceId = await writeRule(session.user.id, NEW_TASK, validated.recurrence, dueDate ?? startDate)
 
@@ -353,6 +353,7 @@ export async function updateTask(
 
     // After all else, because the series goes by the date that the task has now.
     const { dueDate, startDate } = { ...existingTask, ...updateData }
+    if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
     const recurrenceId = await writeRule(
       session.user.id, existingTask, recurrenceSchema.parse(data.recurrence), dueDate ?? startDate,
     )
@@ -393,14 +394,14 @@ export async function deleteTask(id: string) {
 
 /**
  * Mark a task complete. A recurring one that rolled forward instead comes with what
- * undoCompleteTask needs to take that back.
+ * undoCompleteTask needs to take that back. `on` is the day it was shown on.
  */
-export async function completeTask(id: string) {
+export async function completeTask(id: string, on?: string) {
   const session = await auth()
   if (!session?.user?.id) return { error: "Unauthorized" }
 
   try {
-    const { recurred, before, task } = await taskService.completeTask(session.user.id, id)
+    const { recurred, before, task } = await taskService.completeTask(session.user.id, id, on)
     tasksChanged()
     // `next` by its name: the midnight that is kept here is another day elsewhere.
     return { success: true, recurred, before, next: before && localDayKey(before.rolledTo.dueDate), task }

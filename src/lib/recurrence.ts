@@ -80,6 +80,12 @@ export function firstDayOf(byWeekday: number[], day: string): string {
   return day
 }
 
+/** The day for what repeats like this: `day` or the next that fits, or else today. */
+export function dayFor({ byWeekday }: Repeat, day: string): string {
+  const from = day || localDayKey(new Date())
+  return byWeekday.length ? firstDayOf(byWeekday, from) : from
+}
+
 export interface RecurrenceLike {
   freq: string
   interval?: number

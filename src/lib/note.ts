@@ -4,7 +4,8 @@ import { useSyncExternalStore } from "react"
 
 export interface Note {
   text: string
-  undo?: () => void
+  /** Takes it back. When its answer has an error, it is offered once more. */
+  undo?: () => unknown
   error?: boolean
 }
 
@@ -22,9 +23,11 @@ export function showNote(note: Note | null) {
 }
 
 /** Takes the note away as well. It can be taken back once. */
-const once = (undo: () => void) => () => {
+const once = (undo: () => unknown) => async () => {
   showNote(null)
-  undo()
+  const { error } = ((await undo()) ?? {}) as { error?: string }
+  // Not in place of what is said about something else that was done meanwhile.
+  if (error && (!current || current.error)) showNote({ text: error, undo, error: true })
 }
 
 export const sayError = (text: string) => showNote({ text, error: true })

@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth"
 import { HOME } from "@/lib/home"
+import { isSignupOpen } from "@/lib/signupPolicy"
 import { redirect } from "next/navigation"
 
 export default async function Home() {
@@ -26,12 +27,14 @@ export default async function Home() {
           >
             Sign In
           </a>
-          <a
-            href="/auth/signup"
-            className="px-6 py-3 border border-primary-600 text-primary-600 rounded-lg hover:bg-primary-50 transition-colors"
-          >
-            Sign Up
-          </a>
+          {isSignupOpen() && (
+            <a
+              href="/auth/signup"
+              className="px-6 py-3 border border-primary-600 text-primary-600 rounded-lg hover:bg-primary-50 transition-colors"
+            >
+              Sign Up
+            </a>
+          )}
         </div>
       </div>
     </main>

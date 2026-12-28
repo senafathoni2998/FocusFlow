@@ -23,6 +23,17 @@ export async function getTags(userId: string) {
   })
 }
 
+/**
+ * Losing a tag or its name changes the task, so its updatedAt has to say so. Otherwise
+ * a phone goes on showing the old one and sends it back with the next edit, and saving a
+ * task creates the tags it names.
+ */
+const touchTasksWith = (userId: string, tagId: string) =>
+  prisma.task.updateMany({
+    where: { userId, tags: { some: { tagId } } },
+    data: { updatedAt: new Date() },
+  })
+
 export async function updateTag(userId: string, id: string, input: unknown) {
   const v = updateSchema.parse(input)
   const existing = await prisma.tag.findFirst({ where: { id, userId } })
@@ -40,7 +51,11 @@ export async function updateTag(userId: string, id: string, input: unknown) {
   if (v.color !== undefined) data.color = v.color
 
   try {
-    return await prisma.tag.update({ where: { id }, data })
+    const [tag] = await prisma.$transaction([
+      prisma.tag.update({ where: { id }, data }),
+      ...(data.name && data.name !== existing.name ? [touchTasksWith(userId, id)] : []),
+    ])
+    return tag
   } catch (e) {
     // @@unique([userId, name]): renaming onto an existing tag is a conflict the
     // caller can act on, not a server fault.
@@ -58,16 +73,8 @@ export async function updateTag(userId: string, id: string, input: unknown) {
 export async function deleteTag(userId: string, id: string, { touchTasks = true } = {}) {
   const existing = await prisma.tag.findFirst({ where: { id, userId } })
   if (!existing) throw notFound("Tag not found")
-  // Losing a tag changes the task, so its updatedAt has to say so. Otherwise a
-  // phone goes on showing the tag and sends it back with the next edit, and
-  // saving a task creates the tags it names.
-  const touch = () =>
-    prisma.task.updateMany({
-      where: { userId, tags: { some: { tagId: id } } },
-      data: { updatedAt: new Date() },
-    })
   await prisma.$transaction([
-    ...(touchTasks ? [touch()] : []),
+    ...(touchTasks ? [touchTasksWith(userId, id)] : []),
     // Cascades the TaskTag join rows; the tasks themselves stay.
     prisma.tag.delete({ where: { id } }),
   ])

@@ -17,3 +17,6 @@ export function parseDateInput(input?: string | null): Date | null {
   const d = new Date(input)
   return isNaN(d.getTime()) ? null : d
 }
+
+/** Nothing starts after it is due: it would be hidden until then. */
+export const startBy = (start: Date | null, due: Date | null) => (start && due && start > due ? due : start)

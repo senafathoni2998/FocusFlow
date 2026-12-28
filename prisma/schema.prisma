@@ -25,6 +25,11 @@ model User {
   /// default of userSettings.ts.
   dayMinutes    Int[] @default([])
 
+  /// Whoever signed in before this is signed out, but for the browser that signed in at
+  /// `sessionKept`: that one asked for it. See signOutElsewhere.
+  sessionsFrom DateTime?
+  sessionKept  DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

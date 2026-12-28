@@ -11,6 +11,7 @@ import { formatMinutes } from "@/lib/duration"
 import { localDayKey } from "@/lib/habitStats"
 import { moving, undone, type Move } from "@/lib/moves"
 import { sayError, showNote } from "@/lib/note"
+import { once } from "@/lib/once"
 import { shortDay } from "@/lib/today"
 import { arrange, planWeek, range, timeLeft, weekFrom, type PlannedDay, type WeekTask } from "@/lib/week"
 import type { ListSummary } from "@/types/task"
@@ -61,7 +62,7 @@ export default function UpcomingView({ day: serverDay, tasks: fromServer, lists,
       text,
       undo: () => {
         setMoved({})
-        change(...moving(undone(moves)))
+        return change(...moving(undone(moves)))
       },
     })
     change(...moving(moves))
@@ -128,7 +129,7 @@ export default function UpcomingView({ day: serverDay, tasks: fromServer, lists,
           </button>
           <button
             type="button"
-            onClick={arrangeAll}
+            {...once(arrangeAll)} // or the second click has nothing to do, and says so in place of Undo
             className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition"
           >
             Arrange
