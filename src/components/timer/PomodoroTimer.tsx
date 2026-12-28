@@ -96,10 +96,11 @@ export default function PomodoroTimer({ userId, settings: fromServer }: { userId
 
         {/* Task Selector */}
         <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
+          <label htmlFor="timer-task" className="block text-sm font-medium text-gray-700 mb-2">
             {t("Associated Task (Optional)")}
           </label>
           <select
+            id="timer-task"
             value={timer ? timer.task?.id ?? "" : chosenTaskId}
             onChange={(e) => setChosenTaskId(e.target.value)}
             disabled={!!timer}
@@ -155,7 +156,7 @@ export default function PomodoroTimer({ userId, settings: fromServer }: { userId
                 !timer.rang && (
                   <button
                     onClick={pause}
-                    className="px-8 py-3 bg-warning-600 text-white rounded-lg hover:bg-warning-700 transition font-medium text-lg"
+                    className="px-8 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium text-lg"
                   >
                     {t("Pause")}
                   </button>
@@ -163,7 +164,7 @@ export default function PomodoroTimer({ userId, settings: fromServer }: { userId
               )}
               <button
                 onClick={handleReset}
-                className="px-8 py-3 bg-danger-600 text-white rounded-lg hover:bg-danger-700 transition font-medium text-lg"
+                className="px-8 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 transition font-medium text-lg"
               >
                 {t("Reset")}
               </button>

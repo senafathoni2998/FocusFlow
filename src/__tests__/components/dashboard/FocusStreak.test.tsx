@@ -45,11 +45,13 @@ describe("FocusStreak", () => {
     jest.useRealTimers()
   })
 
-  it("shows a zero streak (no crash) when the fetch fails", async () => {
-    ;(global.fetch as jest.Mock).mockResolvedValue({ ok: false, json: async () => ({}) })
-    render(<FocusStreak variant="compact" />)
+  it("says nothing beside the timer of a streak that is none, or that it could not ask for", async () => {
+    const { container, rerender } = render(<FocusStreak starts={[]} variant="compact" />)
+    expect(container).toBeEmptyDOMElement()
 
+    ;(global.fetch as jest.Mock).mockResolvedValue({ ok: false, json: async () => ({}) })
+    rerender(<FocusStreak variant="compact" />)
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
-    expect(await screen.findByText(/0-day focus streak/i)).toBeInTheDocument()
+    expect(container).toBeEmptyDOMElement()
   })
 })

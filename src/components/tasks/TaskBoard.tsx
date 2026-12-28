@@ -78,12 +78,20 @@ function DraggableTaskCard({ task, subtasks }: { task: Task; subtasks?: Task[] }
   )
 }
 
+/** With more than this under way at once, none of them gets done. */
+const AT_ONCE = 3
+
 function ColumnHeader({ col, count }: { col: ColumnDef; count: number }) {
   const t = useT()
   return (
-    <div className="flex items-center justify-between mb-4">
-      <h2 className={`font-semibold ${col.titleColor}`}>{t(col.title)}</h2>
-      <span className={`${col.countColor} text-xs px-2 py-1 rounded-full`}>{count}</span>
+    <div className="mb-4">
+      <div className="flex items-center justify-between">
+        <h2 className={`font-semibold ${col.titleColor}`}>{t(col.title)}</h2>
+        <span className={`${col.countColor} text-xs px-2 py-1 rounded-full`}>{count}</span>
+      </div>
+      {col.id === "in-progress" && count > AT_ONCE && (
+        <p className="mt-1 text-sm text-gray-600">{t("More than three at once. Finish one first.")}</p>
+      )}
     </div>
   )
 }

@@ -183,6 +183,8 @@ test("the card shows what is in a file, and adds it", async ({ page, browser }) 
   await other.getByRole("button", { name: "Add to this account" }).click()
   await expect(other.getByRole("status").filter({ hasText: "Added" })).toHaveText("Added 5 tasks, 1 list, 2 tags, 1 habit, 1 goal, 3 focus sessions, 1 saved view.")
   await other.goto("/tasks")
+  await expect(other.getByRole("button", { name: "Rent, and; a \\ back", exact: true })).toBeVisible()
+  await other.getByRole("button", { name: "Show 1 that can't start yet" }).click()
   await expect(other.getByRole("button", { name: "Team meeting", exact: true })).toBeVisible()
 })
 

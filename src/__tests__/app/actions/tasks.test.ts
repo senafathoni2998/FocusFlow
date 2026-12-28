@@ -769,6 +769,31 @@ describe("Task Actions", () => {
       expect(result).toEqual({ error: "Failed to update task" })
     })
 
+    it("leaves what says nothing as it was, and says what can't be", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.task.findFirst.mockResolvedValue({ id: "task-1", userId: "user-123" } as never)
+      mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as never)
+
+      const nothing = { title: "", status: "", priority: "", timeEstimateMin: 0, estimatedPomos: 1.5 }
+      expect(await updateTask("task-1", nothing)).toMatchObject({ success: true })
+      expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({})
+
+      expect(await updateTask("task-1", { status: "finished" })).toEqual({ error: "Invalid status" })
+      expect(await updateTask("task-1", { priority: "highest" })).toEqual({ error: "Invalid priority" })
+      expect(mockPrisma.task.update).toHaveBeenCalledTimes(1)
+    })
+
+    it("saves the rest when the assistant sends null for a date that it has no word on", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.task.findFirst.mockResolvedValue({ id: "task-1", userId: "user-123", dueDate: new Date(2026, 11, 28) } as never)
+      mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as never)
+
+      const result = await updateTask("task-1", { title: "New name", dueDate: null, startDate: null } as never)
+
+      expect(result).toMatchObject({ success: true })
+      expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ title: "New name" })
+    })
+
     it("should not include undefined values in update data", async () => {
       mockAuth.mockResolvedValue(mockSession)
       const existingTask = {
@@ -1152,7 +1177,10 @@ describe("Task Actions", () => {
         const { result, written } = await drop({
           status: "todo", completedAt: null, dueDate: new Date(2026, 6, 15), startDate: null, recurrence,
         })
-        expect(result).toMatchObject({ success: true, recurred: true })
+        // With what it takes to take it back.
+        expect(result).toMatchObject({
+          success: true, recurred: true, next: "2026-07-22", before: { dueDate: new Date(2026, 6, 15), completedCount: 0 },
+        })
         expect(written).toEqual([
           { dueDate: new Date(2026, 6, 22), startDate: null, status: "todo", completedAt: null },
         ])

@@ -6,7 +6,8 @@ import { getLists } from "@/app/actions/lists"
 import { getTags } from "@/app/actions/tags"
 import { getGoalOptions } from "@/app/actions/goals"
 import { getSavedFilters } from "@/app/actions/savedFilters"
-import { datesForBrowser } from "@/lib/userClock"
+import { localDayKey } from "@/lib/habitStats"
+import { datesForBrowser, userClock } from "@/lib/userClock"
 import TasksWorkspace from "@/components/tasks/TasksWorkspace"
 import { getT } from "@/lib/i18n/server"
 
@@ -18,7 +19,8 @@ export default async function TasksPage() {
   }
 
   const t = await getT()
-  const [tasks, lists, allTags, goals, savedFilters] = await Promise.all([
+  const [clock, tasks, lists, allTags, goals, savedFilters] = await Promise.all([
+    userClock(),
     getTasks(),
     getLists(),
     getTags(),
@@ -36,6 +38,7 @@ export default async function TasksPage() {
             allTags={allTags}
             goals={goals}
             savedFilters={savedFilters}
+            serverDay={localDayKey(clock.now)}
           />
         </Suspense>
       </div>

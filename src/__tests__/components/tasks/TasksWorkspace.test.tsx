@@ -286,6 +286,15 @@ describe("TasksWorkspace", () => {
     expect(screen.getByTestId("calendar")).toHaveAttribute("data-count", "4")
   })
 
+  it("leaves that out from the first byte on, by the day of the server", () => {
+    const { renderToStaticMarkup } = jest.requireActual("react-dom/server.node")
+    const later = { ...mk("later", { dueDate: null }), startDate: "2027-01-05T00:00" } as Task
+    const page = (serverDay: string) =>
+      renderToStaticMarkup(<TasksWorkspace tasks={[...tasks, later]} lists={testLists} allTags={testTags} serverDay={serverDay} />)
+    expect(page("2027-01-04")).toContain('data-count="3"')
+    expect(page("2027-01-05")).toContain('data-count="4"')
+  })
+
   it("shows the board view by default", () => {
     render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
     expect(screen.getByTestId("board")).toBeInTheDocument()

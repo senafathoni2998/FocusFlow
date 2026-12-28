@@ -41,15 +41,21 @@ export async function moveToTrash(userId: string, id: string) {
   if (tasks.length === 0) return null
 
   const rules = tasks.flatMap((t) => (t.recurrenceId ? [t.recurrenceId] : []))
-  const [kept] = await prisma.$transaction([
-    prisma.trash.create({ data: { userId, tasks: tasks as unknown as Prisma.InputJsonValue } }),
-    prisma.task.delete({ where: { id } }), // and with it what is under it
-    prisma.recurrenceRule.deleteMany({ where: { id: { in: rules } } }),
-    prisma.trash.deleteMany({
-      where: { userId, deletedAt: { lt: tooOld() } },
-    }),
-  ])
-  return { trashId: kept.id, taskIds: tasks.map((t) => t.id) }
+  try {
+    const [kept] = await prisma.$transaction([
+      prisma.trash.create({ data: { userId, tasks: tasks as unknown as Prisma.InputJsonValue } }),
+      prisma.task.delete({ where: { id } }), // and with it what is under it
+      prisma.recurrenceRule.deleteMany({ where: { id: { in: rules } } }),
+      prisma.trash.deleteMany({
+        where: { userId, deletedAt: { lt: tooOld() } },
+      }),
+    ])
+    return { trashId: kept.id, taskIds: tasks.map((t) => t.id) }
+  } catch (error) {
+    // Deleted by another request, while this one was looking.
+    if ((error as { code?: string }).code === "P2025") return null
+    throw error
+  }
 }
 
 /** Where a task that was deleted before is. A phone asks again when the answer got lost. */

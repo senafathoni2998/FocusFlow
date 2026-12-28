@@ -1,5 +1,8 @@
 "use client"
 
+import { format } from "date-fns"
+import { localDayKey } from "@/lib/habitStats"
+import type { Translator } from "@/lib/i18n"
 import { useT } from "@/lib/i18n/client"
 
 interface TaskReminderFieldsProps {
@@ -24,11 +27,11 @@ export function withDraft(reminders: string[], draft: string): string[] {
   return Array.from(new Set([...reminders, at.toISOString()]))
 }
 
-/** An instant on the user's own clock: "2026-12-30 09:00". */
-function onUsersClock(iso: string): string {
-  const d = new Date(iso)
-  const p = (n: number) => String(n).padStart(2, "0")
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+/** An instant on the user's own clock: "Wed, Dec 30, 09:00", and with the year if it is another. */
+function onUsersClock(iso: string, t: Translator): string {
+  const at = new Date(iso)
+  const year = at.getFullYear() === new Date().getFullYear() ? "" : ` ${at.getFullYear()}`
+  return `${t.day(localDayKey(at))}${year}, ${format(at, "HH:mm")}`
 }
 
 /** Add/remove absolute reminder times for a task (shared by the create/edit forms). */
@@ -54,11 +57,11 @@ export default function TaskReminderFields({
         <ul className="space-y-1 mb-2">
           {reminders.map((r, i) => (
             <li key={r} className="flex items-center gap-2 text-sm text-gray-700">
-              <span className="flex-1">🔔 {onUsersClock(r)}</span>
+              <span className="flex-1">🔔 {onUsersClock(r, t)}</span>
               <button
                 type="button"
                 onClick={() => onChange(reminders.filter((_, j) => j !== i))}
-                aria-label={t("Remove reminder {when}", { when: onUsersClock(r) })}
+                aria-label={t("Remove reminder {when}", { when: onUsersClock(r, t) })}
                 className="text-gray-400 hover:text-danger-600 text-xs"
               >
                 ✕

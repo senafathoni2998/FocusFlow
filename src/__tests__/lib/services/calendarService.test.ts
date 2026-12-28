@@ -6,6 +6,8 @@ import { calendarOf, getCalendarLink, newCalendarLink, stopCalendarLink } from "
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const prisma = (global as any).__mockPrismaClient
 
+const TOKEN = "aB3_-".padEnd(43, "x")
+
 beforeEach(() => {
   jest.resetAllMocks()
   prisma.task.findMany.mockResolvedValue([])
@@ -38,8 +40,8 @@ it("has the open tasks with a date of whoever the token is of, and no steps", as
   prisma.task.findMany.mockResolvedValue([
     { id: "t1", title: "Rent", dueDate: new Date("2026-12-31T00:00"), updatedAt: new Date(), recurrence: null },
   ])
-  expect(await calendarOf("abc", "https://flow.example")).toContain("SUMMARY:Rent")
-  expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { calendarToken: "abc" }, select: { id: true } })
+  expect(await calendarOf(TOKEN, "https://flow.example")).toContain("SUMMARY:Rent")
+  expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { calendarToken: TOKEN }, select: { id: true } })
   const asked = prisma.task.findMany.mock.calls[0][0]
   expect(asked.where).toEqual({
     userId: "u1", parentTaskId: null, dueDate: { not: null }, status: { notIn: ["completed", "wont-do"] },
@@ -49,8 +51,11 @@ it("has the open tasks with a date of whoever the token is of, and no steps", as
 
 it("is nothing for a token that nobody has", async () => {
   prisma.user.findUnique.mockResolvedValue(null)
-  expect(await calendarOf("abc", "https://flow.example")).toBeNull()
-  expect(await calendarOf("", "https://flow.example")).toBeNull()
+  expect(await calendarOf(TOKEN, "https://flow.example")).toBeNull()
+  // What can be no token is not looked for: the database does not even take a "\0".
+  for (const none of ["", "abc", `${TOKEN}x`, TOKEN.replace("x", "\0")]) {
+    expect(await calendarOf(none, "https://flow.example")).toBeNull()
+  }
   expect(prisma.user.findUnique).toHaveBeenCalledTimes(1)
   expect(prisma.task.findMany).not.toHaveBeenCalled()
 })

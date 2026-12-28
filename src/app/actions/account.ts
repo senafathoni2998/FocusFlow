@@ -1,5 +1,6 @@
 "use server"
 
+import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { ApiError } from "@/lib/apiResponse"
@@ -33,6 +34,7 @@ export async function signOutOthers(input: { password: string; newPassword?: str
 
   try {
     await signOutElsewhere(session.user.id, input, session.signedInAt, true)
+    revalidatePath("/settings") // which shows the calendar link
     return { success: true }
   } catch (e) {
     if (e instanceof z.ZodError) return { error: "A password has at least 6 characters." }

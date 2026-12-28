@@ -202,6 +202,7 @@ export const INDONESIAN: Record<string, string> = {
   "Won't Do": "Tidak dikerjakan",
   "Won't do": "Tidak dikerjakan",
   "No tasks": "Tidak ada tugas",
+  "More than three at once. Finish one first.": "Lebih dari tiga sekaligus. Selesaikan satu dulu.",
   "No tasks match these filters.": "Tidak ada tugas yang cocok.",
   None: "Tidak ada",
   Low: "Rendah",
@@ -671,7 +672,8 @@ export const INDONESIAN: Record<string, string> = {
   "New password": "Kata sandi baru",
   "Change password": "Ganti kata sandi",
   "Only sign out other devices": "Keluarkan perangkat lain saja",
-  "Both sign out every other browser and phone. This one stays.": "Keduanya mengeluarkan akun dari browser dan ponsel lain. Yang ini tetap masuk.",
+  "Both sign out every other browser and phone, and stop the calendar link. This browser stays.":
+    "Keduanya mengeluarkan akun dari browser dan ponsel lain, dan menghentikan tautan kalender. Browser ini tetap masuk.",
   "Every other device is signed out.": "Semua perangkat lain sudah keluar.",
   "Your password is changed. Every other device is signed out.": "Kata sandi sudah diganti. Semua perangkat lain sudah keluar.",
   Appearance: "Tampilan",

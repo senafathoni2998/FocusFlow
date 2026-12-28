@@ -100,7 +100,7 @@ export default function AccountCard({ name: fromServer, email }: { name: string;
             {t("Only sign out other devices")}
           </button>
         </div>
-        <p className="text-sm text-gray-600">{t("Both sign out every other browser and phone. This one stays.")}</p>
+        <p className="text-sm text-gray-600">{t("Both sign out every other browser and phone, and stop the calendar link. This browser stays.")}</p>
         {said && (
           <p role={said.error ? "alert" : "status"} className={`text-sm ${said.error ? "text-danger-700" : "text-success-700"}`}>
             {t.said(said.text)}

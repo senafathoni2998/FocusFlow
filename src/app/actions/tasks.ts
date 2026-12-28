@@ -100,6 +100,8 @@ export async function updateTask(
     const task = await taskService.updateTask(session.user.id, id, {
       ...rest,
       title: title || undefined,
+      dueDate: rest.dueDate ?? undefined,
+      startDate: rest.startDate ?? undefined,
       status: status || undefined,
       priority: priority || undefined,
       timeEstimateMin: estimateOrNone(timeEstimateMin),

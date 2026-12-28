@@ -160,6 +160,16 @@ describe("TaskBoard (controlled)", () => {
     })
   })
 
+  it("says so when more than three tasks are under way at once, and only then", () => {
+    const some = (n: number, status: string) =>
+      Array.from({ length: n }, (_, i) => ({ id: `${status}${i}`, title: `${i}`, status, priority: "low", dueDate: null, order: i }))
+    const hint = "More than three at once. Finish one first."
+    const { rerender } = renderBoard({ tasks: [...some(3, "in-progress"), ...some(9, "todo")] })
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    rerender(<TaskBoard tasks={some(4, "in-progress") as never} onReorder={jest.fn()} />)
+    expect(screen.getByText(hint)).toBeInTheDocument()
+  })
+
   it("names the dropped card when it asks for a column to be respaced", () => {
     // No whole number fits between 10 and 11, so the board hands over the full
     // order. Only the dropped card changes status, so the server has to be told

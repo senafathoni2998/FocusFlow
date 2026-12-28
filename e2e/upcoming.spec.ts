@@ -87,7 +87,7 @@ for (const width of [360, 768, 1024, 1366]) {
   test(`all of it is on the page at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await seed([
-      { title: "A title with a verylongwordthatdoesnotfitanywhere in it", order: 1, due: day(0), estimateMin: 600 },
+      { title: "A title with a verylongwordthatdoesnotfitanywhereonthescreenofaphone in it", order: 1, due: day(0), estimateMin: 600 },
       { title: "BRAVO", order: 2, estimateMin: 30 },
     ])
     await signIn(page)

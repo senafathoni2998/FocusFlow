@@ -159,6 +159,8 @@ export async function signOutElsewhere(userId: string, input: unknown, since: nu
       data: {
         sessionsFrom: from,
         sessionKept: stays && since ? new Date(since) : null,
+        // A way in as well, and one that whoever is to be kept out may have copied.
+        calendarToken: null,
         ...(hashed && { password: hashed }),
       },
     }),

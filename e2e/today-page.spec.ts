@@ -202,5 +202,6 @@ test("what was put off too often asks for a decision", async ({ page }) => {
   await expect(page.getByRole("region", { name: /^Needs a decision/ })).toContainText("Late for 2 weeks")
   await page.getByRole("button", { name: "Let go of TAXES" }).click()
   await expect(page.getByRole("region", { name: /^Needs a decision/ })).toBeHidden()
-  expect((await readColumn("wont-do")).map(([title]) => title)).toEqual(["TAXES"])
+  // It leaves the card before it is saved.
+  await expect.poll(async () => (await readColumn("wont-do")).map(([title]) => title)).toEqual(["TAXES"])
 })

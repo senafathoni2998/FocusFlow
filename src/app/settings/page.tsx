@@ -51,7 +51,7 @@ export default async function SettingsPage() {
           <FocusSettingsForm settings={user} />
         </Card>
         <PushNotificationsCard />
-        <CalendarCard link={calendarLink} />
+        <CalendarCard key={calendarLink} link={calendarLink} />
         <AISettingsForm settings={settings} />
         <DeletedTasksCard
           tasks={deleted.map(({ deletedAt, ...task }) => ({ ...task, day: localDayKey(clock.at(deletedAt)) }))}

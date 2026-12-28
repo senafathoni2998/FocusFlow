@@ -155,6 +155,16 @@ it("does not let reminders that are over ring", async () => {
   expect(ahead).toBeNull()
 })
 
+it("keeps how often a task was put off, and when a reminder was to ring at first", async () => {
+  const snoozedFrom = "2030-01-30T09:00:00.000Z"
+  await importExport("u1", file({ tasks: [
+    task("t", { postponed: 3, reminders: [{ id: "M", triggerAt: "2030-01-30T10:00:00.000Z", snoozedFrom, dispatchedAt: null }] }),
+    task("u", { createdAt: "2026-10-02T08:00:00.000Z" }), // from before that was counted
+  ] }))
+  expect(db.task.map((t) => t.postponed)).toEqual([3, 0])
+  expect(db.reminder[0].snoozedFrom).toEqual(new Date(snoozedFrom))
+})
+
 it("takes an export from before there was all this", async () => {
   const old = { formatVersion: 1, tasks: [{ id: "a", title: "Milk", createdAt: AT }], someThingNew: 1 }
   const result = await importExport("u1", old)

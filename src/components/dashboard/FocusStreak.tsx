@@ -42,15 +42,15 @@ export default function FocusStreak({ starts, variant = "card" }: FocusStreakPro
   const today = stats?.todayCount ?? 0
 
   if (variant === "compact") {
+    // None is nothing to cheer about, and may only mean that it could not be asked for.
+    if (!current) return null
     return (
       <div
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-warning-700"
-        aria-label={mounted ? t("Focus streak: {n} days", { n: current }) : undefined}
+        aria-label={t("Focus streak: {n} days", { n: current })}
       >
         <span aria-hidden="true">🔥</span>
-        <span suppressHydrationWarning>
-          {mounted ? t("{n}-day focus streak", { n: current }) : "…"}
-        </span>
+        <span>{t("{n}-day focus streak", { n: current })}</span>
       </div>
     )
   }

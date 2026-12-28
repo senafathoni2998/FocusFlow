@@ -150,7 +150,7 @@ describe("signing out everywhere else", () => {
     expect(answer.user).toEqual({ id: "u1", email: "a@b.co", name: null })
     expect(JSON.parse(answer.refreshToken)).toEqual({ sub: "u1", since: NOON.getTime() })
     // Not even the tokens that it had: they may be what was stolen.
-    expect(written()).toEqual({ where: { id: "u1" }, data: { sessionsFrom: NOON, sessionKept: null } })
+    expect(written()).toEqual({ where: { id: "u1" }, data: { sessionsFrom: NOON, sessionKept: null, calendarToken: null } })
   })
 
   it("keeps the browser that asks", async () => {

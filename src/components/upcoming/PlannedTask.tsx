@@ -10,7 +10,7 @@ import { timeLeft } from "@/lib/week"
 import type { Task } from "@/types/task"
 import { useT } from "@/lib/i18n/client"
 
-const TITLE = "min-w-0 flex-1 text-left text-sm text-gray-900 break-words hover:underline"
+const TITLE = "min-w-0 flex-1 text-left text-sm text-gray-900 [overflow-wrap:anywhere] hover:underline"
 
 interface PlannedTaskProps {
   task: Task

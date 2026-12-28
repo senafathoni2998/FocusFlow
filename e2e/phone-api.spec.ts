@@ -32,7 +32,9 @@ test("a task whose deletion was asked for twice can still be brought back", asyn
   ])
   const headers = await signInAsPhone(request)
   const remove = (id = "e2e-meeting") => request.delete(`/api/v1/tasks/${id}`, { headers })
-  const { trashId } = await (await remove()).json()
+  // Twice at once, for the phone may ask again while the first is still at work.
+  const [{ trashId }, other] = await Promise.all([remove(), remove()].map(async (res) => (await res).json()))
+  expect(other).toEqual({ success: true, trashId })
   expect(await (await remove()).json()).toEqual({ success: true, trashId }) // the first answer got lost
   expect((await remove("e2e-agenda")).status()).toBe(404) // it went with its task, and comes back with it
   expect((await remove("nobody's")).status()).toBe(404)

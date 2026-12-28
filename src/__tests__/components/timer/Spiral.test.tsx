@@ -17,6 +17,7 @@ it("grows with the time, from the outside in", () => {
   expect(lengths).toEqual([...lengths].sort((a, b) => a - b))
   const closest = parts.map((path) => Math.min(...distances(path)))
   expect(closest).toEqual([...closest].sort((a, b) => b - a))
+  expect(distances(parts[0])[0]).toBeGreaterThan(100)
   expect(closest[3]).toBeLessThan(20)
   // It stays inside of its square.
   expect(Math.max(...distances(parts[3]))).toBeLessThan(144)

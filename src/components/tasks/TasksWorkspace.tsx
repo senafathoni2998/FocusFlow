@@ -83,6 +83,8 @@ interface TasksWorkspaceProps {
   allTags: TagSummary[]
   goals: GoalOption[]
   savedFilters: SavedFilterSummary[]
+  /** What the server takes for today, until the browser has said what it is. */
+  serverDay?: string
 }
 
 /**
@@ -97,6 +99,7 @@ export default function TasksWorkspace({
   allTags,
   goals,
   savedFilters = [],
+  serverDay,
 }: TasksWorkspaceProps) {
   const router = useRouter()
   const t = useT()
@@ -141,8 +144,10 @@ export default function TasksWorkspace({
   const subtasksByParent = useMemo(() => groupSubtasksByParent(localTasks), [localTasks])
 
   // What can't be started yet is not in the way of what can. The calendar has every date.
+  // By the server's day at first, or it would be there for a moment, and then gone.
   const [showLater, setShowLater] = useState(false)
-  const later = useMemo(() => (today ? topLevel.filter((t) => startsLater(t, today)) : []), [topLevel, today])
+  const day = today ?? serverDay
+  const later = useMemo(() => (day ? topLevel.filter((t) => startsLater(t, day)) : []), [topLevel, day])
   const current = useMemo(
     () => (showLater || later.length === 0 ? topLevel : topLevel.filter((t) => !later.includes(t))),
     [topLevel, later, showLater],

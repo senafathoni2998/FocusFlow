@@ -28,7 +28,7 @@ export async function stopCalendarLink(userId: string) {
 
 /** The open tasks with a date, as a calendar. Null for a token that nobody has. */
 export async function calendarOf(token: string, origin: string) {
-  if (!token) return null
+  if (!/^[\w-]{43}$/.test(token)) return null
   const user = await prisma.user.findUnique({ where: { calendarToken: token }, select: { id: true } })
   if (!user) return null
   const tasks = await prisma.task.findMany({

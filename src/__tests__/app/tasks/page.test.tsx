@@ -52,10 +52,10 @@ jest.mock("@/app/actions/savedFilters", () => ({
 
 // Mock TasksWorkspace (the page's child component)
 jest.mock("@/components/tasks/TasksWorkspace", () => {
-  return function MockTasksWorkspace({ tasks }: { tasks: any[] }) {
+  return function MockTasksWorkspace({ tasks, serverDay }: { tasks: any[]; serverDay: string }) {
     return (
       <div data-testid="tasks-workspace" data-tasks-count={tasks?.length || 0}>
-        TasksWorkspace {tasks?.map((t) => String(t.dueDate)).join(" ")}
+        TasksWorkspace {tasks?.map((t) => String(t.dueDate)).join(" ")} on {serverDay}
       </div>
     )
   }
@@ -137,7 +137,7 @@ describe("Tasks Page", () => {
 
       const { container } = render(await TasksPage())
 
-      expect(container).toHaveTextContent("TasksWorkspace 2026-12-30T00:00 null")
+      expect(container).toHaveTextContent(/TasksWorkspace 2026-12-30T00:00 null on \d{4}-\d{2}-\d{2}$/)
     })
 
     it("should call getTasks when user is authenticated", async () => {

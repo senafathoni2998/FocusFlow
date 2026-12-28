@@ -1,5 +1,6 @@
 /** Taking back that a task was deleted. That the rows are the same again is in e2e/trash.spec.ts, on a real database. */
 
+import { deleteTask } from "@/lib/services/taskService"
 import { listTrash, moveToTrash, restoreTask } from "@/lib/services/trashService"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,6 +34,23 @@ it("keeps a task with all that is under it, however deep, before it goes", async
   expect(prisma.recurrenceRule.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ["r1"] } } })
   expect(prisma.$transaction).toHaveBeenCalledTimes(1) // no copy without a delete, nor the other way round
   for (const [asked] of prisma.task.findMany.mock.calls) expect(asked.where.userId).toBe("u1")
+})
+
+it("finds nothing left to delete when another request was faster", async () => {
+  prisma.task.findMany.mockImplementation(async ({ where }: { where: { id?: string } }) => (where.id ? [row("t1", {})] : []))
+  prisma.$transaction.mockRejectedValueOnce(Object.assign(new Error("gone"), { code: "P2025" }))
+  expect(await moveToTrash("u1", "t1")).toBeNull()
+  prisma.$transaction.mockRejectedValueOnce(new Error("db down"))
+  await expect(moveToTrash("u1", "t1")).rejects.toThrow("db down")
+})
+
+it("answers a deletion that is asked for again as it did the first time", async () => {
+  prisma.task.findMany.mockResolvedValue([])
+  prisma.trash.findFirst.mockResolvedValue({ id: "k1" })
+  expect(await deleteTask("u1", "t1")).toEqual({ success: true, trashId: "k1" })
+  expect(prisma.trash.findFirst.mock.calls[0][0].where).toMatchObject({ userId: "u1", tasks: { path: ["0", "id"], equals: "t1" } })
+  prisma.trash.findFirst.mockResolvedValue(null)
+  await expect(deleteTask("u1", "t1")).rejects.toThrow("Task not found")
 })
 
 it("keeps nothing of a task of somebody else, nor deletes it", async () => {

@@ -39,7 +39,7 @@ const LINE: Point[] = (() => {
 /** The outline of the first part of it, 0 to 1, with round ends. Empty for none. */
 export function spiralPath(part: number): string {
   const until = LINE[STEPS].length * Math.min(Math.max(part, 0), 1)
-  const points = part > 0 ? LINE.filter((point, i) => i < 2 || point.length <= until) : []
+  const points = part > 0 ? LINE.filter((point) => point.length <= until) : []
   if (points.length === 0) return ""
   const near = (n: number) => Math.round(n * 10) / 10
   const outer = points.map((p) => `${near(p.x + p.dx)} ${near(p.y + p.dy)}`)
