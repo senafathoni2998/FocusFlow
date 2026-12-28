@@ -25,30 +25,46 @@ export interface RecurrenceLike {
   interval?: number
   byWeekday?: number[]
   anchorMode?: string
-  /** First occurrence's date; anchors monthly/yearly rolls (see below). */
+  /** First occurrence's date; anchors all but the daily rolls (see below). */
   anchorDate?: Date | string | null
   until?: Date | string | null
   count?: number | null
   completedCount?: number
 }
 
+export interface Occurrence {
+  date: Date
+  /** Which one it is, from the anchor on: the `completedCount` of the rule that has got there. */
+  number: number
+}
+
 /**
  * The next occurrence strictly after `from`, or null when exhausted (the count
  * limit is reached, or the next date would be past `until`).
  *
- * Monthly/yearly on a fixed schedule (anchorMode !== "completion") are computed
- * from the ORIGINAL anchor as `anchor + interval*N`, where N is the occurrence
- * number being produced. That way a short month (Feb for a "31st" task) clamps
- * for that month but the next long month recovers to the 31st — instead of the
- * clamp compounding when the already-clamped `from` is fed back in.
+ * All but the daily ones on a fixed schedule (anchorMode !== "completion") are
+ * computed from the ORIGINAL anchor as `anchor + interval*N`, where N is the
+ * occurrence number being produced. That way a short month (Feb for a "31st" task)
+ * clamps for that month but the next long month recovers to the 31st — instead of
+ * the clamp compounding when the already-clamped `from` is fed back in.
+ *
+ * It also keeps a series where it was when one of its tasks was done on another day:
+ * a Monday that was put off to Wednesday (moveTasks) is followed by a Monday.
  */
-export function computeNextOccurrence(rule: RecurrenceLike, from: Date): Date | null {
+export function computeNextOccurrence(rule: RecurrenceLike, from: Date): Occurrence | null {
   // count = total occurrences; this completion makes it completedCount + 1.
   if (rule.count != null && (rule.completedCount ?? 0) + 1 >= rule.count) return null
 
   const interval = rule.interval && rule.interval > 0 ? rule.interval : 1
   const useAnchor = rule.anchorMode !== "completion" && rule.anchorDate != null
-  const n = (rule.completedCount ?? 0) + 1 // occurrence number this roll produces
+  let number = (rule.completedCount ?? 0) + 1
+
+  const inSeries = (add: (date: Date, amount: number) => Date) => {
+    if (!useAnchor) return add(from, interval)
+    const anchor = new Date(rule.anchorDate!)
+    while (add(anchor, interval * number) <= from) number++ // put off past the next one
+    return add(anchor, interval * number)
+  }
 
   let next: Date
   switch (rule.freq) {
@@ -59,24 +75,20 @@ export function computeNextOccurrence(rule: RecurrenceLike, from: Date): Date | 
       next =
         rule.byWeekday && rule.byWeekday.length > 0
           ? nextWeekday(from, rule.byWeekday)
-          : addWeeks(from, interval)
+          : inSeries(addWeeks)
       break
     case "monthly":
-      next = useAnchor
-        ? addMonths(new Date(rule.anchorDate!), interval * n)
-        : addMonths(from, interval)
+      next = inSeries(addMonths)
       break
     case "yearly":
-      next = useAnchor
-        ? addYears(new Date(rule.anchorDate!), interval * n)
-        : addYears(from, interval)
+      next = inSeries(addYears)
       break
     default:
       return null
   }
 
   if (rule.until && isAfter(next, new Date(rule.until))) return null
-  return next
+  return { date: next, number }
 }
 
 /**

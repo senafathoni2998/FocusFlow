@@ -15,7 +15,8 @@ export const POST = handleRoute(async (req, ctx) => {
   // Not idempotent for a RECURRING task: each call rolls it to the next
   // occurrence and increments completedCount, so a retried request skips an
   // occurrence the user never did.
-  return withIdempotency(req, userId, `tasks/${id}/complete`, null, async () =>
-    ok(await completeTask(userId, id)),
-  )
+  return withIdempotency(req, userId, `tasks/${id}/complete`, null, async () => {
+    const { recurred, task } = await completeTask(userId, id)
+    return ok({ recurred, task })
+  })
 })

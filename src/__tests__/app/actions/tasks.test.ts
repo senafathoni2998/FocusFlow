@@ -48,7 +48,9 @@ jest.mock("next/cache", () => ({
   revalidatePath: jest.fn(),
 }))
 
-import { createTask, updateTask, deleteTask, getTasks, reorderTask, renumberTasks, completeTask } from "@/app/actions/tasks"
+import {
+  createTask, updateTask, deleteTask, getTasks, reorderTask, renumberTasks, completeTask, undoCompleteTask, moveTasks,
+} from "@/app/actions/tasks"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 
@@ -1179,7 +1181,7 @@ describe("Task Actions", () => {
         const { result, written } = await drop({
           status: "todo", completedAt: null, dueDate: new Date(2026, 6, 15), startDate: null, recurrence,
         })
-        expect(result).toEqual({ success: true, recurred: true })
+        expect(result).toMatchObject({ success: true, recurred: true })
         expect(written).toEqual([
           { dueDate: new Date(2026, 6, 16), startDate: null, status: "todo", completedAt: null },
         ])
@@ -1447,14 +1449,25 @@ describe("Task Actions", () => {
       )
       expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
-        data: { completedCount: { increment: 1 } },
+        data: { completedCount: 1 },
       })
       // Its steps are to be done again, too.
       expect(mockPrisma.task.updateMany).toHaveBeenCalledWith({
         where: { parentTaskId: "task-1", status: "completed" },
         data: { status: "todo", completedAt: null },
       })
-      expect(res).toEqual({ success: true, recurred: true })
+      // With what the page needs to take it back.
+      expect(res).toMatchObject({
+        success: true,
+        recurred: true,
+        before: {
+          dueDate: new Date(2026, 6, 15),
+          completedCount: 0,
+          rolledTo: { dueDate: new Date(2026, 6, 16), completedCount: 1 },
+        },
+        next: "2026-07-16",
+      })
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/today")
     })
 
     it("rolls a monthly recurring task forward using the stored anchor (no drift)", async () => {
@@ -1487,6 +1500,45 @@ describe("Task Actions", () => {
           data: expect.objectContaining({ dueDate: new Date(2026, 2, 31) }),
         })
       )
+    })
+  })
+
+  describe("what the Today page asks for", () => {
+    const before = {
+      dueDate: new Date(2026, 11, 28), startDate: null, status: "todo" as const, completedCount: 3,
+      rolledTo: { dueDate: new Date(2027, 0, 4), completedCount: 4 }, steps: [], reminders: [],
+    }
+    const actions = [
+      ["undoCompleteTask", () => undoCompleteTask("task-1", before)],
+      ["moveTasks", () => moveTasks([{ id: "task-1", to: "2026-12-29" }])],
+    ] as const
+
+    it.each(actions)("%s is refused without a session", async (_, ask) => {
+      mockAuth.mockResolvedValue(null)
+      expect(await ask()).toEqual({ error: "Unauthorized" })
+      expect(mockPrisma.task.findFirst).not.toHaveBeenCalled()
+      expect(mockPrisma.task.findMany).not.toHaveBeenCalled()
+    })
+
+    it.each(actions)("%s says why it was refused", async (_, ask) => {
+      mockAuth.mockResolvedValue(mockSession)
+      ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue(null)
+      ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([])
+      expect(await ask()).toEqual({ error: "Task not found" })
+      expect(mockRevalidatePath).not.toHaveBeenCalled()
+    })
+
+    it("moves a task of the user", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([
+        { id: "task-1", dueDate: new Date(2026, 11, 28), startDate: null, reminders: [] },
+      ])
+      expect(await moveTasks([{ id: "task-1", to: "2026-12-29" }])).toEqual({ success: true })
+      expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        where: { id: "task-1" },
+        data: { dueDate: new Date(2026, 11, 29), startDate: null },
+      })
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/today")
     })
   })
 })

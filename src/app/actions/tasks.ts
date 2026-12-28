@@ -13,9 +13,8 @@ import {
   isTerminalStatus,
   ORDER_STEP,
 } from "@/lib/taskConstants"
-import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
-import { userClock } from "@/lib/userClock"
-import { startOfDay } from "date-fns"
+import { isRecurrenceFreq } from "@/lib/recurrence"
+import { localDayKey } from "@/lib/habitStats"
 
 /**
  * Parse a date input into a Date anchored at LOCAL midnight.
@@ -56,6 +55,11 @@ function parseDateInput(input?: string | null): Date | null {
 function normalizeEstimate(v: number | null): number | null | undefined {
   if (v === null) return null
   return Number.isInteger(v) && v > 0 ? v : undefined
+}
+
+/** Every page that shows them. */
+function tasksChanged() {
+  for (const page of ["/today", "/tasks", "/dashboard", "/goals"]) revalidatePath(page)
 }
 
 const taskSchema = z.object({
@@ -199,9 +203,7 @@ export async function createTask(data: {
       },
     })
 
-    revalidatePath("/tasks")
-    revalidatePath("/dashboard")
-    revalidatePath("/goals")
+    tasksChanged()
 
     return { success: true, task }
   } catch (error) {
@@ -431,9 +433,7 @@ export async function updateTask(
       await prisma.recurrenceRule.delete({ where: { id: ruleToDelete } }).catch(() => {})
     }
 
-    revalidatePath("/tasks")
-    revalidatePath("/dashboard")
-    revalidatePath("/goals")
+    tasksChanged()
 
     return { success: true, task }
   } catch (error) {
@@ -451,9 +451,7 @@ export async function deleteTask(id: string) {
   try {
     await taskService.deleteTask(session.user.id, id)
 
-    revalidatePath("/tasks")
-    revalidatePath("/dashboard")
-    revalidatePath("/goals")
+    tasksChanged()
 
     return { success: true }
   } catch (error) {
@@ -462,87 +460,47 @@ export async function deleteTask(id: string) {
 }
 
 /**
- * Mark a task complete. For a recurring task with a remaining occurrence, roll
- * the SAME row forward (shift due/start dates, reset to todo, bump the rule's
- * completedCount) instead of completing it — so it stays in horizon queries.
+ * Mark a task complete. A recurring one that rolled forward instead comes with what
+ * undoCompleteTask needs to take that back.
  */
 export async function completeTask(id: string) {
   const session = await auth()
-
-  if (!session?.user?.id) {
-    return { error: "Unauthorized" }
-  }
+  if (!session?.user?.id) return { error: "Unauthorized" }
 
   try {
-    const task = await prisma.task.findFirst({
-      where: { id, userId: session.user.id },
-      include: { recurrence: true, reminders: { select: { id: true, triggerAt: true } } },
-    })
-
-    if (!task) {
-      return { error: "Task not found" }
-    }
-
-    if (task.recurrence) {
-      const today = startOfDay((await userClock()).now)
-      const anchor =
-        task.recurrence.anchorMode === "completion" ? today : task.dueDate ?? task.startDate ?? today
-      const next = computeNextOccurrence(task.recurrence, anchor)
-
-      if (next) {
-        const shiftedStart =
-          task.startDate && task.dueDate
-            ? new Date(next.getTime() - (task.dueDate.getTime() - task.startDate.getTime()))
-            : task.startDate
-
-        // Move the reminders with the task and re-arm them; otherwise they stay
-        // pinned to the occurrence that just passed and stay marked dispatched.
-        const reminderMoves = shiftedReminders(
-          task.reminders,
-          task.dueDate ?? task.startDate,
-          next,
-        )
-
-        await prisma.$transaction([
-          prisma.task.update({
-            where: { id },
-            data: { dueDate: next, startDate: shiftedStart, status: "todo", completedAt: null },
-          }),
-          prisma.recurrenceRule.update({
-            where: { id: task.recurrence.id },
-            data: { completedCount: { increment: 1 } },
-          }),
-          // Its steps are to be done again, too.
-          prisma.task.updateMany({
-            where: { parentTaskId: id, status: "completed" },
-            data: { status: "todo", completedAt: null },
-          }),
-          ...reminderMoves.map((r) =>
-            prisma.reminder.update({
-              where: { id: r.id },
-              data: { triggerAt: r.triggerAt, dispatchedAt: null },
-            }),
-          ),
-        ])
-
-        revalidatePath("/tasks")
-        revalidatePath("/dashboard")
-        revalidatePath("/goals")
-        return { success: true, recurred: true }
-      }
-    }
-
-    const updated = await prisma.task.update({
-      where: { id },
-      data: { status: "completed", completedAt: task.completedAt ?? new Date() },
-    })
-
-    revalidatePath("/tasks")
-    revalidatePath("/dashboard")
-    revalidatePath("/goals")
-    return { success: true, task: updated }
+    const { recurred, before, task } = await taskService.completeTask(session.user.id, id)
+    tasksChanged()
+    // `next` by its name: the midnight that is kept here is another day elsewhere.
+    return { success: true, recurred, before, next: before && localDayKey(before.rolledTo.dueDate), task }
   } catch (error) {
-    return { error: "Failed to complete task" }
+    return { error: error instanceof ApiError ? error.message : "Failed to complete task" }
+  }
+}
+
+export async function undoCompleteTask(id: string, before: taskService.BeforeRoll) {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+
+  try {
+    await taskService.undoCompleteTask(session.user.id, id, before)
+    tasksChanged()
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Failed to undo" }
+  }
+}
+
+/** Put tasks on another day, given as yyyy-mm-dd, or on none. */
+export async function moveTasks(moves: { id: string; to: string | null }[]) {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+
+  try {
+    await taskService.moveTasks(session.user.id, moves)
+    tasksChanged()
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Failed to move" }
   }
 }
 
@@ -559,43 +517,7 @@ export async function getTasks() {
   }
 
   try {
-    const tasks = await prisma.task.findMany({
-      where: { userId: targetUserId },
-      orderBy: [{ order: "asc" }, { createdAt: "desc" }],
-      include: {
-        tags: { include: { tag: true } },
-        recurrence: true,
-        reminders: { select: { id: true, triggerAt: true }, orderBy: { triggerAt: "asc" } },
-      },
-    })
-
-    // Actual time per task = summed wall-clock of that task's COMPLETED pomodoro
-    // sessions (derived, not stored). Not the `duration` column — that's planned
-    // seconds. One query, bucketed by taskId, rather than a per-task include.
-    const sessions = await prisma.focusSession.findMany({
-      where: {
-        userId: targetUserId,
-        status: "completed",
-        type: "pomodoro",
-        taskId: { not: null },
-      },
-      select: { taskId: true, startTime: true, endTime: true },
-    })
-    const actualByTask = new Map<string, number>()
-    for (const s of sessions) {
-      if (!s.taskId || !s.endTime) continue
-      const mins = Math.floor(
-        (new Date(s.endTime).getTime() - new Date(s.startTime).getTime()) / 60000,
-      )
-      if (mins > 0) actualByTask.set(s.taskId, (actualByTask.get(s.taskId) ?? 0) + mins)
-    }
-
-    // Flatten TaskTag[] -> the tag rows for the client, and attach derived actualMin.
-    return tasks.map((t) => ({
-      ...t,
-      tags: (t.tags ?? []).map((tt) => tt.tag),
-      actualMin: actualByTask.get(t.id) ?? 0,
-    }))
+    return await taskService.taskRows(targetUserId)
   } catch (error) {
     return []
   }
@@ -687,9 +609,7 @@ export async function renumberTasks(status: string, orderedIds: string[], movedI
       )
     )
 
-    revalidatePath("/tasks")
-    revalidatePath("/dashboard")
-    revalidatePath("/goals")
+    tasksChanged()
     return { success: true, count: positions.size }
   } catch (error) {
     console.error("[renumberTasks] Error:", error)
@@ -748,9 +668,7 @@ export async function reorderTask(data: {
       },
     })
 
-    revalidatePath("/tasks")
-    revalidatePath("/dashboard")
-    revalidatePath("/goals")
+    tasksChanged()
 
     return { success: true, task }
   } catch (error) {

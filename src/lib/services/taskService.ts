@@ -1,5 +1,6 @@
 import { z } from "zod"
-import { startOfDay } from "date-fns"
+import { addDays, differenceInCalendarDays, startOfDay } from "date-fns"
+import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { ApiError, badRequest, notFound } from "@/lib/apiResponse"
 import {
@@ -11,7 +12,7 @@ import {
 import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
 import { normalizeTagName } from "@/lib/tags"
 import { recordTombstone } from "@/lib/tombstones"
-import { userClock } from "@/lib/userClock"
+import { userClock, type UserClock } from "@/lib/userClock"
 
 /**
  * Task domain logic for the mobile API. This mirrors `src/app/actions/tasks.ts`
@@ -256,6 +257,37 @@ export async function listTasks(userId: string) {
   return serializeTasksFor(userId, tasks)
 }
 
+/** Tasks as the web pages take them: with their tags, the time spent on them, and dates that are dates. */
+export async function taskRows(userId: string, where: Prisma.TaskWhereInput = {}) {
+  const tasks = await prisma.task.findMany({
+    where: { ...where, userId },
+    orderBy: [{ order: "asc" }, { createdAt: "desc" }],
+    include: TASK_INCLUDE,
+  })
+  const spent = await actualMinByTask(userId)
+  return tasks.map((t) => ({
+    ...t,
+    tags: (t.tags ?? []).map((tt) => tt.tag),
+    actualMin: spent.get(t.id) ?? 0,
+  }))
+}
+
+/**
+ * What the Today page is about, and not years of finished tasks: what is due by now,
+ * what was finished today, and the steps of either. Tomorrow's come along for a page
+ * that was left open and wakes up without a connection.
+ */
+export async function tasksForToday(userId: string, clock: UserClock) {
+  const today = startOfDay(clock.now)
+  const wanted: Prisma.TaskWhereInput = {
+    OR: [
+      { status: { in: ["todo", "in-progress"] }, dueDate: { lt: addDays(today, 2) } },
+      { status: "completed", completedAt: { gte: clock.momentOf(today) } },
+    ],
+  }
+  return taskRows(userId, { OR: [{ parentTaskId: null, ...wanted }, { parentTask: wanted }] })
+}
+
 export async function getTaskById(userId: string, id: string) {
   const task = await prisma.task.findFirst({
     where: { id, userId },
@@ -498,10 +530,40 @@ export async function updateTask(userId: string, id: string, input: unknown) {
   return serializeTask(task as RawTask, await actualMinFor(userId, id))
 }
 
+/** A repeating task as it was before it rolled on, for undoCompleteTask. */
+const beforeRollSchema = z.object({
+  dueDate: z.coerce.date().nullable(),
+  startDate: z.coerce.date().nullable(),
+  status: z.enum(TASK_STATUSES),
+  completedCount: z.number().int().min(0),
+  /** Where it went from there. */
+  rolledTo: z.object({ dueDate: z.coerce.date(), completedCount: z.number().int() }),
+  /** Its steps that were done. */
+  steps: z.array(z.object({ id: z.string(), completedAt: z.coerce.date().nullable() })).max(500),
+  reminders: z
+    .array(z.object({ id: z.string(), triggerAt: z.coerce.date(), dispatchedAt: z.coerce.date().nullable() }))
+    .max(100),
+})
+export type BeforeRoll = z.infer<typeof beforeRollSchema>
+
+/** When a task starts that ends on another day: as many days before that as it did. */
+function startFor(task: { startDate: Date | null; dueDate: Date | null }, end: Date | null) {
+  if (!task.startDate || !task.dueDate || !end) return task.startDate
+  return addDays(task.startDate, differenceInCalendarDays(end, task.dueDate))
+}
+
+/**
+ * Mark a task complete. A recurring one with an occurrence left does not end: the
+ * SAME row rolls forward to it, and stays in the horizon queries. `before` is what
+ * that wrote over.
+ */
 export async function completeTask(userId: string, id: string) {
   const task = await prisma.task.findFirst({
     where: { id, userId },
-    include: { recurrence: true, reminders: { select: { id: true, triggerAt: true } } },
+    include: {
+      recurrence: true,
+      reminders: { select: { id: true, triggerAt: true, dispatchedAt: true } },
+    },
   })
   if (!task) throw notFound("Task not found")
 
@@ -512,27 +574,33 @@ export async function completeTask(userId: string, id: string) {
     const next = computeNextOccurrence(task.recurrence, anchor)
 
     if (next) {
-      const shiftedStart =
-        task.startDate && task.dueDate
-          ? new Date(next.getTime() - (task.dueDate.getTime() - task.startDate.getTime()))
-          : task.startDate
+      const rolledTo = { dueDate: next.date, completedCount: next.number }
 
       // Move the reminders with the task and re-arm them; otherwise they stay
       // pinned to the occurrence that just passed and stay marked dispatched.
       const reminderMoves = shiftedReminders(
         task.reminders,
         task.dueDate ?? task.startDate,
-        next,
+        next.date,
       )
+      const steps = await prisma.task.findMany({
+        where: { parentTaskId: id, status: "completed" },
+        select: { id: true, completedAt: true },
+      })
 
       await prisma.$transaction([
         prisma.task.update({
           where: { id },
-          data: { dueDate: next, startDate: shiftedStart, status: "todo", completedAt: null },
+          data: {
+            dueDate: rolledTo.dueDate,
+            startDate: startFor(task, rolledTo.dueDate),
+            status: "todo",
+            completedAt: null,
+          },
         }),
         prisma.recurrenceRule.update({
           where: { id: task.recurrence.id },
-          data: { completedCount: { increment: 1 } },
+          data: { completedCount: rolledTo.completedCount },
         }),
         // Its steps are to be done again, too.
         prisma.task.updateMany({
@@ -547,8 +615,17 @@ export async function completeTask(userId: string, id: string) {
         ),
       ])
 
+      const before = {
+        dueDate: task.dueDate,
+        startDate: task.startDate,
+        status: task.status,
+        completedCount: task.recurrence.completedCount,
+        rolledTo,
+        steps,
+        reminders: task.reminders,
+      } as BeforeRoll
       const rolled = await prisma.task.findFirst({ where: { id, userId }, include: TASK_INCLUDE })
-      return { recurred: true, task: serializeTask(rolled as RawTask, await actualMinFor(userId, id)) }
+      return { recurred: true, before, task: serializeTask(rolled as RawTask, await actualMinFor(userId, id)) }
     }
   }
 
@@ -558,6 +635,86 @@ export async function completeTask(userId: string, id: string) {
   })
   const done = await prisma.task.findFirst({ where: { id, userId }, include: TASK_INCLUDE })
   return { recurred: false, task: serializeTask(done as RawTask, await actualMinFor(userId, id)) }
+}
+
+/** Take back that a repeating task was finished, while nothing else has happened to it. */
+export async function undoCompleteTask(userId: string, id: string, input: unknown) {
+  const before = beforeRollSchema.parse(input)
+  const task = await prisma.task.findFirst({ where: { id, userId }, include: { recurrence: true } })
+  if (!task) throw notFound("Task not found")
+  if (
+    task.recurrence?.completedCount !== before.rolledTo.completedCount ||
+    task.dueDate?.getTime() !== before.rolledTo.dueDate.getTime()
+  ) {
+    throw new ApiError(409, "This task was changed in the meantime.")
+  }
+
+  await prisma.$transaction([
+    prisma.task.update({
+      where: { id },
+      data: { dueDate: before.dueDate, startDate: before.startDate, status: before.status },
+    }),
+    prisma.recurrenceRule.update({
+      where: { id: task.recurrence.id },
+      data: { completedCount: before.completedCount },
+    }),
+    ...before.steps.map((step) =>
+      prisma.task.updateMany({
+        where: { id: step.id, parentTaskId: id, userId },
+        data: { status: "completed", completedAt: step.completedAt },
+      }),
+    ),
+    ...before.reminders.map((r) =>
+      prisma.reminder.updateMany({
+        where: { id: r.id, taskId: id },
+        data: { triggerAt: r.triggerAt, dispatchedAt: r.dispatchedAt },
+      }),
+    ),
+  ])
+}
+
+const movesSchema = z
+  .array(z.object({ id: z.string().min(1), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }))
+  .min(1)
+  .max(500)
+
+/**
+ * Put tasks on another day, straight from a list. Null takes the date away.
+ *
+ * Of a series only this one moves. In the form a new date moves them all, and there
+ * the repeat is in front of the user; here, one tap on what is overdue would turn a
+ * rent that is due on the 1st into one that is due on the 3rd, for good.
+ *
+ * What was set relative to the date stays that way: the start, and the reminders.
+ */
+export async function moveTasks(userId: string, input: unknown) {
+  const to = new Map(movesSchema.parse(input).map((move) => [move.id, move.to]))
+  const tasks = await prisma.task.findMany({
+    where: { id: { in: [...to.keys()] }, userId },
+    select: { id: true, dueDate: true, startDate: true, reminders: { select: { id: true, triggerAt: true } } },
+  })
+  if (tasks.length !== to.size) throw notFound("Task not found")
+
+  const now = new Date()
+  const writes = tasks.flatMap((task) => {
+    const day = to.get(task.id)!
+    const dueDate = parseDateInput(day)
+    if (day && !dueDate) throw badRequest("Invalid date")
+    return [
+      prisma.task.update({
+        where: { id: task.id },
+        data: { dueDate, startDate: startFor(task, dueDate) },
+      }),
+      ...(dueDate ? shiftedReminders(task.reminders, task.dueDate, dueDate) : []).map((r) =>
+        prisma.reminder.update({
+          where: { id: r.id },
+          // Or it would ring at once for a time that is over.
+          data: { triggerAt: r.triggerAt, dispatchedAt: r.triggerAt <= now ? now : null },
+        }),
+      ),
+    ]
+  })
+  await prisma.$transaction(writes)
 }
 
 export async function deleteTask(userId: string, id: string) {

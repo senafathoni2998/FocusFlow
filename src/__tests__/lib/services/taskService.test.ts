@@ -11,7 +11,10 @@ import {
   createTask,
   deleteTask,
   completeTask,
+  moveTasks,
   reorderTask,
+  tasksForToday,
+  undoCompleteTask,
   updateTask,
 } from "@/lib/services/taskService"
 
@@ -142,9 +145,192 @@ describe("taskService.completeTask", () => {
     })
   })
 
+  it("counts the ones it skipped, or the next would be offered twice", async () => {
+    // Every Monday since December 7th. The one of the 28th was put off to January 5th,
+    // past the one of the 4th. The next, on the 11th, was done on the Saturday before.
+    const rule = { id: "r1", freq: "weekly", interval: 1, anchorMode: "due", anchorDate: new Date(2026, 11, 7) }
+    const finish = async (dueDate: Date, completedCount: number) => {
+      jest.clearAllMocks()
+      prisma.task.findFirst.mockResolvedValue({ id: "t1", dueDate, startDate: null, recurrence: { ...rule, completedCount } })
+      await completeTask("u1", "t1")
+      return [prisma.task.update.mock.calls[0][0].data.dueDate, prisma.recurrenceRule.update.mock.calls[0][0].data]
+    }
+    expect(await finish(new Date(2027, 0, 5), 3)).toEqual([new Date(2027, 0, 11), { completedCount: 5 }])
+    expect(await finish(new Date(2027, 0, 9), 5)).toEqual([new Date(2027, 0, 18), { completedCount: 6 }])
+  })
+
+  it("keeps the days between start and end, also over a night that is an hour shorter", async () => {
+    // It only is in some places: TZ=Europe/Berlin npx jest taskService
+    prisma.task.findFirst.mockResolvedValue({
+      id: "t1", startDate: new Date(2027, 2, 26), dueDate: new Date(2027, 2, 27),
+      recurrence: { id: "r1", freq: "daily", interval: 2, completedCount: 0 },
+    })
+    await completeTask("u1", "t1")
+    expect(prisma.task.update.mock.calls[0][0].data).toMatchObject({
+      startDate: new Date(2027, 2, 28), dueDate: new Date(2027, 2, 29),
+    })
+  })
+
   it("404s a task the user doesn't own", async () => {
     prisma.task.findFirst.mockResolvedValue(null)
     await expect(completeTask("u1", "t1")).rejects.toMatchObject({ status: 404 })
+  })
+})
+
+describe("taskService.undoCompleteTask", () => {
+  // Every Monday since December 7th 2026, begun, with one of its two steps done.
+  const recurrence = {
+    id: "r1", freq: "weekly", interval: 1, anchorMode: "due",
+    anchorDate: new Date(2026, 11, 7), completedCount: 3,
+  }
+  const task = {
+    id: "t1", status: "in-progress", dueDate: new Date(2026, 11, 28), startDate: new Date(2026, 11, 27), completedAt: null,
+    reminders: [{ id: "m1", triggerAt: new Date(2026, 11, 28, 9), dispatchedAt: new Date(2026, 11, 28, 9, 1) }],
+    recurrence,
+  }
+  const step = { id: "s1", completedAt: new Date(2026, 11, 26, 8) }
+  const rolled = { ...task, status: "todo", dueDate: new Date(2027, 0, 4), recurrence: { ...recurrence, completedCount: 4 } }
+
+  /** Finish it, and hand back what the page keeps for Undo, as it comes off the wire. */
+  const finish = async () => {
+    prisma.task.findFirst.mockResolvedValueOnce(task).mockResolvedValueOnce({ ...rolled, tags: [] })
+    prisma.task.findMany.mockResolvedValueOnce([step])
+    const { before } = await completeTask("u1", "t1")
+    jest.clearAllMocks()
+    return before
+  }
+
+  it("puts back the date, the count, the steps and the reminders", async () => {
+    prisma.reminder = { update: jest.fn(), updateMany: jest.fn() }
+    const before = await finish()
+    prisma.task.findFirst.mockResolvedValueOnce(rolled)
+
+    await undoCompleteTask("u1", "t1", before)
+    expect(prisma.task.findFirst.mock.calls[0][0].where).toEqual({ id: "t1", userId: "u1" })
+    expect(prisma.task.update).toHaveBeenCalledWith({
+      where: { id: "t1" },
+      data: { dueDate: task.dueDate, startDate: task.startDate, status: "in-progress" },
+    })
+    expect(prisma.recurrenceRule.update).toHaveBeenCalledWith({ where: { id: "r1" }, data: { completedCount: 3 } })
+    expect(prisma.task.updateMany.mock.calls).toEqual([
+      [{ where: { id: "s1", parentTaskId: "t1", userId: "u1" }, data: { status: "completed", completedAt: step.completedAt } }],
+    ])
+    expect(prisma.reminder.updateMany.mock.calls).toEqual([
+      [{ where: { id: "m1", taskId: "t1" }, data: { triggerAt: task.reminders[0].triggerAt, dispatchedAt: task.reminders[0].dispatchedAt } }],
+    ])
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ["was finished again", { ...rolled, dueDate: new Date(2027, 0, 11), recurrence: { ...recurrence, completedCount: 5 } }],
+    ["was given another date", { ...rolled, dueDate: new Date(2027, 0, 5) }],
+    ["was made to repeat another way", { ...rolled, recurrence: { ...recurrence, freq: "daily", completedCount: 0 } }],
+    ["does not repeat any more", { ...rolled, recurrence: null }],
+  ])("refuses when it %s in the meantime", async (_, now) => {
+    prisma.reminder = { update: jest.fn(), updateMany: jest.fn() }
+    const before = await finish()
+    prisma.task.findFirst.mockResolvedValueOnce(now)
+    await expect(undoCompleteTask("u1", "t1", before)).rejects.toMatchObject({ status: 409 })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it("refuses a task of somebody else", async () => {
+    prisma.reminder = { update: jest.fn(), updateMany: jest.fn() }
+    const before = await finish()
+    prisma.task.findFirst.mockResolvedValueOnce(null)
+    await expect(undoCompleteTask("u2", "t1", before)).rejects.toMatchObject({ status: 404 })
+  })
+})
+
+describe("taskService.tasksForToday", () => {
+  // A quarter past midnight on the 28th in Jakarta. The server is in UTC, on the 27th.
+  const ahead = 7 * 60 * 60_000
+  const clock = {
+    now: new Date(2026, 11, 28, 0, 15),
+    at: (moment: Date) => new Date(moment.getTime() + ahead),
+    momentOf: (shown: Date) => new Date(shown.getTime() - ahead),
+  }
+
+  it("asks for what is due and what was done by the clock of the user, with the steps", async () => {
+    prisma.task.findMany.mockResolvedValue([])
+    await tasksForToday("u1", clock)
+
+    const wanted = {
+      OR: [
+        // Tomorrow's as well: the page may be left open, and wake up without a connection.
+        { status: { in: ["todo", "in-progress"] }, dueDate: { lt: new Date(2026, 11, 30) } },
+        { status: "completed", completedAt: { gte: new Date(2026, 11, 27, 17) } },
+      ],
+    }
+    expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({
+      userId: "u1",
+      OR: [{ parentTaskId: null, ...wanted }, { parentTask: wanted }],
+    })
+  })
+
+  it("has their tags and the time spent on them", async () => {
+    prisma.task.findMany.mockResolvedValue([{ id: "t1", tags: [{ tag: { id: "g1", name: "work" } }] }])
+    prisma.focusSession.findMany.mockResolvedValue([
+      { taskId: "t1", startTime: new Date(2026, 11, 27, 9), endTime: new Date(2026, 11, 27, 9, 25) },
+    ])
+    expect(await tasksForToday("u1", clock)).toEqual([
+      { id: "t1", tags: [{ id: "g1", name: "work" }], actualMin: 25 },
+    ])
+  })
+})
+
+describe("taskService.moveTasks", () => {
+  const rent = {
+    id: "rent", dueDate: new Date(2026, 11, 25), startDate: null,
+    reminders: [
+      { id: "morning", triggerAt: new Date(2026, 11, 25, 9) },
+      { id: "evening", triggerAt: new Date(2026, 11, 25, 18) },
+    ],
+  }
+  const trip = { id: "trip", dueDate: new Date(2026, 11, 26), startDate: new Date(2026, 11, 24), reminders: [] }
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 28, 14), doNotFake: ["nextTick", "setImmediate"] })
+    prisma.reminder = { update: jest.fn() }
+  })
+  afterEach(() => jest.useRealTimers())
+
+  it("takes the start and the reminders along, and rings none whose time has passed", async () => {
+    prisma.task.findMany.mockResolvedValue([rent, trip])
+    await moveTasks("u1", [{ id: "rent", to: "2026-12-28" }, { id: "trip", to: "2026-12-29" }])
+
+    expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({ id: { in: ["rent", "trip"] }, userId: "u1" })
+    expect(prisma.task.update.mock.calls.map(([arg]: any) => arg)).toEqual([
+      { where: { id: "rent" }, data: { dueDate: new Date(2026, 11, 28), startDate: null } },
+      { where: { id: "trip" }, data: { dueDate: new Date(2026, 11, 29), startDate: new Date(2026, 11, 27) } },
+    ])
+    expect(prisma.reminder.update.mock.calls.map(([arg]: any) => arg)).toEqual([
+      { where: { id: "morning" }, data: { triggerAt: new Date(2026, 11, 28, 9), dispatchedAt: new Date(2026, 11, 28, 14) } },
+      { where: { id: "evening" }, data: { triggerAt: new Date(2026, 11, 28, 18), dispatchedAt: null } },
+    ])
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it("moves one of a series, and not the series", async () => {
+    prisma.task.findMany.mockResolvedValue([{ ...rent, recurrenceId: "r1" }])
+    await moveTasks("u1", [{ id: "rent", to: "2026-12-28" }])
+    expect(prisma.recurrenceRule.update).not.toHaveBeenCalled()
+  })
+
+  it("can take the date away, and leaves the rest alone then", async () => {
+    prisma.task.findMany.mockResolvedValue([rent])
+    await moveTasks("u1", [{ id: "rent", to: null }])
+    expect(prisma.task.update).toHaveBeenCalledWith({ where: { id: "rent" }, data: { dueDate: null, startDate: null } })
+    expect(prisma.reminder.update).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["one is not theirs", [{ id: "rent", to: "2026-12-28" }, { id: "foreign", to: "2026-12-28" }], 404],
+    ["there is no such day", [{ id: "rent", to: "2026-02-30" }], 400],
+  ])("moves none when %s", async (_, moves, status) => {
+    prisma.task.findMany.mockResolvedValue([rent])
+    await expect(moveTasks("u1", moves)).rejects.toMatchObject({ status })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 })
 
