@@ -16,7 +16,7 @@ interface TaskStepsProps {
   typed: RefObject<TypedStep>
 }
 
-/** The step that is in the box, but not on the list yet. */
+/** The step that is in the box, or those that the AI came up with: not on the list yet. */
 export interface TypedStep {
   /** Adds it. Says what went wrong with those on their way. */
   add: () => Promise<string>
@@ -78,7 +78,11 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
   const listId = useRef(task.listId)
   listId.current = task.listId
   useEffect(() => {
-    outside.current = { add, isThere: () => !!left.current, drop: () => (left.current = "") }
+    outside.current = {
+      add,
+      isThere: () => !!left.current || suggesting || suggestions.length > 0,
+      drop: () => (left.current = ""),
+    }
   })
   useEffect(
     () => () => {

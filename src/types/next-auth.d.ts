@@ -15,6 +15,8 @@ declare module "next-auth" {
     id: string
     email: string
     name?: string | null
+    /** Epoch ms, of just before the password was looked at. */
+    since?: number
   }
 }
 

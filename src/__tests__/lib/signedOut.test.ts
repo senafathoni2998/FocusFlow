@@ -16,12 +16,13 @@ jest.mock("next-auth/providers/credentials", () => ({ __esModule: true, default:
 const mockVerify = jest.fn()
 jest.mock("jose", () => ({
   SignJWT: class {
+    constructor(private claims: object) {}
     setProtectedHeader() { return this }
     setIssuedAt() { return this }
     setIssuer() { return this }
     setAudience() { return this }
     setExpirationTime() { return this }
-    sign = async () => "a new token"
+    sign = async () => JSON.stringify(this.claims)
   },
   jwtVerify: (...a: unknown[]) => mockVerify(...a),
 }))
@@ -29,7 +30,7 @@ jest.mock("jose", () => ({
 import NextAuth from "next-auth"
 import { compareSync, hashSync } from "bcryptjs"
 import { requireApiUser, verifyRefreshToken } from "@/lib/apiAuth"
-import { signOutElsewhere } from "@/lib/services/authService"
+import { refreshTokens, signOutElsewhere } from "@/lib/services/authService"
 import { ApiError } from "@/lib/apiResponse"
 import { resetRateLimits } from "@/lib/rateLimit"
 
@@ -55,11 +56,13 @@ afterEach(() => jest.useRealTimers())
 
 describe("the phone's tokens", () => {
   const req = { headers: { get: () => "Bearer t" } } as unknown as Request
-  const at = (time: string) => mockVerify.mockResolvedValue({ payload: { sub: "u1", iat: Date.parse(time) / 1000 } })
+  /** A token made at `time`, of somebody who signed in at `since`. Older ones do not say. */
+  const at = (time: string, since?: string) =>
+    mockVerify.mockResolvedValue({ payload: { sub: "u1", iat: Date.parse(time) / 1000, since: since && Date.parse(since) } })
 
   it.each([
     ["an access token", () => requireApiUser(req)],
-    ["a refresh token", () => verifyRefreshToken("t")],
+    ["a refresh token", async () => (await verifyRefreshToken("t")).userId],
   ])("%s counts from the last time that everybody was signed out", async (_, use) => {
     account({ sessionsFrom: new Date("2026-12-28T12:00:00Z") })
     at("2026-12-28T11:59:59Z")
@@ -73,6 +76,24 @@ describe("the phone's tokens", () => {
     expect(status(await use().catch((e) => e))).toBe(401)
   })
 
+  it("count from when somebody signed in, and not from when they were renewed", async () => {
+    // Renewed just while the others were signed out, it would be good for ever.
+    account({ sessionsFrom: new Date("2026-12-28T12:00:00Z") })
+    at("2026-12-28T12:00:01Z", "2026-12-01T00:00:00Z")
+    expect(status(await requireApiUser(req).catch((e) => e))).toBe(401)
+    at("2026-12-28T12:00:01Z", "2026-12-28T12:00:00Z")
+    expect(await requireApiUser(req)).toBe("u1")
+  })
+
+  it("are renewed with the time that they had", async () => {
+    account({ id: "u1", email: "a@b.co", name: null, sessionsFrom: null })
+    at("2026-12-20T00:00:00Z", "2026-12-01T00:00:00Z")
+    const renewed = await refreshTokens({ refreshToken: "t" })
+    for (const token of [renewed.accessToken, renewed.refreshToken]) {
+      expect(JSON.parse(token)).toEqual({ sub: "u1", since: Date.parse("2026-12-01T00:00:00Z") })
+    }
+  })
+
   it("are not called wrong when the database is down: the phone would forget them", async () => {
     at("2026-12-28T12:00:00Z")
     prisma.user.findUnique.mockRejectedValue(new Error("db down"))
@@ -82,6 +103,8 @@ describe("the phone's tokens", () => {
 
 describe("a browser", () => {
   it("remembers when somebody signed in, and is signed out by what came after that", async () => {
+    // From before the password was looked at, for it may be changed just then.
+    expect(await jwt({ token: {}, user: { id: "u1", since: 7 } })).toMatchObject({ id: "u1", signedInAt: 7 })
     const token = await jwt({ token: {}, user: { id: "u1" } })
     expect(token).toMatchObject({ id: "u1", signedInAt: NOON.getTime() })
     account({ sessionsFrom: null, name: "Dewi" })
@@ -123,31 +146,29 @@ describe("signing out everywhere else", () => {
 
   it("takes the password, and answers with what is needed to stay", async () => {
     account(user)
-    expect(await signOutElsewhere("u1", { password: "right password" })).toMatchObject({
-      user: { id: "u1", email: "a@b.co" }, accessToken: "a new token", refreshToken: "a new token",
-    })
-    // To the second, as a token has it: the new one is to count.
-    expect(written()).toEqual({
-      where: { id: "u1" }, data: { sessionsFrom: new Date("2026-12-28T12:00:00Z"), sessionKept: null },
-    })
+    const answer = await signOutElsewhere("u1", { password: "right password" }, 5000)
+    expect(answer.user).toEqual({ id: "u1", email: "a@b.co", name: null })
+    expect(JSON.parse(answer.refreshToken)).toEqual({ sub: "u1", since: NOON.getTime() })
+    // Not even the tokens that it had: they may be what was stolen.
+    expect(written()).toEqual({ where: { id: "u1" }, data: { sessionsFrom: NOON, sessionKept: null } })
   })
 
   it("keeps the browser that asks", async () => {
     account(user)
-    await signOutElsewhere("u1", { password: "right password" }, 5000)
+    await signOutElsewhere("u1", { password: "right password" }, 5000, true)
     expect(written().data.sessionKept).toEqual(new Date(5000))
   })
 
   it("changes the password as well when there is a new one", async () => {
     account(user)
-    await signOutElsewhere("u1", { password: "right password", newPassword: "a better one" })
+    await signOutElsewhere("u1", { password: "right password", newPassword: "a better one" }, 5000)
     expect(compareSync("a better one", written().data.password)).toBe(true)
     expect(written().data.sessionsFrom).toBeInstanceOf(Date)
   })
 
   it("sends no more reminders to the others, but still to this browser", async () => {
     account(user)
-    await signOutElsewhere("u1", { password: "right password", keep: "https://push/me" })
+    await signOutElsewhere("u1", { password: "right password", keep: "https://push/me" }, 5000)
     expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({
       where: { userId: "u1", endpoint: { not: "https://push/me" } },
     })
@@ -158,16 +179,18 @@ describe("signing out everywhere else", () => {
     [{ password: "right password", newPassword: "short" }, undefined],
   ])("does nothing with %j", async (input, code) => {
     account(user)
-    const failed = await signOutElsewhere("u1", input).catch((e) => e)
+    const failed = await signOutElsewhere("u1", input, 5000).catch((e) => e)
     if (code) expect(status(failed)).toBe(code)
     expect(failed).toBeInstanceOf(Error)
     expect(prisma.user.update).not.toHaveBeenCalled()
   })
 
-  it("stops guessing at the password after ten", async () => {
+  it("stops guessing at the password after ten, on that device alone", async () => {
     account(user)
-    const guess = () => signOutElsewhere("u1", { password: "a guess" }).catch(status)
+    const guess = () => signOutElsewhere("u1", { password: "a guess" }, 5000).catch(status)
     for (let i = 0; i < 10; i++) expect(await guess()).toBe(401)
     expect(await guess()).toBe(429)
+    // The owner is not to be kept from throwing out whoever that was.
+    expect(await signOutElsewhere("u1", { password: "right password" }, 6000)).toHaveProperty("accessToken")
   })
 })

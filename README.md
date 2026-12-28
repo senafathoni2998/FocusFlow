@@ -6,12 +6,16 @@ A modern, single-user productivity app that blends **TickTick-class task managem
 
 ### Tasks
 - **Today**: The page you start on: what is overdue, what is due, and the day's habits. Finish a task or move it to another day from its line, and take either back with Undo
+- **Upcoming**: The next seven days as time: what is planned on each against the hours you have for tasks. Drag tasks between days, or let **Arrange** make them fit
+- **Quick add**: One line, in English or Indonesian, becomes a whole task: `Pay rent every month on the 1st 9am 15m #home`, `Rapat besok malam jam 8`, `Gym setiap selasa dan jumat`
+- **Open anywhere**: A task opens beside the page (`?task=…`), from any list, the search or a reminder, and saves while you type
+- **Undo**: Finishing, moving and deleting can be taken back. Deleted tasks stay in Settings for 30 days
 - **Lists & Inbox**: Group tasks into custom lists; anything without a list lives in the Inbox
 - **Subtasks**: Break a task into a checklist of child tasks with a progress badge
 - **Tags**: Free-form, per-user tags with AND filtering
-- **Priorities & dates**: None/Low/Medium/High priority, start date, and due date
-- **Recurrence**: Daily / weekly / monthly / yearly repeats that roll the task forward on completion. A new date in the form moves the whole series; one from the Today page only that occurrence
-- **Reminders**: Schedule one or more reminder times per task, delivered as in-app banners and browser notifications while the app is open
+- **Priorities & dates**: None/Low/Medium/High priority, a due date, and a "not before" date that keeps a task out of the way until then
+- **Recurrence**: Every day, week, month or year, or every so many; on several days of the week; counted from the date or from when it is finished; for ever, until a date, or so many times. A new date in the open task moves the whole series; one from the Today or Upcoming page only that occurrence
+- **Reminders**: One or more times per task, as in-app banners and browser notifications. They follow the task to another day, and can be put off
 - **Multiple views**: Switch between **Board** (Kanban drag-and-drop), **List** (time-grouped), **Calendar** (month grid by due date), and **Matrix** (Eisenhower urgency × importance)
 - **Smart lists / date horizons**: One-click views for Overdue, Today, Tomorrow, Next 7 Days, This Month, Next Month, This Year, Next Year, No Date, and a Custom range
 - **Saved filters**: Name and save the current filter/sort/view combination as a reusable sidebar view
@@ -24,11 +28,13 @@ A modern, single-user productivity app that blends **TickTick-class task managem
 
 ### Goals
 - **Progress types**: Manual (0–100%), numeric (current/target with a unit), or **task-derived** (progress computed from linked tasks)
+- **Pace**: For a goal with a date, whether it is on pace, by how much it is behind, and when it is done if it goes on like this
 - **Lifecycle**: Active → achieved → archived, with a detail panel listing linked tasks
 - **Dashboard widget**: Track active goals at a glance
 
 ### Focus & Insights
-- **Pomodoro Timer**: Customizable Focus / Short Break / Long Break intervals (25/5/15 minutes), optionally tied to a task
+- **Pomodoro Timer**: Focus / Short Break / Long Break, each as long as you like (25/5/15 minutes to begin with), optionally tied to a task, with a goal for the day
+- **Needs a decision**: Tasks that were put off again and again, are a week late, or have waited a month without a date
 - **Productivity Dashboard**: Charts for focus time, sessions, and task completion, alongside goals and habits widgets
 - **AI-Powered Insights**: Personalized productivity recommendations generated from your data
 - **AI Assistant**: A chat assistant (with function/tool calling) that can read and act on your tasks, goals, habits, and reminders — powered by the AI provider you pick in Settings
@@ -47,7 +53,7 @@ A modern, single-user productivity app that blends **TickTick-class task managem
 - **Validation**: Zod
 - **AI**: OpenAI SDK against any OpenAI-compatible provider — **Groq (default)**, OpenAI, Anthropic (Claude), DeepSeek, or Google Gemini
 - **Password Hashing**: bcryptjs
-- **Testing**: Jest + Testing Library (74 test suites)
+- **Testing**: Jest + Testing Library, and Playwright for what takes a real browser and database
 
 ## Getting Started
 
@@ -113,6 +119,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 npm test              # run the Jest suite once
 npm run test:watch    # watch mode
 npm run test:coverage # coverage report
+npm run test:e2e      # Playwright, against a production build and a database of its own
 ```
 
 ### Deploying a public instance
@@ -203,7 +210,8 @@ Notes worth knowing before you enable it:
 ### 2. Manage Tasks
 - **Today** has what is due now. What you type there without a date is for today
 - Everything else is in the **Tasks** workspace
-- Create tasks with a title, description, list, priority, tags, due/start dates, recurrence, subtasks, and reminders
+- Type a task into the bar, or press **+ New Task** for the whole form. Press its title to open it: steps, notes, dates, repeats, reminders, list, goal and tags are saved as you change them
+- **Upcoming** shows whether the week fits. Set your **Hours a day** there first
 - Switch views (Board / List / Calendar / Matrix) and use the sidebar smart lists (Today, This Month, etc.), lists, tags, and saved filters to slice your work
 
 ### 3. Build Habits
@@ -215,7 +223,7 @@ Notes worth knowing before you enable it:
 - Link tasks to a task-derived goal so completing them advances the goal automatically
 
 ### 5. Use the Pomodoro Timer
-- Go to **Timer**, pick Focus (25 min), Short Break (5 min), or Long Break (15 min)
+- Go to **Timer** and pick Focus, Short Break or Long Break. **Lengths and goal** sets how long each is, and how much focus is enough for a day
 - Optionally associate a task, then Start. The session goes on while you use other pages, close the tab or let the laptop sleep: a bar at the bottom of every page shows it
 - A sound plays when it completes. Only completed Focus sessions count as focus time
 
@@ -223,6 +231,11 @@ Notes worth knowing before you enable it:
 - The **Dashboard** shows focus time, sessions, task-completion stats, AI insights, and goals/habits widgets
 - Open the chat assistant (bottom-right) to ask about — or make changes to — your tasks, goals, habits, and reminders
 - Choose your AI provider on the **Settings** page
+
+### 7. Settings
+- Your name and password. Changing the password signs out every other browser and phone
+- Light or dark, and English or Indonesian, for this browser
+- Deleted tasks, a copy of all your data, and the end of the account
 
 ## Project Structure
 
@@ -239,28 +252,31 @@ Focus_Flow/
 │   │   │   ├── analytics/          # Analytics data
 │   │   │   ├── ai/insights/        # AI recommendations
 │   │   │   ├── chat/               # AI assistant (tool calling)
-│   │   │   └── reminders/due/      # Due-reminder dispatch query
+│   │   │   ├── reminders/          # Due reminders, and putting one off
+│   │   │   └── v1/                 # REST API of the phone app (bearer tokens)
 │   │   ├── auth/{signin,signup}/   # Auth pages
 │   │   ├── today/                  # Today: the first page after signing in
+│   │   ├── upcoming/               # The week as time
 │   │   ├── tasks/                  # Tasks workspace (board/list/calendar/matrix)
 │   │   ├── timer/                  # Pomodoro timer
 │   │   ├── habits/                 # Habits
 │   │   ├── goals/                  # Goals
 │   │   ├── dashboard/              # Dashboard
-│   │   ├── settings/               # AI provider settings
+│   │   ├── settings/               # Settings
 │   │   ├── actions/                # Server actions (tasks, lists, tags, habits, goals, …)
 │   │   ├── layout.tsx              # Root layout
 │   │   └── page.tsx                # Home page
 │   ├── components/
 │   │   ├── today/                  # Today page: its lines, move menu, Undo
-│   │   ├── tasks/                  # Task workspace, board, views, forms
+│   │   ├── upcoming/               # The week, its days and hours
+│   │   ├── tasks/                  # Workspace, board, views, and the panel of an open task
 │   │   ├── habits/                 # Habit board, rows, heatmap, detail
 │   │   ├── goals/                  # Goal board, cards, detail
 │   │   ├── timer/                  # Pomodoro timer
 │   │   ├── dashboard/              # Dashboard widgets & charts
 │   │   ├── chat/                   # AI assistant widget
 │   │   ├── reminders/             # Reminder dispatcher
-│   │   ├── settings/               # AI settings form
+│   │   ├── settings/               # The cards of the Settings page
 │   │   ├── ui/                     # Reusable UI components
 │   │   └── Navigation.tsx          # Navigation bar
 │   ├── lib/
@@ -272,10 +288,16 @@ Focus_Flow/
 │   │   ├── dateHorizon.ts          # Smart-list date ranges
 │   │   ├── taskFilters.ts          # Task filtering/sorting
 │   │   ├── recurrence.ts           # Recurrence engine
+│   │   ├── quickAddParser.ts       # Reads a line into a task
+│   │   ├── week.ts                 # The week as time, and Arrange
+│   │   ├── openTask.ts / note.ts   # The open task in the address; what is said, with Undo
+│   │   ├── i18n/                   # English and Indonesian
+│   │   ├── services/               # What the pages and the REST API share
 │   │   ├── habitStats.ts           # Habit streaks/stats
 │   │   ├── goalStats.ts            # Goal progress
 │   │   ├── subtasks.ts / savedFilters.ts / taskConstants.ts / ...
 │   └── types/                      # TypeScript types
+├── palette.ts                      # Every colour, in the light and in the dark
 ├── .env                            # Environment variables
 ├── .env.example                    # Environment template
 └── README.md
@@ -285,12 +307,13 @@ Focus_Flow/
 
 Core models (see `prisma/schema.prisma` for the full definition):
 
-- **User** — id, email, password (hashed), name, `aiProvider` preference, timestamps
+- **User** — id, email, password (hashed), name, `aiProvider` preference, session lengths and goal, hours per weekday, `sessionsFrom` (sign-ins before it are over), timestamps
+- **Trash** — a copy of a deleted task with all that hung on it, for 30 days
 - **Task** — title, description, status (todo/in-progress/completed/wont-do), priority, start/due dates, order, subtasks (self-relation), `listId`, tags, `recurrenceId`, `goalId`, reminders, timestamps
 - **List** — per-user task container (null list = Inbox)
 - **Tag** / **TaskTag** — normalized per-user tags and the task↔tag join
 - **RecurrenceRule** — freq/interval/byWeekday/anchor/until/count for repeating tasks
-- **Reminder** — absolute `triggerAt` + `dispatchedAt` for a task
+- **Reminder** — absolute `triggerAt` + `dispatchedAt` for a task, and `snoozedFrom` once it was put off
 - **Habit** / **HabitCheckIn** — habit definition (frequency/goal type) and per-day check-ins
 - **Goal** — outcome with manual/numeric/task-derived progress, status, optional deadline
 - **SavedFilter** — a named, canonicalized task-view query
@@ -344,15 +367,11 @@ vercel --prod
 
 ## Configuration
 
-### Timer Durations
-Edit `src/components/timer/useFocusTimer.ts`:
-```typescript
-const TIMER_DURATIONS = {
-  "pomodoro": 25 * 60,      // 25 minutes
-  "short-break": 5 * 60,    // 5 minutes
-  "long-break": 15 * 60     // 15 minutes
-}
-```
+### Colours
+All of them are in `palette.ts`: once for the light, and what is different in the dark. `e2e/theme.spec.ts` measures on every page whether what is written can be read.
+
+### Languages
+Texts are written in English in the code, as `t("Settings")`, and in Indonesian in `src/lib/i18n/indonesian.ts`. A test names what is missing there.
 
 ### AI Provider & Model
 Set the default provider and keys in `.env` (see [AI Providers](#ai-providers)). The provider registry — base URLs, default models, and `*_MODEL` overrides — lives in `src/lib/aiProviders.ts`.

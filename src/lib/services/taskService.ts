@@ -152,7 +152,7 @@ const TASK_INCLUDE = {
   tags: { include: { tag: true } },
   recurrence: true,
   reminders: {
-    select: { id: true, triggerAt: true },
+    select: { id: true, triggerAt: true, snoozedFrom: true },
     orderBy: { triggerAt: "asc" as const },
   },
 }
@@ -411,6 +411,46 @@ export function reminderShifts(
   }))
 }
 
+interface HeldReminder {
+  id: string
+  triggerAt: Date
+  snoozedFrom: Date | null
+}
+
+/**
+ * What to write so that a task has the reminders `wanted` (instants; undefined: those that
+ * it has) on its new day. They are compared and not replaced: a new row would ring again
+ * for a time that is over, and would not know that it was put off.
+ */
+export function reminderChanges(
+  held: HeldReminder[],
+  wanted: string[] | undefined,
+  from: Date | null,
+  to: Date | null,
+  userId: string,
+) {
+  const shifts = reminderShifts(held, from, to)
+  if (wanted === undefined) return shifts.length ? { update: shifts } : undefined
+
+  const incoming = new Map(reminderCreateInput(wanted, userId).map((r) => [r.triggerAt.getTime(), r]))
+  const update = shifts.filter(({ where, data }) => {
+    const own = held.find((r) => r.id === where.id)!
+    // Where it goes by its first time, or by the one that it was put off to.
+    const places = [data.triggerAt.getTime(), own.triggerAt.getTime() + (to!.getTime() - from!.getTime())]
+    const at = places.find((time) => incoming.has(time))
+    return at !== undefined && incoming.delete(at)
+  })
+  const moved = new Set(update.map((u) => u.where.id))
+  const gone = held.filter((r) => !moved.has(r.id) && !incoming.delete(r.triggerAt.getTime())).map((r) => r.id)
+  const create = [...incoming.values()]
+  if (!update.length && !gone.length && !create.length) return undefined
+  return {
+    ...(update.length && { update }),
+    ...(gone.length && { deleteMany: { id: { in: gone } } }),
+    ...(create.length && { create }),
+  }
+}
+
 export async function updateTask(userId: string, id: string, input: unknown) {
   const data = updateSchema.parse(input)
 
@@ -520,31 +560,12 @@ export async function updateTask(userId: string, id: string, input: unknown) {
     updateData.tags = { deleteMany: {}, create: tagCreateInput(data.tags, userId) }
   }
 
-  if (data.reminders !== undefined) {
-    const incoming = reminderCreateInput(data.reminders, userId)
-    const incomingTimes = new Set(incoming.map((r) => r.triggerAt.getTime()))
-    const existing = (existingTask.reminders ?? []) as { id: string; triggerAt: Date }[]
-    const existingTimes = new Set(existing.map((r) => new Date(r.triggerAt).getTime()))
-
-    const toDeleteIds = existing
-      .filter((r) => !incomingTimes.has(new Date(r.triggerAt).getTime()))
-      .map((r) => r.id)
-    const toCreate = incoming.filter((r) => !existingTimes.has(r.triggerAt.getTime()))
-
-    const reminderWrite: { deleteMany?: { id: { in: string[] } }; create?: typeof toCreate } = {}
-    if (toDeleteIds.length) reminderWrite.deleteMany = { id: { in: toDeleteIds } }
-    if (toCreate.length) reminderWrite.create = toCreate
-    if (toDeleteIds.length || toCreate.length) updateData.reminders = reminderWrite
-  }
-
   // After all else, because the series goes by the date that the task has now.
   const { dueDate, startDate } = { ...existingTask, ...updateData }
   if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
   Object.assign(updateData, putOff(existingTask, dueDate, startOfDay((await userClock()).now)))
-  if (data.reminders === undefined) {
-    const update = reminderShifts(existingTask.reminders, existingTask.dueDate, dueDate)
-    if (update.length) updateData.reminders = { update }
-  }
+  const reminders = reminderChanges(existingTask.reminders ?? [], data.reminders, existingTask.dueDate, dueDate, userId)
+  if (reminders) updateData.reminders = reminders
   const recurrenceId = await writeRule(userId, existingTask, data.recurrence, dueDate ?? startDate)
   if (recurrenceId !== undefined) updateData.recurrenceId = recurrenceId
 
@@ -614,11 +635,11 @@ export async function completeTask(userId: string, id: string, on?: string) {
   }
   if (task.recurrence) {
     const { now } = await userClock()
-    const today = startOfDay(now)
+    // What is ticked off at one at night belongs to the day that is just over.
+    const today = startOfDay(subHours(now, 4))
     const anchor =
       task.recurrence.anchorMode === "completion" ? today : task.dueDate ?? task.startDate ?? today
-    // What is ticked off at one at night belongs to the day that is just over.
-    const next = computeNextOccurrence(task.recurrence, anchor, startOfDay(subHours(now, 4)))
+    const next = computeNextOccurrence(task.recurrence, anchor, today)
 
     if (next) {
       const rolledTo = { dueDate: next.date, completedCount: next.number }

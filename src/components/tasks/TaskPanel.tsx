@@ -42,7 +42,7 @@ function OpenTask({ id }: { id: string }) {
         const atWork = panel.current?.contains(document.activeElement) || form.current.isTouched()
         setLoaded(res as LoadedTask)
         setError("")
-        stale.current = again && !!atWork
+        if (again) stale.current = !!atWork
         if (again && !atWork) setRound((n) => n + 1)
       } else {
         setError(res.error ?? "")

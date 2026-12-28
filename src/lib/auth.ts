@@ -14,6 +14,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         password: { label: "Password", type: "password" }
       },
       authorize: async (credentials, request) => {
+        // From before the password is looked at: it may be changed while that is done.
+        const since = Date.now()
         const parsedCredentials = z
           .object({ email: z.string().trim().email(), password: z.string().min(6) })
           .safeParse(credentials)
@@ -47,7 +49,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         refundRateLimit(ipKey)
         clearRateLimit(acctKey)
 
-        return { id: user.id, email: user.email, name: user.name }
+        return { id: user.id, email: user.email, name: user.name, since }
       }
     })
   ],
@@ -61,7 +63,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id
-        token.signedInAt = Date.now()
+        token.signedInAt = user.since ?? Date.now()
         return token
       }
       try {

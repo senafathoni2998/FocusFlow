@@ -331,35 +331,14 @@ export async function updateTask(
       }
     }
 
-    if (data.reminders !== undefined) {
-      // Diff instead of replace: keep reminders whose instant is unchanged (so a
-      // delivered reminder's dispatchedAt survives an unrelated task edit), delete
-      // the ones that were removed, and create only the genuinely new instants.
-      const incoming = taskService.reminderCreateInput(data.reminders, session.user.id)
-      const incomingTimes = new Set(incoming.map((r) => r.triggerAt.getTime()))
-      const existing = (existingTask.reminders ?? []) as { id: string; triggerAt: Date }[]
-      const existingTimes = new Set(existing.map((r) => new Date(r.triggerAt).getTime()))
-
-      const toDeleteIds = existing
-        .filter((r) => !incomingTimes.has(new Date(r.triggerAt).getTime()))
-        .map((r) => r.id)
-      const toCreate = incoming.filter((r) => !existingTimes.has(r.triggerAt.getTime()))
-
-      const reminderWrite: { deleteMany?: { id: { in: string[] } }; create?: typeof toCreate } = {}
-      if (toDeleteIds.length) reminderWrite.deleteMany = { id: { in: toDeleteIds } }
-      if (toCreate.length) reminderWrite.create = toCreate
-      // Only touch the relation when something actually changed.
-      if (toDeleteIds.length || toCreate.length) updateData.reminders = reminderWrite
-    }
-
     // After all else, because the series goes by the date that the task has now.
     const { dueDate, startDate } = { ...existingTask, ...updateData }
     if (startDate !== startBy(startDate, dueDate)) updateData.startDate = dueDate
     Object.assign(updateData, taskService.putOff(existingTask, dueDate, startOfDay((await userClock()).now)))
-    if (data.reminders === undefined) {
-      const update = taskService.reminderShifts(existingTask.reminders, existingTask.dueDate, dueDate)
-      if (update.length) updateData.reminders = { update }
-    }
+    const reminders = taskService.reminderChanges(
+      existingTask.reminders ?? [], data.reminders, existingTask.dueDate, dueDate, session.user.id,
+    )
+    if (reminders) updateData.reminders = reminders
     const recurrenceId = await writeRule(
       session.user.id, existingTask, recurrenceSchema.parse(data.recurrence), dueDate ?? startDate,
     )

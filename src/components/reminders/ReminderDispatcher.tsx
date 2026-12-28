@@ -67,7 +67,6 @@ export default function ReminderDispatcher() {
   const dismiss = (id: string) => setBanners((prev) => prev.filter((b) => b.id !== id))
 
   const snooze = async (id: string, at: Date) => {
-    firedRef.current.delete(id) // it is to be shown again
     const { error } = await answered<{ error?: string }>(snoozeReminder(id, at.toISOString()))
     if (error) setBanners((prev) => prev.map((b) => (b.id === id ? { ...b, error } : b)))
     else dismiss(id)
@@ -92,11 +91,13 @@ export default function ReminderDispatcher() {
         const due = await getDueReminders()
         if (cancelled) return
 
-        const fresh = due.filter((r) => !firedRef.current.has(r.id))
+        // By its time as well: one that was put off, here or on the phone, is to be shown again.
+        const keyOf = (r: (typeof due)[number]) => `${r.id} ${new Date(r.triggerAt).getTime()}`
+        const fresh = due.filter((r) => !firedRef.current.has(keyOf(r)))
         if (fresh.length === 0) return
 
         const freshIds = fresh.map((r) => r.id)
-        freshIds.forEach((id) => firedRef.current.add(id))
+        fresh.forEach((r) => firedRef.current.add(keyOf(r)))
 
         // Claim them (mark dispatched) BEFORE surfacing anything. A failed mark —
         // whether a returned error OR a thrown rejection (offline/500/auth) — then
@@ -112,7 +113,7 @@ export default function ReminderDispatcher() {
         }
         if (cancelled) return
         if (!marked) {
-          freshIds.forEach((id) => firedRef.current.delete(id))
+          fresh.forEach((r) => firedRef.current.delete(keyOf(r)))
           return
         }
 

@@ -56,7 +56,8 @@ const MONTH_NAMES = [
   "november|nov", "december|desember|dec|des",
 ]
 const MONTH = MONTH_NAMES.join("|")
-const LONG_MONTH = MONTH.split("|").filter((name) => name.length > 4 || /^(may|mei|june|juni|july|juli)$/.test(name)).join("|")
+/** Without "mar", which may be a bar, and "may", which it may be. */
+const CLEAR_MONTH = MONTH.split("|").filter((name) => name !== "mar" && name !== "may").join("|")
 const monthOf = (name: string) => MONTH_NAMES.findIndex((m) => m.split("|").includes(name.toLowerCase()))
 
 const PRIORITY: Record<string, ParsedPriority> = {
@@ -265,8 +266,8 @@ export function parseQuickAdd(input: string, now: Date = new Date(), lists: stri
       const year = Number(m[3]) < 100 ? Number(m[3]) + 2000 : Number(m[3])
       return on(realDay(year, +m[1], +m[2]) ?? realDay(year, +m[2], +m[1]))
     }) ||
-    takeDate(`\\b${ON}(\\d{1,2})${TH} (${LONG_MONTH})(?: (\\d{4}))?\\b`, (m) => inYear(m[1], m[2], m[3])) ||
-    // A short name is one only where it can't be anything else: "2 mar bars".
+    takeDate(`\\b${ON}(\\d{1,2})${TH} (${CLEAR_MONTH})(?: (\\d{4}))?\\b`, (m) => inYear(m[1], m[2], m[3])) ||
+    // The others only where they can't be anything else: "2 mar bars".
     takeDate(`\\b(?:on|by|pada) (\\d{1,2})${TH} (${MONTH})(?: (\\d{4}))?\\b`, (m) => inYear(m[1], m[2], m[3])) ||
     takeDate(`\\b(\\d{1,2})${TH} (${MONTH}) (\\d{4})\\b`, (m) => inYear(m[1], m[2], m[3])) ||
     takeDate(`\\b(\\d{1,2})${TH} (${MONTH})(?= $| \\d| (?:at|jam|pukul|${PART})\\b)`, (m) => inYear(m[1], m[2])) ||

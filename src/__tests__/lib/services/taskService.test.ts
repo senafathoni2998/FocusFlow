@@ -604,6 +604,18 @@ describe("taskService.updateTask", () => {
     expect(await written({ title: "x" })).toBeUndefined()
     expect(await written({ dueDate: "" })).toBeUndefined()
     expect(await written({ dueDate: "2027-01-04", reminders: ["2027-01-10T09:00:00Z", "2027-01-10T15:10:00Z"] })).toBeUndefined()
+    // A form that has moved them already, one that was put off by either of its times. They
+    // are the same ones, so nothing is made anew: that would ring, or stay put off for good.
+    for (const b of ["2027-01-04T15:00:00Z", "2027-01-04T15:10:00Z"]) {
+      expect(await written({ dueDate: "2027-01-04", reminders: ["2027-01-04T09:00:00Z", b, "2027-01-04T20:00:00Z"] })).toEqual({
+        update: [
+          { where: { id: "a" }, data: { triggerAt: new Date("2027-01-04T09:00:00Z"), snoozedFrom: null, dispatchedAt: now } },
+          { where: { id: "b" }, data: { triggerAt: new Date("2027-01-04T15:00:00Z"), snoozedFrom: null, dispatchedAt: null } },
+        ],
+        create: [{ triggerAt: new Date("2027-01-04T20:00:00Z"), userId: "u1" }],
+      })
+    }
+    expect(await written({ reminders: ["2027-01-10T15:10:00Z"] })).toEqual({ deleteMany: { id: { in: ["a"] } } })
     jest.useRealTimers()
   })
 

@@ -44,6 +44,8 @@ export interface Task {
 export interface ReminderSummary {
   id: string
   triggerAt: Date | string
+  /** When it was to ring before it was put off. */
+  snoozedFrom?: Date | string | null
 }
 
 /** What the client UI needs of a rule: see RecurrenceRule in schema.prisma. */

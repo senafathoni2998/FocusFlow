@@ -77,7 +77,9 @@ describe("ReminderDispatcher", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Again tomorrow 9:00" }))
     expect(mockSnooze).toHaveBeenCalledWith("r1", new Date(2026, 11, 29, 9).toISOString())
     await waitFor(() => expect(screen.queryByText("Call dentist")).not.toBeInTheDocument())
-    await act(async () => void (await jest.advanceTimersByTimeAsync(60_000))) // the server has it due again
+    // It is due again, at another time. As after it was put off on the phone.
+    mockGetDue.mockResolvedValue([{ ...due("r1", "Call dentist"), triggerAt: new Date(2026, 11, 29, 9).toISOString() }])
+    await act(async () => void (await jest.advanceTimersByTimeAsync(60_000)))
     expect(screen.getByText("Call dentist")).toBeInTheDocument()
     jest.useRealTimers()
   })

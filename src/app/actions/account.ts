@@ -19,7 +19,7 @@ export async function deleteMyAccount(password: string) {
   if (!userId) return { error: "Unauthorized" }
 
   try {
-    await deleteAccount(userId, { password })
+    await deleteAccount(userId, { password }, session.signedInAt)
     return { success: true }
   } catch (e) {
     return { error: e instanceof ApiError ? e.message : "Could not delete the account" }
@@ -32,7 +32,7 @@ export async function signOutOthers(input: { password: string; newPassword?: str
   if (!session?.user?.id) return { error: "Unauthorized" }
 
   try {
-    await signOutElsewhere(session.user.id, input, session.signedInAt)
+    await signOutElsewhere(session.user.id, input, session.signedInAt, true)
     return { success: true }
   } catch (e) {
     if (e instanceof z.ZodError) return { error: "A password has at least 6 characters." }

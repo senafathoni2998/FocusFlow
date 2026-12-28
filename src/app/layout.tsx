@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 import Navigation from "@/components/Navigation";
 import { auth } from "@/lib/auth";
+import { LanguageProvider } from "@/lib/i18n/client";
+import { chosenLanguage } from "@/lib/i18n/server";
 import { chosenTheme } from "@/lib/theme";
 import Providers from "@/components/Providers";
 import ChatWidget from "@/components/chat/ChatWidget";
@@ -23,28 +25,30 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [session, theme] = await Promise.all([auth(), chosenTheme()])
+  const [session, theme, language] = await Promise.all([auth(), chosenTheme(), chosenLanguage()])
 
   return (
-    <html lang="en" data-theme={theme}>
+    <html lang={language} data-theme={theme}>
       <body className="antialiased" suppressHydrationWarning>
         {/* First, so that it has run before anything below asks the server. */}
         <UtcOffset />
-        <Providers>
-          <Navigation />
-          {/* An open task stands beside the page where there is room for both. */}
-          <div className="xl:pr-[var(--panel,0px)]">{children}</div>
-          {session?.user && <FocusDock userId={session.user.id} />}
-          {session?.user && <ChatWidget />}
-          {session?.user && <ReminderDispatcher />}
-          {session?.user && <CommandPalette />}
-          {session?.user && (
-            <Suspense>
-              <TaskPanel />
-            </Suspense>
-          )}
-          <NoteBar />
-        </Providers>
+        <LanguageProvider language={language}>
+          <Providers>
+            <Navigation />
+            {/* An open task stands beside the page where there is room for both. */}
+            <div className="xl:pr-[var(--panel,0px)]">{children}</div>
+            {session?.user && <FocusDock userId={session.user.id} />}
+            {session?.user && <ChatWidget />}
+            {session?.user && <ReminderDispatcher />}
+            {session?.user && <CommandPalette />}
+            {session?.user && (
+              <Suspense>
+                <TaskPanel />
+              </Suspense>
+            )}
+            <NoteBar />
+          </Providers>
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -107,15 +107,18 @@ export default function TaskDetails({
   const [wholeTags, setWholeTags] = useState(tags)
   const [repeat, setRepeat] = useState(() => repeatOf(task.recurrence))
   const [startDate, setStartDate] = useState(dayOf(task.startDate))
+  /** When the ones that were put off were to ring in the first place. */
+  const putOffFrom = useRef(
+    new Map((task.reminders ?? []).flatMap((r) => (r.snoozedFrom ? [[new Date(r.triggerAt).toISOString(), r.snoozedFrom]] : []))),
+  )
   const changeDue = (day: string) => {
     setDueDate(day)
     // As when it is moved on the Today page.
     const from = wholeDay.current
     if (from && day && isWhole(day)) {
       const days = differenceInCalendarDays(new Date(`${day}T00:00`), new Date(`${from}T00:00`))
-      setReminders((all) => all.map((r) => addDays(new Date(r), days).toISOString()))
+      setReminders((all) => all.map((r) => addDays(new Date(putOffFrom.current.get(r) ?? r), days).toISOString()))
     }
-    if (day && isWhole(day) && startDate > day) setStartDate(day)
   }
   const [timeEstimateMin, setTimeEstimateMin] = useState(String(task.timeEstimateMin ?? ""))
   const [estimatedPomos, setEstimatedPomos] = useState(String(task.estimatedPomos ?? ""))
@@ -130,9 +133,11 @@ export default function TaskDetails({
   if (title.trim()) wholeTitle.current = title.trim()
   const wholeDay = useRef(dueDate)
   if (isWhole(dueDate) && (dueDate || !repeat)) wholeDay.current = dueDate
+  // Nothing starts after it is due. What was picked stays in the field: a date that is typed
+  // is another one after each digit, and the start is right again after the last.
   const wholeStart = useRef(startDate)
-  const startsTooLate = !!startDate && !!dueDate && startDate > dueDate
-  if (isWhole(startDate) && !startsTooLate) wholeStart.current = startDate
+  const startsTooLate = !!startDate && !!wholeDay.current && startDate > wholeDay.current
+  if (isWhole(startDate)) wholeStart.current = startsTooLate ? wholeDay.current : startDate
 
   const values = {
       title: wholeTitle.current,
@@ -159,6 +164,7 @@ export default function TaskDetails({
     { ...values, tags: names(tags), reminders: withDraft(reminders, reminderDraft) },
   )
 
+  const [wish, setWish] = useState("")
   const typedStep = useRef<TypedStep>({ add: async () => "", isThere: () => false, drop: () => {} })
   useEffect(() => {
     form.current = {
@@ -170,7 +176,7 @@ export default function TaskDetails({
         const wrong = await typedStep.current.add()
         return (await saving.flush()) && !wrong
       },
-      isTouched: () => typedStep.current.isThere() || saving.isUnsaved(),
+      isTouched: () => typedStep.current.isThere() || !!wish || saving.isUnsaved(),
     }
   })
 
@@ -229,7 +235,7 @@ export default function TaskDetails({
             : repeat && !dueDate
               ? "A task that repeats needs a date."
               : startsTooLate
-                ? "It can't start after it is due."
+                ? "It can't start after it is due, so it starts on that day."
                 : ""
         }
         onGiveUp={() => {
@@ -433,6 +439,8 @@ export default function TaskDetails({
 
         <AskAI
           taskId={task.id}
+          wish={wish}
+          setWish={setWish}
           tags={names(tags)}
           fields={{ title, description, priority, dueDate, listId, goalId, tags, recurrence: repeat }}
           set={(fields) => {
@@ -525,16 +533,19 @@ const SAID: Record<keyof Fields, string> = {
 /** Say what should be different. It is, at once, and can be taken back. */
 function AskAI({
   taskId,
+  wish,
+  setWish,
   tags,
   fields,
   set,
 }: {
   taskId: string
+  wish: string
+  setWish: (wish: string) => void
   tags: string[]
   fields: Fields
   set: (fields: Partial<Fields>) => void
 }) {
-  const [wish, setWish] = useState("")
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState("")
   const [did, setDid] = useState<{ said: string; before: Partial<Fields> } | null>(null)

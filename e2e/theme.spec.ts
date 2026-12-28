@@ -108,6 +108,6 @@ test("the choice of this browser wins over the device, from the first page on", 
   await expect.poll(back).toBe(dark)
   await page.goto("/settings")
   await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked()
-  await page.getByText("Like this device", { exact: true }).click()
+  await page.getByRole("group", { name: "Appearance" }).getByText("Like this device").click()
   expect(await back()).toBe(light)
 })

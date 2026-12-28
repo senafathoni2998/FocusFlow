@@ -846,7 +846,7 @@ describe("Task Actions", () => {
         include: {
           tags: { include: { tag: true } },
           recurrence: true,
-          reminders: { select: { id: true, triggerAt: true }, orderBy: { triggerAt: "asc" } },
+          reminders: { select: { id: true, triggerAt: true, snoozedFrom: true }, orderBy: { triggerAt: "asc" } },
         }
       })
       expect(result).toEqual(tasks.map((t) => ({ ...t, actualMin: 0 })))
@@ -900,7 +900,7 @@ describe("Task Actions", () => {
         include: {
           tags: { include: { tag: true } },
           recurrence: true,
-          reminders: { select: { id: true, triggerAt: true }, orderBy: { triggerAt: "asc" } },
+          reminders: { select: { id: true, triggerAt: true, snoozedFrom: true }, orderBy: { triggerAt: "asc" } },
         }
       })
       expect(result).toEqual(tasks.map((t) => ({ ...t, actualMin: 0 })))

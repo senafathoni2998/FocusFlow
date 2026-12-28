@@ -49,11 +49,13 @@ export async function registerUser(input: unknown) {
     select: { id: true, email: true, name: true },
   })
 
-  const tokens = await issueTokens(user.id)
+  const tokens = await issueTokens(user.id, Date.now())
   return { user: publicUser(user), ...tokens }
 }
 
 export async function loginUser(input: unknown) {
+  // From before the password is looked at: it may be changed while that is done.
+  const since = Date.now()
   const { email, password } = loginSchema.parse(input)
 
   const user = await findUserByEmail(email)
@@ -67,7 +69,7 @@ export async function loginUser(input: unknown) {
   const match = await compare(password, user.password)
   if (!match) throw unauthorized("Invalid email or password")
 
-  const tokens = await issueTokens(user.id)
+  const tokens = await issueTokens(user.id, since)
   return { user: publicUser(user), ...tokens }
 }
 
@@ -75,7 +77,7 @@ export async function refreshTokens(input: unknown) {
   const parsed = z.object({ refreshToken: z.string().min(1) }).safeParse(input)
   if (!parsed.success) throw badRequest("refreshToken is required")
 
-  const userId = await verifyRefreshToken(parsed.data.refreshToken)
+  const { userId, since } = await verifyRefreshToken(parsed.data.refreshToken)
 
   // Ensure the user still exists (a deleted account's refresh token is dead).
   const user = await prisma.user.findUnique({
@@ -84,7 +86,7 @@ export async function refreshTokens(input: unknown) {
   })
   if (!user) throw unauthorized("Invalid or expired refresh token")
 
-  const tokens = await issueTokens(user.id)
+  const tokens = await issueTokens(user.id, since)
   return { user: publicUser(user), ...tokens }
 }
 
@@ -107,16 +109,19 @@ const deleteSchema = z.object({ password: z.string().min(1) })
  * asks for the in-app path and a public URL: docs/DELETE_ACCOUNT.md in the
  * mobile repo.
  */
-export async function deleteAccount(userId: string, input: unknown) {
+export async function deleteAccount(userId: string, input: unknown, since?: number) {
   const { password } = deleteSchema.parse(input)
-  await provenBy(userId, password)
+  await provenBy(userId, password, since)
   await prisma.user.delete({ where: { id: userId } })
   return { success: true }
 }
 
-/** The account, for whoever knows its password. */
-async function provenBy(userId: string, password: string) {
-  const key = `delete:user:${userId}`
+/**
+ * The account, for whoever knows its password. So many tries for each device (`since`): one
+ * that was stolen is not to use up those of the owner, who is about to sign it out.
+ */
+async function provenBy(userId: string, password: string, since = 0) {
+  const key = `proof:${userId}:${since}`
   const limited = rateLimit(key, LOGIN_LIMIT)
   if (!limited.allowed) throw tooManyRequests(limited.retryAfter)
 
@@ -135,27 +140,30 @@ const elsewhereSchema = z.object({
 })
 
 /**
- * Sign out every device but the one that asks, with another password from now on if one
- * is given. A phone that asks has the new tokens in the answer. A browser says when it
- * signed in (`since`), and stays as it is.
+ * Sign out every device but the one that asks, which has been signed in since `since`,
+ * with another password from now on if one is given.
+ *
+ * A browser stays as it is (`stays`). A phone goes on with the new tokens in the answer, and
+ * the ones it had are over too: they may be what was stolen.
  *
  * Tokens can't be taken back. What can be said is from when on they count.
  */
-export async function signOutElsewhere(userId: string, input: unknown, since?: number) {
+export async function signOutElsewhere(userId: string, input: unknown, since: number | undefined, stays = false) {
   const { password, newPassword, keep } = elsewhereSchema.parse(input)
-  const user = await provenBy(userId, password)
+  const user = await provenBy(userId, password, since)
+  const hashed = newPassword && (await hash(newPassword, 10)) // takes a while, so before the clock is read
+  const from = new Date()
   await prisma.$transaction([
     prisma.user.update({
       where: { id: userId },
       data: {
-        // A token has whole seconds, and the new one is to count.
-        sessionsFrom: new Date(Math.floor(Date.now() / 1000) * 1000),
-        sessionKept: since ? new Date(since) : null,
-        ...(newPassword && { password: await hash(newPassword, 10) }),
+        sessionsFrom: from,
+        sessionKept: stays && since ? new Date(since) : null,
+        ...(hashed && { password: hashed }),
       },
     }),
     // They would go on showing the reminders.
     prisma.pushSubscription.deleteMany({ where: { userId, ...(keep && { endpoint: { not: keep } }) } }),
   ])
-  return { user: publicUser(user), ...(await issueTokens(userId)) }
+  return { user: publicUser(user), ...(await issueTokens(userId, from.getTime())) }
 }

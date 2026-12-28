@@ -31,7 +31,8 @@ export async function undecided(userId: string, clock: UserClock) {
         { OR: [{ startDate: null }, { startDate: { lte: today } }] },
         {
           OR: [
-            { postponed: { gte: OFTEN } },
+            // Late once more. With a day to come, the decision has been made.
+            { postponed: { gte: OFTEN }, dueDate: { lt: today } },
             { dueDate: { lte: subDays(today, LATE_DAYS) } },
             { dueDate: null, createdAt: { lt: old }, updatedAt: { lt: old } },
           ],

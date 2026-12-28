@@ -33,8 +33,8 @@ function secretKey(): Uint8Array {
   return new TextEncoder().encode(secret)
 }
 
-async function sign(userId: string, ttl: string, audience: string): Promise<string> {
-  return new SignJWT({ sub: userId })
+async function sign(userId: string, ttl: string, audience: string, since: number): Promise<string> {
+  return new SignJWT({ sub: userId, since })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setIssuer(ISSUER)
@@ -43,24 +43,30 @@ async function sign(userId: string, ttl: string, audience: string): Promise<stri
     .sign(secretKey())
 }
 
-export function signAccessToken(userId: string): Promise<string> {
-  return sign(userId, ACCESS_TTL, ACCESS_AUD)
+export function signAccessToken(userId: string, since = Date.now()): Promise<string> {
+  return sign(userId, ACCESS_TTL, ACCESS_AUD, since)
 }
 
-export function signRefreshToken(userId: string): Promise<string> {
-  return sign(userId, REFRESH_TTL, REFRESH_AUD)
+export function signRefreshToken(userId: string, since = Date.now()): Promise<string> {
+  return sign(userId, REFRESH_TTL, REFRESH_AUD, since)
 }
 
-/** Mint a fresh access+refresh pair (used by login/register/refresh). */
-export async function issueTokens(userId: string): Promise<{
+/**
+ * Mint a fresh access+refresh pair (used by login/register/refresh).
+ *
+ * `since` is when somebody signed in with a password (epoch ms), and stays that when the
+ * pair is renewed. If it were the time of each token, one that is renewed just while the
+ * others are signed out would count as new, for ever.
+ */
+export async function issueTokens(userId: string, since: number): Promise<{
   accessToken: string
   refreshToken: string
   tokenType: "Bearer"
   expiresIn: number
 }> {
   const [accessToken, refreshToken] = await Promise.all([
-    signAccessToken(userId),
-    signRefreshToken(userId),
+    signAccessToken(userId, since),
+    signRefreshToken(userId, since),
   ])
   return {
     accessToken,
@@ -71,7 +77,13 @@ export async function issueTokens(userId: string): Promise<{
   }
 }
 
-async function verify(token: string, audience: string, wrong: string): Promise<string> {
+/** Who it is, and since when they are signed in. It tells their devices from each other. */
+export interface ApiSession {
+  userId: string
+  since: number
+}
+
+async function verify(token: string, audience: string, wrong: string): Promise<ApiSession> {
   let payload: JWTPayload
   try {
     ;({ payload } = await jwtVerify(token, secretKey(), { issuer: ISSUER, audience }))
@@ -84,13 +96,15 @@ async function verify(token: string, audience: string, wrong: string): Promise<s
     throw unauthorized(wrong)
   }
   const { sub, iat } = payload
+  // A token from before that was kept has only its own time.
+  const since = typeof payload.since === "number" ? payload.since : (iat ?? 0) * 1000
   // Outside of the above for the same reason: that this fails says nothing of the token.
-  if (typeof sub !== "string" || !(await isSignedIn(sub, (iat ?? 0) * 1000))) throw unauthorized(wrong)
-  return sub
+  if (typeof sub !== "string" || !(await isSignedIn(sub, since))) throw unauthorized(wrong)
+  return { userId: sub, since }
 }
 
-/** Verify a refresh token and return its subject (userId). Throws 401 otherwise. */
-export function verifyRefreshToken(token: string): Promise<string> {
+/** Verify a refresh token. Throws 401 otherwise. */
+export function verifyRefreshToken(token: string): Promise<ApiSession> {
   return verify(token, REFRESH_AUD, "Invalid or expired refresh token")
 }
 
@@ -107,7 +121,9 @@ export function bearerFrom(req: Request): string | null {
  * `ApiError` (surfaced as JSON by `handleRoute`) when the header is missing or the
  * token is invalid/expired.
  */
-export async function requireApiUser(req: Request): Promise<string> {
+export const requireApiUser = async (req: Request): Promise<string> => (await requireApiSession(req)).userId
+
+export async function requireApiSession(req: Request): Promise<ApiSession> {
   const token = bearerFrom(req)
   if (!token) {
     throw unauthorized("Missing bearer token")

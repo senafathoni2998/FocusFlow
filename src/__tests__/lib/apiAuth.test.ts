@@ -125,7 +125,7 @@ describe("apiAuth", () => {
   })
 
   it("verifyRefreshToken returns the subject for a valid refresh token", async () => {
-    const refresh = await signRefreshToken("user-9")
-    await expect(verifyRefreshToken(refresh)).resolves.toBe("user-9")
+    const refresh = await signRefreshToken("user-9", 5)
+    await expect(verifyRefreshToken(refresh)).resolves.toEqual({ userId: "user-9", since: 5 })
   })
 })

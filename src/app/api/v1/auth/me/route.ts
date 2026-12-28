@@ -1,5 +1,5 @@
 import { handleRoute, ok, readJson } from "@/lib/apiResponse"
-import { requireApiUser } from "@/lib/apiAuth"
+import { requireApiSession, requireApiUser } from "@/lib/apiAuth"
 import { deleteAccount } from "@/lib/services/authService"
 import { getMe, updateMe } from "@/lib/services/profileService"
 
@@ -25,7 +25,7 @@ export const PATCH = handleRoute(async (req) => {
  * Body: `{ password }`. The bearer token says who; the password says they mean it.
  */
 export const DELETE = handleRoute(async (req) => {
-  const userId = await requireApiUser(req)
+  const { userId, since } = await requireApiSession(req)
   const body = await readJson(req)
-  return ok(await deleteAccount(userId, body))
+  return ok(await deleteAccount(userId, body, since))
 })

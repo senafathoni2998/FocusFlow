@@ -18,6 +18,7 @@ const config: Config = {
       backgroundColor: coloursOf("bg"),
       textColor: text,
       placeholderColor: text,
+      ringColor: text,
       borderColor: { ...line, DEFAULT: "rgb(var(--line-gray-200))" },
     },
   },

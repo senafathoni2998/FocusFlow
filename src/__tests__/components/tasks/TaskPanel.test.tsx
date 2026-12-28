@@ -147,16 +147,35 @@ describe("what is changed", () => {
     expect(screen.getByText("Saved")).toBeInTheDocument()
   })
 
-  it("does not start after it is due", async () => {
+  it("starts on the day it is due when it is to start after that", async () => {
     await open()
     await pick("Not before", "2027-01-09")
-    expect(screen.getByText("It can't start after it is due.")).toBeInTheDocument()
-    await wait()
-    expect(actions.updateTask).not.toHaveBeenCalled()
-    await pick("Not before", "2027-01-08")
-    expect(screen.getByText("Until then it is left out of your tasks.")).toBeInTheDocument()
+    expect(screen.getByText("It can't start after it is due, so it starts on that day.")).toBeInTheDocument()
     await wait()
     expect(actions.updateTask).toHaveBeenCalledWith("t1", { startDate: "2027-01-08" })
+    await pick("Not before", "2027-01-08")
+    expect(screen.getByText("Until then it is left out of your tasks.")).toBeInTheDocument()
+  })
+
+  it("has its start again after a date that was only passed through: every digit makes another", async () => {
+    actions.getTaskDetails.mockResolvedValue({ ...loaded, task: { ...task, dueDate: "2027-01-15T00:00", startDate: "2027-01-10T00:00" } })
+    await open()
+    await pick("Due", "2027-01-02")
+    await wait()
+    await pick("Due", "2027-01-20")
+    await wait()
+    const all = Object.assign({}, ...actions.updateTask.mock.calls.map(([, changed]) => changed))
+    expect(all).toMatchObject({ dueDate: "2027-01-20", startDate: "2027-01-10" })
+    expect(screen.getByLabelText("Not before")).toHaveValue("2027-01-10")
+  })
+
+  it("takes a reminder along by the time that it had before it was put off", async () => {
+    const reminder = { id: "m1", triggerAt: "2027-01-08T09:10:00Z", snoozedFrom: "2027-01-08T09:00:00Z" }
+    actions.getTaskDetails.mockResolvedValue({ ...loaded, task: { ...task, reminders: [reminder] } })
+    await open()
+    await pick("Due", "2027-01-09")
+    await wait()
+    expect(actions.updateTask).toHaveBeenCalledWith("t1", { dueDate: "2027-01-09", reminders: ["2027-01-09T09:00:00.000Z"] })
   })
 
   it("keeps its date while it repeats, and its date is one of its days", async () => {
@@ -218,13 +237,6 @@ describe("what is changed", () => {
       tags: ["home", "urgent"],
       reminders: ["2027-01-05T09:00:00.000Z", new Date(2027, 0, 7, 9).toISOString()],
     })
-  })
-
-  it("takes its start along when it is due before that", async () => {
-    await open()
-    await pick("Not before", "2027-01-07")
-    await pick("Due", "2027-01-06")
-    expect(screen.getByLabelText("Not before")).toHaveValue("2027-01-06")
   })
 
   it("keeps the panel open when it could not be saved, and says why", async () => {
@@ -304,10 +316,34 @@ describe("while something else changes the task", () => {
     await wait()
     expect(actions.updateTask.mock.calls).toEqual([["t1", { title: "Buy milk and eggs" }]])
 
-    // The rest of it is there as soon as nobody is at work in it.
+    // The rest of it is there as soon as nobody is at work in it, whatever was loaded in between.
+    await act(async () => void (await user.click(screen.getByRole("checkbox", { name: "Find a bag" }))))
     actions.getTaskDetails.mockResolvedValue({ ...loaded, task: { ...task, title: "Buy milk and eggs", priority: "high" } })
     await away()
     await waitFor(() => expect(screen.getByLabelText("High")).toBeChecked())
+  })
+})
+
+describe("while the page changes the task, the form keeps", () => {
+  const elsewhere = async () => {
+    await act(async () => (document.activeElement as HTMLElement).blur())
+    await act(async () => dispatchTaskUpdate("task-updated"))
+  }
+
+  it("the steps that the AI came up with", async () => {
+    await open()
+    ;(global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ subtasks: ["Ask the price"] }) })
+    await press("✨ Suggest")
+    await screen.findByText("Ask the price")
+    await elsewhere()
+    expect(screen.getByText("Ask the price")).toBeInTheDocument()
+  })
+
+  it("what the AI is about to be asked", async () => {
+    await open()
+    await user.type(screen.getByLabelText("✨ Tell the AI what to change"), "Next friday")
+    await elsewhere()
+    expect(screen.getByLabelText("✨ Tell the AI what to change")).toHaveValue("Next friday")
   })
 })
 

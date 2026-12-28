@@ -42,6 +42,7 @@ test("a task is dragged to another day, to none, and back", async ({ page }) => 
 
   await drag(page, "ALPHA", page.getByRole("region", { name: /^Without a day/ }))
   await expect(page.getByRole("region", { name: "Without a day 1" })).toContainText("ALPHA")
+  await page.waitForTimeout(100) // dnd-kit swallows a click for 50 ms after a drag, sooner than a hand can press
   await page.getByRole("button", { name: "Undo" }).click()
   await expect(place(page, 3)).toContainText("ALPHA")
 })

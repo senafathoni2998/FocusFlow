@@ -42,7 +42,8 @@ it("asks for what is open, theirs, and not coming back by itself", async () => {
     userId: "u1", parentTaskId: null, recurrenceId: null, status: { in: ["todo", "in-progress"] },
   })
   expect(where.AND[1].OR).toEqual([
-    { postponed: { gte: 3 } },
+    // Not one that has a day to come: that was the decision.
+    { postponed: { gte: 3 }, dueDate: { lt: new Date(2026, 11, 28) } },
     { dueDate: { lte: new Date(2026, 11, 21) } },
     { dueDate: null, createdAt: { lt: new Date(2026, 10, 27, 17) }, updatedAt: { lt: new Date(2026, 10, 27, 17) } },
   ])
