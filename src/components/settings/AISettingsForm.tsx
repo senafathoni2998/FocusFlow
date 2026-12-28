@@ -66,6 +66,8 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
         </div>
       )}
 
+      <p className="text-sm text-gray-600 mb-4">It powers your assistant and insights.</p>
+
       <div className="space-y-2">
         {settings.providers.map((p) => {
           const isSelected = selected === p.id

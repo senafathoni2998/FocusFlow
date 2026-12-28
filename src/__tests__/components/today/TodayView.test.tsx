@@ -51,7 +51,7 @@ afterEach(() => jest.useRealTimers())
 const open = (tasks: Task[], habits: Habit[] = []) =>
   render(
     <>
-      <TodayView day={DAY} tasks={tasks} lists={[{ id: "work", name: "Work" }] as any} habits={habits} />
+      <TodayView day={DAY} tasks={tasks} lists={[{ id: "work", name: "Work" }] as any} habits={habits} focus={{ done: 50, goal: 120 }} />
       <NoteBar />
     </>,
   )
@@ -67,6 +67,7 @@ describe("what there is", () => {
     open([report, call, rent, plants])
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Monday, December 28")
     expect(screen.getByText("4 tasks, 2h 15m planned")).toBeInTheDocument()
+    expect(screen.getByText("50m of 2h focus today, 1h 10m to go")).toBeInTheDocument()
     expect(shownIn(/^Overdue/)).toEqual(["Pay rent", "Water the plants"])
     expect(shownIn(/^Today/)).toEqual(["Write report", "Call home"])
 

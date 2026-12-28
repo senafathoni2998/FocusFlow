@@ -10,6 +10,7 @@ import {
   isTerminalStatus,
 } from "@/lib/taskConstants"
 import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
+import { minutesOf } from "@/lib/sessionTiming"
 import { normalizeTagName } from "@/lib/tags"
 import { moveToTrash } from "@/lib/services/trashService"
 import { recordTombstone } from "@/lib/tombstones"
@@ -203,13 +204,7 @@ async function actualMinFor(userId: string, taskId: string): Promise<number> {
     where: { userId, status: "completed", type: "pomodoro", taskId },
     select: { startTime: true, endTime: true },
   })
-  let mins = 0
-  for (const s of sessions) {
-    if (!s.endTime) continue
-    const m = Math.floor((new Date(s.endTime).getTime() - new Date(s.startTime).getTime()) / 60000)
-    if (m > 0) mins += m
-  }
-  return mins
+  return sessions.reduce((sum, s) => sum + minutesOf(s), 0)
 }
 
 // ---- Operations ---------------------------------------------------------------
@@ -240,11 +235,7 @@ async function actualMinByTask(userId: string): Promise<Map<string, number>> {
   })
   const actualByTask = new Map<string, number>()
   for (const s of sessions) {
-    if (!s.taskId || !s.endTime) continue
-    const mins = Math.floor(
-      (new Date(s.endTime).getTime() - new Date(s.startTime).getTime()) / 60000
-    )
-    if (mins > 0) actualByTask.set(s.taskId, (actualByTask.get(s.taskId) ?? 0) + mins)
+    if (s.taskId) actualByTask.set(s.taskId, (actualByTask.get(s.taskId) ?? 0) + minutesOf(s))
   }
   return actualByTask
 }

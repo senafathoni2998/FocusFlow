@@ -67,6 +67,30 @@ test("a session goes on across pages, a reload and a closed lid, and counts once
   await expect(page.getByText("2 total sessions")).toBeVisible()
 })
 
+test("a session is as long as was set, and counts towards the goal of the day", async ({ page }) => {
+  await seed([])
+  await page.clock.install()
+  await signIn(page)
+  await page.goto("/timer")
+  await page.getByRole("button", { name: "Lengths and goal" }).click()
+  await page.getByLabel("Focus", { exact: true }).fill("2")
+  await page.getByLabel("Focus in a day").fill("4")
+  await expect(page.getByText("0m of 4m focus today, 4m to go")).toBeVisible() // so it is saved
+  await page.getByRole("button", { name: "Start" }).click()
+  await expect(page.getByText(/^01:\d\d$/)).toBeVisible()
+
+  await ageFocusSessions("3 minutes")
+  await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 3 * 60_000)
+  await page.clock.runFor(1000)
+  await expect(page.getByText("2m of 4m focus today, 2m to go")).toBeVisible()
+  expect(await readFocusSessions()).toEqual(["pomodoro completed 2 min"])
+
+  await page.goto("/today")
+  await expect(page.getByText("2m of 4m focus today, 2m to go")).toBeVisible()
+  await page.goto("/settings")
+  await expect(page.getByLabel("Focus", { exact: true })).toHaveValue("2")
+})
+
 test("two tabs show the same session", async ({ page, context }) => {
   await seed([{ title: "ALPHA", order: 10 }])
   await signIn(page)

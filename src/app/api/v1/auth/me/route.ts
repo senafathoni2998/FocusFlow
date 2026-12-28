@@ -1,6 +1,7 @@
 import { handleRoute, ok, readJson } from "@/lib/apiResponse"
 import { requireApiUser } from "@/lib/apiAuth"
-import { getMe, deleteAccount } from "@/lib/services/authService"
+import { deleteAccount } from "@/lib/services/authService"
+import { getMe, updateMe } from "@/lib/services/profileService"
 
 export const runtime = "nodejs"
 
@@ -8,6 +9,15 @@ export const runtime = "nodejs"
 export const GET = handleRoute(async (req) => {
   const userId = await requireApiUser(req)
   return ok(await getMe(userId))
+})
+
+/**
+ * PATCH /api/v1/auth/me — `{ name?, focusMin?, shortBreakMin?, longBreakMin?, focusGoalMin? }`,
+ * in minutes. A goal of null is no goal.
+ */
+export const PATCH = handleRoute(async (req) => {
+  const userId = await requireApiUser(req)
+  return ok(await updateMe(userId, await readJson(req)))
 })
 
 /**

@@ -65,7 +65,7 @@ jest.mock("jose", () => {
 })
 
 import { POST as REFRESH } from "@/app/api/v1/auth/refresh/route"
-import { GET as ME } from "@/app/api/v1/auth/me/route"
+import { GET as ME, PATCH } from "@/app/api/v1/auth/me/route"
 import { signAccessToken, signRefreshToken } from "@/lib/apiAuth"
 
 process.env.NEXTAUTH_SECRET = "test-secret-value-at-least-32-characters-long"
@@ -252,5 +252,24 @@ describe("GET /api/v1/auth/me", () => {
 
     expect(bodyOf(alice).user.id).toBe("alice")
     expect(bodyOf(bob).user.id).toBe("bob")
+  })
+})
+
+describe("PATCH /api/v1/auth/me", () => {
+  const patch = async (as: string | undefined, body: object) =>
+    PATCH({ ...authedReq(as && `Bearer ${await signAccessToken(as)}`), json: async () => body } as unknown as Request, ctx)
+
+  it("changes the account of the token's subject, and answers with it", async () => {
+    prisma.user.update.mockResolvedValue({ id: "u7", focusMin: 50 })
+    const res = await patch("u7", { focusMin: 50, focusGoalMin: null })
+    expect(res.status).toBe(200)
+    expect(bodyOf(res)).toEqual({ user: { id: "u7", focusMin: 50 } })
+    expect(prisma.user.update.mock.calls[0][0]).toMatchObject({ where: { id: "u7" }, data: { focusMin: 50, focusGoalMin: null } })
+  })
+
+  it("changes nothing for a stranger, nor for what cannot be", async () => {
+    expect((await patch(undefined, { focusMin: 50 })).status).toBe(401)
+    expect((await patch("u7", { focusMin: 0 })).status).toBe(400)
+    expect(prisma.user.update).not.toHaveBeenCalled()
   })
 })

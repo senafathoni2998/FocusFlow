@@ -10,6 +10,7 @@ import { finishTask, removeTask } from "@/lib/taskActions"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 import { otherDays } from "@/lib/today"
 import Markdown from "@/components/ui/Markdown"
+import SaveState from "@/components/ui/SaveState"
 import type { GoalOption } from "@/types/goal"
 import type { ListSummary, Task } from "@/types/task"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
@@ -107,7 +108,7 @@ export default function TaskDetails({
   const wholeDay = useRef(dueDate)
   if (isWhole(dueDate)) wholeDay.current = dueDate
 
-  const { state, error, flush } = useAutosave(
+  const saving = useAutosave(
     {
       title: title.trim() || task.title,
       description,
@@ -137,7 +138,7 @@ export default function TaskDetails({
       setReminderDraft("")
       await new Promise((drawn) => setTimeout(drawn))
       const wrong = await addTyped.current()
-      return (await flush()) && !wrong
+      return (await saving.flush()) && !wrong
     }
   })
 
@@ -188,19 +189,7 @@ export default function TaskDetails({
         </button>
       </div>
 
-      <p role="status" className="px-5 min-h-5 text-xs text-gray-600">
-        {!title.trim()
-          ? "A task needs a title."
-          : { saved: "Saved", waiting: "Saving…", saving: "Saving…", failed: "" }[state]}
-      </p>
-      {state === "failed" && (
-        <p role="alert" className="mx-5 mb-2 px-3 py-2 text-sm bg-danger-50 border border-danger-200 text-danger-700 rounded-lg">
-          Not saved. {error}{" "}
-          <button type="button" onClick={() => flush()} className="font-semibold underline">
-            Try again
-          </button>
-        </p>
-      )}
+      <SaveState {...saving} wrong={title.trim() ? "" : "A task needs a title."} className="px-5" />
 
       <div className="flex-1 overflow-y-auto px-5 pt-2 pb-6 space-y-6">
         <TaskSteps task={task} steps={steps} asked={asked} onChanged={onStepsChanged} settle={addTyped} />

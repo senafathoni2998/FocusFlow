@@ -1,7 +1,9 @@
+import { startOfDay } from "date-fns"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { ApiError, notFound } from "@/lib/apiResponse"
-import { cappedEndTime } from "@/lib/sessionTiming"
+import { cappedEndTime, minutesOf } from "@/lib/sessionTiming"
+import type { UserClock } from "@/lib/userClock"
 
 /**
  * Focus (pomodoro) sessions, for the web timer (`src/app/actions/sessions.ts`) and
@@ -153,4 +155,18 @@ export async function getUserSessions(userId: string, days = 30) {
     include: { task: { select: { title: true } } },
     orderBy: { startTime: "desc" },
   })
+}
+
+/** Minutes of focus since midnight where the user is: pomodoros that ran to the end. */
+export async function focusToday(userId: string, clock: UserClock): Promise<number> {
+  const sessions = await prisma.focusSession.findMany({
+    where: {
+      userId,
+      status: "completed",
+      type: "pomodoro",
+      startTime: { gte: clock.momentOf(startOfDay(clock.now)) },
+    },
+    select: { startTime: true, endTime: true },
+  })
+  return sessions.reduce((sum, s) => sum + minutesOf(s), 0)
 }

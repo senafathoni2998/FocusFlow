@@ -88,15 +88,6 @@ export async function refreshTokens(input: unknown) {
   return { user: publicUser(user), ...tokens }
 }
 
-export async function getMe(userId: string) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, email: true, name: true, aiProvider: true, createdAt: true },
-  })
-  if (!user) throw unauthorized()
-  return { user }
-}
-
 const deleteSchema = z.object({ password: z.string().min(1) })
 
 /**

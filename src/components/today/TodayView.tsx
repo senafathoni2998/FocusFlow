@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { completeTask, moveTasks, undoCompleteTask, updateTask } from "@/app/actions/tasks"
 import QuickAddBar from "@/components/tasks/QuickAddBar"
+import FocusGoal from "@/components/timer/FocusGoal"
 import { useTaskChanges } from "@/hooks/useTaskChanges"
 import { useTaskUpdates } from "@/hooks/useTaskUpdates"
 import { useToday } from "@/hooks/useToday"
@@ -25,6 +26,8 @@ interface TodayViewProps {
   tasks: Task[]
   lists: ListSummary[]
   habits: Habit[]
+  /** Minutes of focus: so far today, and enough for a day. */
+  focus: { done: number; goal: number | null }
 }
 
 const dayOf = (task: Task) => localDayKey(new Date(task.dueDate!))
@@ -34,7 +37,7 @@ const on = (day: string | null): Partial<Task> => ({ dueDate: day && `${day}T00:
  * What there is to do today, and nothing else: no filters, no columns. A task is
  * finished or moved from its line, and every such step can be taken back.
  */
-export default function TodayView({ day: serverDay, tasks: fromServer, lists, habits }: TodayViewProps) {
+export default function TodayView({ day: serverDay, tasks: fromServer, lists, habits, focus }: TodayViewProps) {
   const router = useRouter()
   const today = useToday() ?? serverDay
   const [showDone, setShowDone] = useState(false)
@@ -140,6 +143,9 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
               : "Nothing is due today."
             : `${open} task${open === 1 ? "" : "s"}${plan.minutes ? `, ${formatMinutes(plan.minutes)} planned` : ""}`}
         </p>
+        <div className="mt-2">
+          <FocusGoal {...focus} />
+        </div>
       </div>
 
       <QuickAddBar onCreated={refresh} lists={lists} defaultDate={today} />

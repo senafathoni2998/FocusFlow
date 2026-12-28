@@ -1,3 +1,9 @@
+/** Whole minutes that a session took. */
+export function minutesOf(session: { startTime: Date; endTime: Date | null }): number {
+  if (!session.endTime) return 0
+  return Math.max(0, Math.floor((session.endTime.getTime() - session.startTime.getTime()) / 60_000))
+}
+
 /**
  * Focus minutes are derived everywhere as `endTime - startTime` (task `actualMin`,
  * the dashboard's focus tiles, the charts, the AI weekly review) — the `duration`

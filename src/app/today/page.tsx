@@ -4,6 +4,8 @@ import { getHabits } from "@/app/actions/habits"
 import { getLists } from "@/app/actions/lists"
 import TodayView from "@/components/today/TodayView"
 import { localDayKey } from "@/lib/habitStats"
+import { focusSettings } from "@/lib/services/profileService"
+import { focusToday } from "@/lib/services/sessionService"
 import { tasksForToday } from "@/lib/services/taskService"
 import { dayForBrowser, timeForBrowser, userClock } from "@/lib/userClock"
 
@@ -12,13 +14,16 @@ export default async function TodayPage() {
   if (!session?.user) redirect("/auth/signin")
 
   const clock = await userClock()
-  const [tasks, lists, habits] = await Promise.all([
-    tasksForToday(session.user.id, clock).catch((error) => {
+  const userId = session.user.id
+  const [tasks, lists, habits, done, { focusGoalMin }] = await Promise.all([
+    tasksForToday(userId, clock).catch((error) => {
       console.error("Today error:", error)
       return null
     }),
     getLists(),
     getHabits(),
+    focusToday(userId, clock),
+    focusSettings(userId),
   ])
 
   return (
@@ -35,6 +40,7 @@ export default async function TodayPage() {
             }))}
             lists={lists}
             habits={habits}
+            focus={{ done, goal: focusGoalMin }}
           />
         ) : (
           // Not an empty page. It would say that nothing is due.

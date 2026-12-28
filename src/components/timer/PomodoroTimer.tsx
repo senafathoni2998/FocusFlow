@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from "react"
 import { getTasks } from "@/app/actions/tasks"
-import { formatTime, TIMER_DURATIONS, TIMER_LABELS, useFocusTimer, type TimerType } from "./useFocusTimer"
+import { FOCUS_DEFAULTS, type FocusSettings } from "@/lib/focusSettings"
+import FocusSettingsForm from "./FocusSettingsForm"
+import { formatTime, lengthOf, TIMER_LABELS, useFocusTimer, type TimerType } from "./useFocusTimer"
 
 interface Task {
   id: string
@@ -11,16 +13,19 @@ interface Task {
 
 const UNSAVED = "This session is over, but not saved yet. Throw it away?"
 
-export default function PomodoroTimer({ userId }: { userId: string }) {
+export default function PomodoroTimer({ userId, settings: fromServer }: { userId: string; settings: FocusSettings }) {
   const { timer, secondsLeft, error, start, pause, resume, stop } = useFocusTimer(userId)
   const [tasks, setTasks] = useState<Task[]>([])
   // What Start will start. A session under way has its own type and task.
   const [chosenType, setChosenType] = useState<TimerType>("pomodoro")
   const [chosenTaskId, setChosenTaskId] = useState("")
+  const [settings, setSettings] = useState(fromServer)
+  const [showSettings, setShowSettings] = useState(false)
 
   const type = timer?.type ?? chosenType
-  const timeLeft = timer ? secondsLeft : TIMER_DURATIONS[type]
-  const progress = ((TIMER_DURATIONS[type] - timeLeft) / TIMER_DURATIONS[type]) * 100
+  const length = 60 * (timer ? timer.length ?? lengthOf(type, FOCUS_DEFAULTS) : lengthOf(type, settings))
+  const timeLeft = timer ? secondsLeft : length
+  const progress = ((length - timeLeft) / length) * 100
 
   // Load tasks on mount
   useEffect(() => {
@@ -112,7 +117,7 @@ export default function PomodoroTimer({ userId }: { userId: string }) {
 
         {/* Timer Display */}
         <div className="relative mx-auto mb-8 flex aspect-square w-56 items-center justify-center sm:w-72">
-          <div className="text-6xl font-bold text-gray-900 font-mono">
+          <div className={`${timeLeft < 100 * 60 ? "text-6xl" : "text-5xl"} font-bold text-gray-900 font-mono`}>
             {formatTime(timeLeft)}
           </div>
 
@@ -156,7 +161,7 @@ export default function PomodoroTimer({ userId }: { userId: string }) {
         <div className="flex justify-center gap-4">
           {!timer ? (
             <button
-              onClick={() => start(type, tasks.find((t) => t.id === chosenTaskId) ?? null)}
+              onClick={() => start(type, lengthOf(type, settings), tasks.find((t) => t.id === chosenTaskId) ?? null)}
               className="px-8 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium text-lg"
             >
               Start
@@ -187,6 +192,23 @@ export default function PomodoroTimer({ userId }: { userId: string }) {
                 Reset
               </button>
             </>
+          )}
+        </div>
+
+        <div className="mt-8 border-t border-gray-200 pt-4">
+          <button
+            type="button"
+            onClick={() => setShowSettings(!showSettings)}
+            aria-expanded={showSettings}
+            className="text-sm text-primary-700 hover:text-primary-900"
+          >
+            Lengths and goal
+          </button>
+          {showSettings && (
+            <div className="mt-4">
+              <FocusSettingsForm settings={settings} onChange={setSettings} />
+              {timer && <p className="text-sm text-gray-600">The session under way keeps its length.</p>}
+            </div>
           )}
         </div>
       </div>

@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import {
@@ -10,6 +11,8 @@ import {
   type AIProviderId,
   type ProviderStatus,
 } from "@/lib/aiProviders"
+import type { FocusSettings } from "@/lib/focusSettings"
+import { updateMe } from "@/lib/services/profileService"
 
 /**
  * User-facing AI settings. The single self-hosting user is effectively the admin,
@@ -74,5 +77,19 @@ export async function setAIProvider(providerId: string) {
     return { success: true }
   } catch {
     return { error: "Failed to update provider" }
+  }
+}
+
+/** The length of sessions and the goal for a day. Only what is given is changed. */
+export async function saveFocusSettings(changed: Partial<FocusSettings>) {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+
+  try {
+    await updateMe(session.user.id, changed)
+    revalidatePath("/", "layout") // every page that shows one of them
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof z.ZodError ? "That is not a number of minutes" : "Failed to save" }
   }
 }
