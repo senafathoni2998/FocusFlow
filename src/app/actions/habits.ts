@@ -35,16 +35,6 @@ const checkInSchema = z.object({
   delta: z.number().int().min(-1000).max(1000).optional(),
 })
 
-/** Parse a yyyy-mm-dd (client local day) to a UTC-midnight Date for @db.Date. */
-function toCheckInDate(dateStr?: string): Date {
-  const now = new Date()
-  const m = dateStr ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr) : null
-  const [y, mo, d] = m
-    ? [Number(m[1]), Number(m[2]), Number(m[3])]
-    : [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-  return new Date(Date.UTC(y, mo - 1, d))
-}
-
 export async function getHabits() {
   const session = await auth()
   const userId = session?.user?.id
@@ -194,7 +184,7 @@ export async function deleteHabit(id: string) {
 /**
  * Adjust a habit's check-in for a given day by `delta` (default +1). The new
  * amount is clamped at 0; reaching 0 removes the check-in. `date` is the client's
- * local yyyy-mm-dd (defaults to server-local today).
+ * local yyyy-mm-dd (defaults to today).
  */
 export async function checkInHabit(data: { habitId: string; date?: string; delta?: number }) {
   const session = await auth()
@@ -208,12 +198,12 @@ export async function checkInHabit(data: { habitId: string; date?: string; delta
     })
     if (!habit) return { error: "Habit not found" }
 
-    const date = toCheckInDate(v.date)
+    const date = await habitService.toCheckInDate(v.date)
     const delta = v.delta ?? 1
 
     // Reject check-ins dated well into the future (streak gaming). Allow one day
     // of slack so a client in a timezone ahead of the server isn't blocked.
-    const maxDate = toCheckInDate()
+    const maxDate = await habitService.toCheckInDate()
     maxDate.setUTCDate(maxDate.getUTCDate() + 1)
     if (date > maxDate) return { error: "Invalid date" }
 

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getUserAIProviderPref } from "@/app/actions/settings"
 import { getAIClient } from "@/lib/aiProviders"
+import { userClock } from "@/lib/userClock"
 import { TASK_PRIORITIES } from "@/lib/taskConstants"
 import { isRecurrenceFreq } from "@/lib/recurrence"
 import OpenAI from "openai"
@@ -158,7 +159,7 @@ export async function POST(req: NextRequest) {
     }
 
     const currentTags = (task.tags ?? []).map((tt) => tt.tag.name)
-    const now = new Date()
+    const { now } = await userClock()
     const todayISO = formatLocalDate(now)
     const todayHuman = now.toLocaleDateString("en-US", {
       weekday: "long",

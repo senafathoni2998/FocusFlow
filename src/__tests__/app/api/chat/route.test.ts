@@ -1188,7 +1188,7 @@ describe("Chat API Route", () => {
     })
 
     it("should return due reminders with their task", async () => {
-      const triggerAt = new Date("2026-07-04T09:00:00Z")
+      const triggerAt = new Date(2026, 6, 4, 9)
       mockGetDueReminders.mockResolvedValue([
         { id: "r-1", triggerAt, task: { id: "task-1", title: "Submit report" } },
       ])
@@ -1199,7 +1199,7 @@ describe("Chat API Route", () => {
 
       expect(mockGetDueReminders).toHaveBeenCalled()
       expect(data.functionCall?.result).toEqual([
-        { id: "r-1", taskId: "task-1", taskTitle: "Submit report", triggerAt: triggerAt.toISOString() },
+        { id: "r-1", taskId: "task-1", taskTitle: "Submit report", triggerAt: "Jul 4, 2026, 09:00 AM" },
       ])
 
       const followUp = mockChatCreate.mock.calls[1][0].messages

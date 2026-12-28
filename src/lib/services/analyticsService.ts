@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/prisma"
+import { userClock } from "@/lib/userClock"
 
 /**
  * Lightweight dashboard summary for the mobile API. Composed server-side so the
  * home screen renders in one round-trip: task status counts, overdue/due-today,
- * completions, and focus minutes over a trailing window. Day boundaries use the
- * server's local time, matching how task dueDates are stored (local midnight).
+ * completions, and focus minutes over a trailing window. The day boundaries are
+ * the user's, written the way task dueDates are stored (server-local midnight).
  */
 
 function startOfLocalDay(d: Date): Date {
@@ -12,8 +13,8 @@ function startOfLocalDay(d: Date): Date {
 }
 
 export async function getDashboard(userId: string) {
-  const now = new Date()
-  const todayStart = startOfLocalDay(now)
+  const clock = await userClock()
+  const todayStart = startOfLocalDay(clock.now)
   const tomorrowStart = new Date(todayStart)
   tomorrowStart.setDate(tomorrowStart.getDate() + 1)
   const weekAgo = new Date(todayStart)
@@ -44,7 +45,7 @@ export async function getDashboard(userId: string) {
     // status. Counting it unfiltered meant abandoning a task showed up on the
     // dashboard as having finished one — the metric rewarded giving up.
     if (t.completedAt && t.status === "completed") {
-      const c = new Date(t.completedAt)
+      const c = clock.at(t.completedAt)
       if (c >= todayStart && c < tomorrowStart) completedToday++
       // Upper-bounded like completedToday. No write path can produce a future
       // completedAt today (every one is server-stamped), but an unbounded
@@ -54,7 +55,7 @@ export async function getDashboard(userId: string) {
   }
 
   const sessions = await prisma.focusSession.findMany({
-    where: { userId, status: "completed", type: "pomodoro", startTime: { gte: weekAgo } },
+    where: { userId, status: "completed", type: "pomodoro", startTime: { gte: clock.momentOf(weekAgo) } },
     select: { startTime: true, endTime: true },
   })
   let focusMinutesThisWeek = 0

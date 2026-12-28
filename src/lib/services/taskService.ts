@@ -11,6 +11,7 @@ import {
 import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
 import { normalizeTagName } from "@/lib/tags"
 import { recordTombstone } from "@/lib/tombstones"
+import { userClock } from "@/lib/userClock"
 
 /**
  * Task domain logic for the mobile API. This mirrors `src/app/actions/tasks.ts`
@@ -492,10 +493,9 @@ export async function completeTask(userId: string, id: string) {
   if (!task) throw notFound("Task not found")
 
   if (task.recurrence) {
+    const today = startOfDay((await userClock()).now)
     const anchor =
-      task.recurrence.anchorMode === "completion"
-        ? startOfDay(new Date())
-        : task.dueDate ?? task.startDate ?? startOfDay(new Date())
+      task.recurrence.anchorMode === "completion" ? today : task.dueDate ?? task.startDate ?? today
     const next = computeNextOccurrence(task.recurrence, anchor)
 
     if (next) {

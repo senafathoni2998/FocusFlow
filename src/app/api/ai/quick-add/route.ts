@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { getUserAIProviderPref } from "@/app/actions/settings"
 import { getAIClient } from "@/lib/aiProviders"
+import { userClock } from "@/lib/userClock"
 import OpenAI from "openai"
 
 // This endpoint is the DATE fallback for the quick-add omnibar: the client has
@@ -91,7 +92,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const now = new Date()
+    const { now } = await userClock()
     const todayHuman = now.toLocaleDateString("en-US", {
       weekday: "long",
       year: "numeric",

@@ -1,5 +1,7 @@
-import { computeHabitStats } from '@/lib/habitStats'
+import { format } from 'date-fns'
+import { habitStatsAt } from '@/lib/habitStats'
 import { getAIClient } from '@/lib/aiProviders'
+import { userClock, type UserClock } from '@/lib/userClock'
 import type { Habit } from '@/types/habit'
 
 // The AI client is resolved per-call from the user's chosen provider (getAIClient),
@@ -8,12 +10,11 @@ import type { Habit } from '@/types/habit'
 /**
  * Count goals whose calendar-day deadline has passed and aren't achieved yet.
  * targetDate is stored at UTC midnight of the deadline day, so we compare CALENDAR
- * DAYS (target's UTC day vs now's LOCAL day) rather than instants — the same
+ * DAYS (target's UTC day vs the user's day) rather than instants — the same
  * timezone-safe convention goalStats.daysUntil uses. An instant compare would flag
  * a goal overdue up to a day early for non-UTC users.
  */
-function overdueGoalCount(userGoals: any[]): number {
-  const now = new Date()
+function overdueGoalCount(userGoals: any[], now: Date): number {
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
   return userGoals.filter((g) => {
     if (!g.targetDate || g.status === "achieved") return false
@@ -30,11 +31,12 @@ export async function generateInsights(
   userHabits: any[] = [],
   providerPref?: string | null,
 ) {
+  const clock = await userClock()
   const ai = getAIClient(providerPref)
   if (!ai) {
     return {
       error: "AI provider not configured",
-      insights: getDefaultInsights(userSessions, userTasks, userGoals, userHabits)
+      insights: getDefaultInsights(clock, userSessions, userTasks, userGoals, userHabits)
     }
   }
 
@@ -59,13 +61,13 @@ export async function generateInsights(
 - Completed tasks: ${userTasks.filter((t) => t.status === "completed").length}
 - Tasks in progress: ${userTasks.filter((t) => t.status === "in-progress").length}
 - Tasks pending: ${userTasks.filter((t) => t.status === "todo").length}
-- Active goals: ${activeGoals.length} (overdue: ${overdueGoalCount(userGoals)})
+- Active goals: ${activeGoals.length} (overdue: ${overdueGoalCount(userGoals, clock.now)})
 - Habits tracked: ${userHabits.length}
 
 Recent sessions: ${JSON.stringify(completedSessions.slice(0, 5).map(s => ({
   type: s.type,
   duration: s.duration,
-  date: s.startTime
+  date: format(clock.at(new Date(s.startTime)), 'yyyy-MM-dd HH:mm')
 })))}
 
 Pending tasks: ${JSON.stringify(userTasks.filter((t) => t.status !== "completed").slice(0, 5).map(t => ({
@@ -81,7 +83,7 @@ Active goals: ${JSON.stringify(activeGoals.slice(0, 5).map(g => ({
 })))}
 
 Habits: ${JSON.stringify(userHabits.slice(0, 5).map(h => {
-  const s = computeHabitStats(h as Habit)
+  const s = habitStatsAt(clock, h as Habit)
   return { name: h.name, streak: s.currentStreak, streakUnit: s.streakUnit, doneToday: s.todayDone }
 }))}
 
@@ -109,18 +111,19 @@ Provide 3-5 specific, actionable recommendations to improve productivity.`
     return {
       insights: bulletPoints.length > 0
         ? bulletPoints
-        : getDefaultInsights(userSessions, userTasks, userGoals, userHabits)
+        : getDefaultInsights(clock, userSessions, userTasks, userGoals, userHabits)
     }
   } catch (error) {
     console.error("Groq API error:", error)
     return {
       error: "Failed to generate AI insights",
-      insights: getDefaultInsights(userSessions, userTasks, userGoals, userHabits)
+      insights: getDefaultInsights(clock, userSessions, userTasks, userGoals, userHabits)
     }
   }
 }
 
 function getDefaultInsights(
+  clock: UserClock,
   userSessions: any[],
   userTasks: any[],
   userGoals: any[] = [],
@@ -148,7 +151,7 @@ function getDefaultInsights(
   }
 
   // Goal-derived nudges.
-  const overdueGoals = overdueGoalCount(userGoals)
+  const overdueGoals = overdueGoalCount(userGoals, clock.now)
   if (overdueGoals > 0) {
     insights.push(`⏰ You have ${overdueGoals} goal${overdueGoals > 1 ? "s" : ""} past their target date — review and reschedule or push them forward.`)
   } else if (userGoals.some((g) => g.status === "active")) {
@@ -157,7 +160,7 @@ function getDefaultInsights(
 
   // Habit-derived nudges: celebrate a streak, or flag habits still open today.
   // Compute stats once per habit, then derive both signals from that.
-  const habitStats = userHabits.map((h) => computeHabitStats(h as Habit))
+  const habitStats = userHabits.map((h) => habitStatsAt(clock, h as Habit))
   // Track the top streak WITH its unit — weekly habits count in weeks, not days.
   let bestStreak = 0
   let bestStreakUnit: "day" | "week" = "day"

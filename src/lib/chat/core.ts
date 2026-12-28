@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAIClient } from "@/lib/aiProviders";
-import { computeHabitStats } from "@/lib/habitStats";
+import { habitStatsAt, type HabitStats } from "@/lib/habitStats";
 import { goalPercent } from "@/lib/goalStats";
+import { userClock } from "@/lib/userClock";
 import type { Goal } from "@/types/goal";
 import type { Habit } from "@/types/habit";
 import type { ChatPort } from "@/lib/chat/port";
@@ -363,8 +364,7 @@ function formatUTCDate(d: Date): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
-// A reminder's triggerAt is a real instant (the local time the user picked), so a
-// human-friendly local date+time is the right way to show it.
+// Takes what the user's clock showed: a reminder is for a time on that one.
 function formatReminderTime(d: Date): string {
   return d.toLocaleString("en-US", {
     year: "numeric",
@@ -499,6 +499,12 @@ export async function runChat(
       port.getDueReminders(),
     ]);
 
+    const clock = await userClock();
+    // The phone's data layer sends the stats, without the check-ins they come from.
+    // The web's does the opposite.
+    const statsOf = (h: { stats?: HabitStats }) =>
+      h.stats ?? habitStatsAt(clock, h as Habit);
+
     // Build context message with task information
     const taskContext =
       userTasks.length > 0
@@ -529,7 +535,7 @@ IMPORTANT: When updating a task, find the task by its TITLE in the list above, t
         ? `\n\n===== USER'S HABITS =====\n${userHabits
             .slice(0, 15)
             .map((h) => {
-              const s = computeHabitStats(h as Habit);
+              const s = statsOf(h);
               return `• "${h.name}" (ID: ${h.id}, streak: ${s.currentStreak} ${s.streakUnit}s, today: ${s.todayDone ? "done" : "not yet"}, ${h.frequencyType})`;
             })
             .join("\n")}${userHabits.length > 15 ? `\n... and ${userHabits.length - 15} more habits` : ""}`
@@ -541,20 +547,19 @@ IMPORTANT: When updating a task, find the task by its TITLE in the list above, t
             .slice(0, 10)
             .map(
               (r) =>
-                `• "${r.task?.title ?? "Task"}" reminder due ${formatReminderTime(new Date(r.triggerAt))} (ID: ${r.id})`,
+                `• "${r.task?.title ?? "Task"}" reminder due ${formatReminderTime(clock.at(new Date(r.triggerAt)))} (ID: ${r.id})`,
             )
             .join("\n")}${dueReminders.length > 10 ? `\n... and ${dueReminders.length - 10} more due reminders` : ""}`
         : "";
 
     // Ground the assistant in the current date so it can resolve relative dates.
-    const now = new Date();
-    const todayHuman = now.toLocaleDateString("en-US", {
+    const todayHuman = clock.now.toLocaleDateString("en-US", {
       weekday: "long",
       year: "numeric",
       month: "long",
       day: "numeric",
     });
-    const todayISO = formatLocalDate(now);
+    const todayISO = formatLocalDate(clock.now);
     const dateContext = `Today is ${todayHuman} (ISO: ${todayISO}). When the user gives a relative date such as "today", "tomorrow", "next friday", "this month", "next month", or "in 2 weeks", resolve it against today's date and always pass dueDate to functions in ISO 8601 format (YYYY-MM-DD).`;
 
     // Build messages array. Everything the model needs up front (instructions,
@@ -812,7 +817,7 @@ Current user context:${taskContext}${goalContext}${habitContext}${reminderContex
         case "listHabits": {
           // Reuse the habits already fetched for context this request.
           result = userHabits.map((h) => {
-            const s = computeHabitStats(h as Habit);
+            const s = statsOf(h);
             return {
               id: h.id,
               name: h.name,
@@ -842,7 +847,7 @@ Current user context:${taskContext}${goalContext}${habitContext}${reminderContex
             id: r.id,
             taskId: r.task?.id,
             taskTitle: r.task?.title,
-            triggerAt: r.triggerAt,
+            triggerAt: formatReminderTime(clock.at(new Date(r.triggerAt))),
           }));
           pushFunctionResult({ reminders: result });
           break;

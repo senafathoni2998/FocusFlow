@@ -1,4 +1,5 @@
 import type { Habit, HabitCheckInSummary } from "@/types/habit"
+import type { UserClock } from "@/lib/userClock"
 
 /**
  * Pure habit statistics: frequency-aware current/best streaks, total satisfied
@@ -38,6 +39,8 @@ export function isScheduledDay(habit: Habit, date: Date): boolean {
 }
 
 export interface HabitStats {
+  /** The day all of this is about: the phone keeps it, and "today" moves on. */
+  day: string
   currentStreak: number
   bestStreak: number
   totalDays: number
@@ -60,10 +63,25 @@ export function amountsByDay(checkIns: HabitCheckInSummary[] | undefined): Map<s
   return m
 }
 
+/**
+ * The stats of a habit on the server, by the clock of whoever asks.
+ *
+ * When it was made goes by that clock too, or a habit from just after midnight has
+ * a missed day behind it.
+ */
+export function habitStatsAt(clock: UserClock, habit: Habit): HabitStats {
+  const { createdAt } = habit
+  return computeHabitStats(
+    { ...habit, createdAt: createdAt && clock.at(new Date(createdAt)) },
+    clock.now,
+  )
+}
+
 export function computeHabitStats(habit: Habit, now: Date = new Date()): HabitStats {
   const amounts = amountsByDay(habit.checkIns)
 
-  const todayAmount = amounts.get(localDayKey(now)) ?? 0
+  const day = localDayKey(now)
+  const todayAmount = amounts.get(day) ?? 0
   const todayDone = isSatisfied(habit, todayAmount)
 
   // Derived from the capped check-in slice unless the fetcher supplied an exact
@@ -167,6 +185,7 @@ export function computeHabitStats(habit: Habit, now: Date = new Date()): HabitSt
     const monthlyRate = weeks > 0 ? Math.round((satisfiedWeeks / weeks) * 100) : 0
 
     return {
+      day,
       currentStreak,
       bestStreak,
       totalDays,
@@ -233,6 +252,7 @@ export function computeHabitStats(habit: Habit, now: Date = new Date()): HabitSt
   const monthlyRate = scheduled > 0 ? Math.round((satisfied / scheduled) * 100) : 0
 
   return {
+    day,
     currentStreak,
     bestStreak,
     totalDays,

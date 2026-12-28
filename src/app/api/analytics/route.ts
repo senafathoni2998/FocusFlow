@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { localDayKey } from "@/lib/habitStats"
+import { userClock } from "@/lib/userClock"
 
 export async function GET(request: Request) {
   const session = await auth()
@@ -59,12 +61,14 @@ export async function GET(request: Request) {
     const minutesOf = (s: (typeof sessions)[number]) =>
       s.endTime ? Math.floor((new Date(s.endTime).getTime() - s.startTime.getTime()) / 60000) : 0
 
+    const clock = await userClock()
+
     // Calculate daily focus time
     const dailyFocusTime: Record<string, number> = {}
     const sessionsPerDay: Record<string, number> = {}
 
     finished.forEach((session) => {
-      const dateKey = session.startTime.toISOString().split("T")[0]
+      const dateKey = localDayKey(clock.at(session.startTime))
 
       dailyFocusTime[dateKey] = (dailyFocusTime[dateKey] || 0) + minutesOf(session)
       sessionsPerDay[dateKey] = (sessionsPerDay[dateKey] || 0) + 1
@@ -99,7 +103,7 @@ export async function GET(request: Request) {
     // Peak productivity hours
     const hourlyData: Record<number, number> = {}
     finished.forEach((session) => {
-      const hour = session.startTime.getHours()
+      const hour = clock.at(session.startTime).getHours()
       hourlyData[hour] = (hourlyData[hour] || 0) + 1
     })
 

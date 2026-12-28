@@ -15,6 +15,7 @@ import {
 } from "@/lib/taskConstants"
 import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
 import { normalizeTagName } from "@/lib/tags"
+import { userClock } from "@/lib/userClock"
 import { startOfDay } from "date-fns"
 
 /**
@@ -548,10 +549,9 @@ export async function completeTask(id: string) {
     }
 
     if (task.recurrence) {
+      const today = startOfDay((await userClock()).now)
       const anchor =
-        task.recurrence.anchorMode === "completion"
-          ? startOfDay(new Date())
-          : task.dueDate ?? task.startDate ?? startOfDay(new Date())
+        task.recurrence.anchorMode === "completion" ? today : task.dueDate ?? task.startDate ?? today
       const next = computeNextOccurrence(task.recurrence, anchor)
 
       if (next) {
