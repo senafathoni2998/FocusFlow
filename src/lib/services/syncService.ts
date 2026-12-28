@@ -87,9 +87,10 @@ export async function getChanges(userId: string, since: Date | null) {
     ])
 
   // Serialised AFTER the reads, so the cursor above still predates every row.
-  const [serializedTasks, serializedHabits] = await Promise.all([
+  const [serializedTasks, serializedHabits, serializedGoals] = await Promise.all([
     serializeTasksFor(userId, tasks),
     withHabitStats(habits),
+    serializeGoals(goals),
   ])
 
   return {
@@ -102,7 +103,7 @@ export async function getChanges(userId: string, since: Date | null) {
       lists,
       tags,
       habits: serializedHabits,
-      goals: serializeGoals(goals),
+      goals: serializedGoals,
       savedFilters,
       focusSessions: sessions,
     },

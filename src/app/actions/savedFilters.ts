@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { ApiError } from "@/lib/apiResponse"
+import * as savedFilterService from "@/lib/services/savedFilterService"
 import { canonicalizeQuery } from "@/lib/savedFilters"
 import { z } from "zod"
 
@@ -10,7 +12,8 @@ import { z } from "zod"
  * Saved filters are named snapshots of a task view's URL query (filters + sort +
  * view mode). CRUD follows the app convention: auth() -> ownership -> Zod ->
  * mutate -> revalidatePath. The stored `query` is canonicalized to whitelisted
- * keys so nothing arbitrary is persisted.
+ * keys so nothing arbitrary is persisted. Deleting goes through
+ * savedFilterService, which also tells the user's other devices.
  */
 
 const savedFilterSchema = z.object({
@@ -78,16 +81,11 @@ export async function deleteSavedFilter(id: string) {
   if (!session?.user?.id) return { error: "Unauthorized" }
 
   try {
-    const existing = await prisma.savedFilter.findFirst({
-      where: { id, userId: session.user.id },
-    })
-    if (!existing) return { error: "Saved filter not found" }
-
-    await prisma.savedFilter.delete({ where: { id } })
+    await savedFilterService.deleteSavedFilter(session.user.id, id)
 
     revalidatePath("/tasks")
     return { success: true }
-  } catch {
-    return { error: "Failed to delete filter" }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Failed to delete filter" }
   }
 }

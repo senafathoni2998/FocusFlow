@@ -5,6 +5,10 @@ import { createTask } from "@/app/actions/tasks"
 import type { ListSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
 import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
+import { answered } from "@/lib/answered"
+import { useStillHere } from "@/hooks/useStillHere"
+import FormError from "@/components/ui/FormError"
+import { useUnsaved } from "@/components/ui/Modal"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 
 // Helper function to insert markdown around selected text
@@ -61,6 +65,11 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
+  const stillHere = useStillHere()
+  useUnsaved({
+    title, description, priority, dueDate, listId, goalId, tags, recurrence, reminders, reminderDraft,
+    timeEstimateMin, estimatedPomos,
+  })
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const textarea = e.currentTarget
@@ -83,7 +92,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
     setError("")
     setLoading(true)
 
-    const result = await createTask({
+    const result = await answered(createTask({
       title,
       description,
       priority,
@@ -95,7 +104,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       recurrence: recurrence || null,
       timeEstimateMin: timeEstimateMin ? parseInt(timeEstimateMin, 10) : undefined,
       estimatedPomos: estimatedPomos ? parseInt(estimatedPomos, 10) : undefined,
-    })
+    }))
 
     if (result.error) {
       setError(result.error)
@@ -114,17 +123,13 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
       setTimeEstimateMin("")
       setEstimatedPomos("")
       setLoading(false)
-      onClose?.()
+      if (stillHere.current) onClose?.()
     }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">
-          {error}
-        </div>
-      )}
+      <FormError message={error} />
 
       <div>
         <label htmlFor="title" className="block text-sm font-medium text-gray-700 mb-2">

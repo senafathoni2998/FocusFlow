@@ -6,7 +6,8 @@
 # Only Caddy publishes ports. The app is reached through it, and Postgres is
 # reachable only from the other containers — the previous file published 5432
 # to the host, which on a VPS is a database on the open internet behind a
-# default password. `docker compose exec postgres psql -U focusflow` still works.
+# default password. `docker exec -it focusflow-postgres psql -U focusflow` still
+# works.
 #
 # The full walk-through, including the reviewer account, is docs/DEPLOY.md.
 
@@ -55,7 +56,17 @@ services:
       # for the create-the-reviewer-account-then-close dance.
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
       AI_PROVIDER: ${AI_PROVIDER:-groq}
+      # A provider with a key can be chosen in Settings; without a model it has its default.
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
       # Background web push (optional; see README). Empty = feature off.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
@@ -92,18 +103,25 @@ services:
         condition: service_healthy
 
   # Fires the push dispatcher once a minute. Only meaningful with VAPID keys
-  # set, so it is behind a profile:  docker compose --profile push up -d
+  # set, so it is behind a profile:
+  #   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile push up -d
   reminders-cron:
     image: curlimages/curl:8.10.1
     container_name: focusflow-reminders-cron
     restart: unless-stopped
     profiles: ["push"]
     environment:
-      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET is required for the push profile}
+      # Not `:?`. Compose checks that for every service, also when the profile is
+      # off, and so refused to start an instance that does not use push at all.
+      CRON_SECRET: ${CRON_SECRET:-}
     command:
       - sh
       - -c
       - |
+        if [ -z "$$CRON_SECRET" ]; then
+          echo "reminders: not running, CRON_SECRET is not set in .env.prod"
+          exit 1
+        fi
         while true; do
           curl -fsS --max-time 50 -X POST http://app:3000/api/cron/reminders \
             -H "Authorization: Bearer $$CRON_SECRET" >/dev/null || echo "reminders: $$(date) request failed"

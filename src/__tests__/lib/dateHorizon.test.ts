@@ -116,6 +116,21 @@ describe("bucketByHorizon", () => {
     expect(buckets.find((b) => b.key === "today")!.tasks.map((t) => t.id)).toEqual(["today"])
   })
 
+  it("keeps what is done apart, whatever its date was", () => {
+    // Under Overdue it said there was more to do than the sidebar did.
+    const late = new Date(2026, 6, 10)
+    const buckets = bucketByHorizon(
+      [mk("done", late, "completed"), mk("dropped", null, "wont-do"), mk("open", late), mk("nodate", null)],
+      NOW,
+    )
+    expect(buckets.map((b) => [b.label, b.tasks.map((t) => t.id)])).toEqual([
+      ["Overdue", ["open"]],
+      ["No Date", ["nodate"]],
+      ["Completed", ["done"]],
+      ["Won't Do", ["dropped"]],
+    ])
+  })
+
   it("omits empty bands", () => {
     const buckets = bucketByHorizon([mk("t", new Date(2026, 6, 15))], NOW)
     expect(buckets.map((b) => b.key)).toEqual(["today"])

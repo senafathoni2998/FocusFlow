@@ -4,7 +4,7 @@
  * modal. Child views are stubbed so these focus on wiring and horizon filtering.
  */
 
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const mockReplace = jest.fn()
@@ -12,16 +12,21 @@ const mockRefresh = jest.fn()
 let mockSearch = ""
 
 jest.mock("next/navigation", () => ({
+  ...jest.requireActual("next/dist/client/components/unrecognized-action-error"),
   useRouter: () => ({ replace: mockReplace, refresh: mockRefresh, push: jest.fn() }),
   usePathname: () => "/tasks",
   useSearchParams: () => new URLSearchParams(mockSearch),
 }))
 
+jest.mock("react-markdown", () => () => null)
+jest.mock("remark-gfm", () => () => {})
+jest.mock("@/components/tasks/EditTaskForm", () => () => null)
 jest.mock("@/hooks/useTaskUpdates", () => ({ useTaskUpdates: jest.fn() }))
 jest.mock("@/app/actions/tasks", () => ({
-  reorderTask: jest.fn(),
-  completeTask: jest.fn().mockResolvedValue({ success: true }),
+  reorderTask: jest.fn().mockResolvedValue({ success: true }),
   renumberTasks: jest.fn().mockResolvedValue({ success: true, count: 2 }),
+  completeTask: jest.fn().mockResolvedValue({ success: true }),
+  updateTask: jest.fn().mockResolvedValue({ success: true }),
 }))
 jest.mock("@/app/actions/lists", () => ({
   createList: jest.fn().mockResolvedValue({ success: true }),
@@ -38,10 +43,13 @@ jest.mock("@/app/actions/savedFilters", () => ({
 }))
 
 jest.mock("@/components/tasks/TaskBoard", () => {
-  return function MockBoard({ tasks, onRenumber }: any) {
+  return function MockBoard({ tasks, onReorder, onRenumber }: any) {
     return (
       <div data-testid="board" data-count={tasks.length}>
         Board
+        <p>{tasks.map((t: any) => `${t.id} is ${t.status}`).join(", ")}</p>
+        <button onClick={() => onReorder("today", "in-progress", 5)}>drop among those in progress</button>
+        <button onClick={() => onReorder("today", "completed", 15)}>drop among the completed</button>
         <button onClick={() => onRenumber("completed", ["today", "done"], "today")}>
           drop into a full Completed column
         </button>
@@ -75,7 +83,8 @@ jest.mock("@/components/tasks/CreateTaskForm", () => {
 })
 
 import TasksWorkspace from "@/components/tasks/TasksWorkspace"
-import { renumberTasks } from "@/app/actions/tasks"
+import TaskCard from "@/components/tasks/TaskCard"
+import { completeTask, renumberTasks, reorderTask, updateTask } from "@/app/actions/tasks"
 import type { Task } from "@/types/task"
 
 const mk = (id: string, o: Partial<Task> = {}): Task =>
@@ -134,6 +143,101 @@ describe("TasksWorkspace", () => {
 
     expect(renumberTasks).toHaveBeenCalledWith("completed", ["today", "done"], "today")
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1))
+  })
+
+  it("has a card dropped among the completed finished at that place", async () => {
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
+
+    expect(screen.getByText(/today is completed/)).toBeInTheDocument()
+    expect(reorderTask).toHaveBeenCalledWith({ id: "today", newStatus: "completed", newOrder: 15 })
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1))
+  })
+
+  it("counts a repeating task as done once, wherever it is moved before the server has answered", async () => {
+    let answer = (_: unknown) => {}
+    ;(reorderTask as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const daily = { ...tasks[0], recurrence: { freq: "daily" } } as Task
+    render(<TasksWorkspace tasks={[daily, tasks[2]]} lists={testLists} allTags={testTags} />)
+    const drop = screen.getByRole("button", { name: "drop among the completed" })
+
+    await userEvent.click(drop)
+    await userEvent.click(drop)
+    await userEvent.click(screen.getByRole("button", { name: "drop into a full Completed column" }))
+    expect(reorderTask).toHaveBeenCalledTimes(1)
+    expect(renumberTasks).not.toHaveBeenCalled()
+
+    await act(async () => answer({ success: true }))
+    await userEvent.click(drop) // the next occurrence
+    expect(reorderTask).toHaveBeenCalledTimes(2)
+  })
+
+  it("counts it once when its own menu says Completed first, too", async () => {
+    let answer = (_: unknown) => {}
+    ;(completeTask as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const daily = { ...tasks[0], recurrence: { freq: "daily" } } as Task
+    render(<TasksWorkspace tasks={[daily, tasks[2]]} lists={testLists} allTags={testTags} />)
+    const card = render(<TaskCard task={daily} />)
+    const choose = () => userEvent.selectOptions(screen.getByDisplayValue("To Do"), "completed")
+
+    await choose()
+    await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
+    expect(reorderTask).not.toHaveBeenCalled()
+    card.unmount()
+    render(<TaskCard task={daily} />) // in another view
+    await choose()
+    expect(completeTask).toHaveBeenCalledTimes(1)
+
+    await act(async () => answer({ success: true }))
+    await choose() // the next occurrence
+    expect(completeTask).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["its own menu", "the board"])("counts it once when %s moved it on just before", async (place) => {
+    const answers: ((_: unknown) => void)[] = []
+    const later = () => new Promise((resolve) => answers.push(resolve))
+    ;(updateTask as jest.Mock).mockImplementationOnce(later)
+    ;(reorderTask as jest.Mock).mockImplementation(later)
+    const daily = { ...tasks[0], recurrence: { freq: "daily" } } as Task
+    render(<TasksWorkspace tasks={[daily, tasks[2]]} lists={testLists} allTags={testTags} />)
+    render(<TaskCard task={daily} />)
+    const drop = screen.getByRole("button", { name: "drop among the completed" })
+
+    if (place === "the board") {
+      await userEvent.click(screen.getByRole("button", { name: "drop among those in progress" }))
+    } else {
+      await userEvent.selectOptions(screen.getByDisplayValue("To Do"), "in-progress")
+    }
+    await userEvent.click(drop)
+    await act(async () => answers[0]({ success: true })) // of the move before
+    await userEvent.click(drop)
+    const done = (reorderTask as jest.Mock).mock.calls.filter(([move]) => move.newStatus === "completed")
+    await act(async () => answers.forEach((answer) => answer({ success: true })))
+    ;(reorderTask as jest.Mock).mockResolvedValue({ success: true })
+    expect(done).toHaveLength(1)
+  })
+
+  it("lets a task that does not repeat go on while its own menu is still being saved", async () => {
+    ;(completeTask as jest.Mock).mockReturnValueOnce(new Promise(() => {}))
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+    render(<TaskCard task={tasks[0]} />)
+
+    await userEvent.selectOptions(screen.getByDisplayValue("To Do"), "completed")
+    await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
+    expect(reorderTask).toHaveBeenCalledTimes(1)
+  })
+
+  it("puts the card back, and says why, when the server refuses", async () => {
+    window.alert = jest.fn()
+    ;(reorderTask as jest.Mock).mockResolvedValueOnce({ error: "Task not found" })
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
+
+    expect(await screen.findByText(/today is todo/)).toBeInTheDocument()
+    expect(window.alert).toHaveBeenCalledWith("Task not found")
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
   })
 
   it("shows the board view by default", () => {
@@ -263,6 +367,17 @@ describe("TasksWorkspace", () => {
     expect(screen.getByRole("button", { name: "Saved A" })).toHaveAttribute("aria-current", "page")
   })
 
+  it("shows a view saved by a phone that had another name for the next 7 days", () => {
+    mockSearch = "horizon=next7"
+    const savedFilters = [{ id: "s1", name: "This week", query: "horizon=next7" }]
+    render(
+      <TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} savedFilters={savedFilters} />
+    )
+    expect(screen.getByTestId("board")).toHaveAttribute("data-count", "1")
+    expect(screen.getByRole("button", { name: /Next 7 Days/ })).toHaveAttribute("aria-current", "page")
+    expect(screen.getByRole("button", { name: "This week" })).toHaveAttribute("aria-current", "page")
+  })
+
   it("renders the calendar view for ?view=calendar", () => {
     mockSearch = "view=calendar"
     render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
@@ -282,5 +397,22 @@ describe("TasksWorkspace", () => {
     mockSearch = "view=calendar&horizon=today"
     render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
     expect(screen.getByTestId("calendar")).toHaveAttribute("data-count", String(tasks.length))
+  })
+
+  it("goes on to the next day when it is left open", () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 28, 23, 59, 30) })
+    mockSearch = "horizon=today"
+    render(
+      <TasksWorkspace
+        tasks={[mk("tomorrow", { dueDate: new Date(2026, 11, 29) })]}
+        lists={testLists}
+        allTags={testTags}
+        goals={[]}
+      />,
+    )
+    expect(screen.getByTestId("board")).toHaveAttribute("data-count", "0")
+    act(() => jest.advanceTimersByTime(60_000))
+    expect(screen.getByTestId("board")).toHaveAttribute("data-count", "1")
+    jest.useRealTimers()
   })
 })

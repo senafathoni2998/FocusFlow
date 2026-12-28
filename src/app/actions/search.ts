@@ -21,6 +21,8 @@ export interface SearchHit {
   /** Secondary line: status, progress, streak — whatever orients the user. */
   subtitle?: string
   icon?: string
+  /** For a step: the title of its task. The tasks page shows it in there. */
+  of?: string
 }
 
 const PER_TYPE = 5
@@ -43,7 +45,7 @@ export async function globalSearch(rawQuery: string): Promise<SearchHit[]> {
     const [tasks, goals, habits, lists] = await Promise.all([
       prisma.task.findMany({
         where: { userId, OR: [{ title: contains }, { description: contains }] },
-        select: { id: true, title: true, status: true, dueDate: true },
+        select: { id: true, title: true, status: true, parentTask: { select: { title: true } } },
         // Open work first, then most recently touched.
         orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
         take: PER_TYPE,
@@ -73,7 +75,9 @@ export async function globalSearch(rawQuery: string): Promise<SearchHit[]> {
         id: t.id,
         type: "task" as const,
         title: t.title,
-        subtitle: t.status,
+        ...(t.parentTask
+          ? { subtitle: `Step of ${t.parentTask.title}`, of: t.parentTask.title }
+          : { subtitle: t.status }),
       })),
       ...goals.map((g) => ({
         id: g.id,

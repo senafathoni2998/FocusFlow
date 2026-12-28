@@ -19,6 +19,7 @@ jest.mock("@/lib/prisma", () => ({
       deleteMany: jest.fn(),
       groupBy: jest.fn(),
     },
+    tombstone: { upsert: jest.fn() },
     // A check-in writes the check-in AND touches the habit's own updatedAt in
     // one transaction, so delta sync can see that the habit changed.
     $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
@@ -113,6 +114,13 @@ describe("Habit Actions", () => {
       mockAuth.mockResolvedValue(session)
       ;(mockPrisma.habit.findFirst as jest.Mock).mockResolvedValue(null)
       expect(await updateHabit("h1", { name: "X" })).toEqual({ error: "Habit not found" })
+    })
+
+    it("takes the unit away when it was cleared", async () => {
+      mockAuth.mockResolvedValue(session)
+      ;(mockPrisma.habit.findFirst as jest.Mock).mockResolvedValue({ id: "h1", unit: "cups" })
+      await updateHabit("h1", { unit: "" })
+      expect(mockPrisma.habit.update).toHaveBeenCalledWith({ where: { id: "h1" }, data: { unit: null } })
     })
 
     it("archive toggles the flag for an owned habit", async () => {

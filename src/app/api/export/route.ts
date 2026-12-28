@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { buildExport, exportFilename } from "@/lib/services/exportService"
+import { userClock } from "@/lib/userClock"
 
 export const runtime = "nodejs"
 // Always build a fresh snapshot; a cached backup is worse than no backup.
@@ -24,7 +25,7 @@ export async function GET() {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${exportFilename()}"`,
+        "Content-Disposition": `attachment; filename="${exportFilename((await userClock()).now)}"`,
         // A backup must never be served from a cache, shared or otherwise.
         "Cache-Control": "no-store, max-age=0",
       },

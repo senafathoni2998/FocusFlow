@@ -2,7 +2,10 @@ import { getTasks } from "@/app/actions/tasks"
 import { getGoals } from "@/app/actions/goals"
 import { getHabits } from "@/app/actions/habits"
 import { computeHabitStats } from "@/lib/habitStats"
+import { isTerminalStatus } from "@/lib/taskConstants"
+import { matchesHorizonSmart } from "@/lib/taskFilters"
 import type { Habit } from "@/types/habit"
+import type { Task } from "@/types/task"
 
 /**
  * Suggest quick actions based on the user's tasks, goals, and habits. Each source
@@ -22,20 +25,20 @@ export async function getSuggestedActions(): Promise<string[]> {
   const habits = habitsRaw ?? []
   const suggestions: string[] = []
 
-  const highPriorityTasks = tasks.filter(t => t.priority === "high" && t.status !== "completed")
+  const openTasks = tasks.filter(t => !isTerminalStatus(t.status))
+
+  const highPriorityTasks = openTasks.filter(t => t.priority === "high")
   if (highPriorityTasks.length > 0) {
     suggestions.push("Show my high priority tasks")
   }
 
-  const overdueTasks = tasks.filter(t => {
-    if (!t.dueDate || t.status === "completed") return false
-    return new Date(t.dueDate) < new Date()
-  })
+  const now = new Date()
+  const overdueTasks = openTasks.filter(t => matchesHorizonSmart(t as Task, "overdue", now))
   if (overdueTasks.length > 0) {
     suggestions.push(`Show my ${overdueTasks.length} overdue task${overdueTasks.length > 1 ? "s" : ""}`)
   }
 
-  if (tasks.filter(t => t.status !== "completed").length > 5) {
+  if (openTasks.length > 5) {
     suggestions.push("Help me prioritize my tasks")
   }
 

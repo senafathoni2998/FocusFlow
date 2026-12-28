@@ -122,7 +122,23 @@ describe("Chat Assistant - Suggested Actions", () => {
 
       const suggestions = await getSuggestedActions()
 
-      expect(suggestions).not.toContain("overdue")
+      expect(suggestions.join()).not.toContain("overdue")
+    })
+
+    it("should not count what is due today, however late it is", async () => {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      mockGetTasks.mockResolvedValue([createMockTask("todo", "medium", today)])
+
+      expect((await getSuggestedActions()).join()).not.toContain("overdue")
+    })
+
+    it("should not bring up what the user has decided against", async () => {
+      mockGetTasks.mockResolvedValue(
+        Array.from({ length: 6 }, () => createMockTask("wont-do", "high", new Date(2020, 0, 1))),
+      )
+
+      expect(await getSuggestedActions()).toEqual(["Show all my tasks", "Create a new task"])
     })
 
     it("should not count completed overdue tasks", async () => {

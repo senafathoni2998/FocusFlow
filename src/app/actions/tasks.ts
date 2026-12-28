@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { ApiError } from "@/lib/apiResponse"
+import * as taskService from "@/lib/services/taskService"
 import { z } from "zod"
 import {
   TASK_STATUSES,
@@ -12,7 +14,7 @@ import {
   ORDER_STEP,
 } from "@/lib/taskConstants"
 import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
-import { normalizeTagName } from "@/lib/tags"
+import { userClock } from "@/lib/userClock"
 import { startOfDay } from "date-fns"
 
 /**
@@ -44,59 +46,6 @@ function parseDateInput(input?: string | null): Date | null {
   }
   const d = new Date(input)
   return isNaN(d.getTime()) ? null : d
-}
-
-/**
- * Build the nested TaskTag create input from a list of tag names (deduped,
- * trimmed). Each tag is connected if it already exists for the user (by the
- * unique userId+name), otherwise created.
- */
-const MAX_TAG_LEN = 50
-const MAX_TAGS_PER_TASK = 50
-
-function tagCreateInput(tagNames: string[] | undefined, userId: string) {
-  const names = Array.from(
-    new Set(
-      (tagNames ?? [])
-        // normalizeTagName also strips commas — the web forms and the ?tags= filter
-        // are comma-delimited, so a name containing one gets split into two tags on
-        // the next save and detaches from the task.
-        .map((t) => normalizeTagName(t))
-        .filter((t) => t.length > 0 && t.length <= MAX_TAG_LEN)
-    )
-  ).slice(0, MAX_TAGS_PER_TASK)
-  return names.map((name) => ({
-    tag: {
-      connectOrCreate: {
-        where: { userId_name: { userId, name } },
-        create: { name, userId },
-      },
-    },
-  }))
-}
-
-/**
- * Build nested Reminder create input from a list of ISO instants. Callers must
- * include the zone ("…Z"): a bare "YYYY-MM-DDTHH:mm" would be read in THIS
- * process's zone, which is not the user's: see withDraft in TaskReminderFields.
- * Invalid values are dropped and the set is deduped + capped.
- */
-const MAX_REMINDERS_PER_TASK = 20
-
-function reminderCreateInput(reminders: string[] | undefined, userId: string) {
-  // Parse, drop invalid, dedupe by the resolved instant (not the raw string), and
-  // stop at the cap — bounded work even if the (schema-capped) array is large.
-  const seen = new Set<number>()
-  const out: { triggerAt: Date; userId: string }[] = []
-  for (const s of reminders ?? []) {
-    const d = new Date(s)
-    const t = d.getTime()
-    if (isNaN(t) || seen.has(t)) continue
-    seen.add(t)
-    out.push({ triggerAt: d, userId })
-    if (out.length >= MAX_REMINDERS_PER_TASK) break
-  }
-  return out
 }
 
 /**
@@ -207,8 +156,8 @@ export async function createTask(data: {
       _max: { order: true },
     })
     const nextOrder = (maxOrder._max.order ?? 0) + 10
-    const tagInput = tagCreateInput(validated.tags, session.user.id)
-    const reminderInput = reminderCreateInput(validated.reminders, session.user.id)
+    const tagInput = taskService.tagCreateInput(validated.tags, session.user.id)
+    const reminderInput = taskService.reminderCreateInput(validated.reminders, session.user.id)
 
     // Create the recurrence rule up front (if any) and link it by scalar id, so
     // the Task create stays in Prisma's "unchecked" (scalar FK) form.
@@ -259,7 +208,7 @@ export async function createTask(data: {
     if (error instanceof z.ZodError) {
       return { error: "Invalid input", details: error.errors }
     }
-    return { error: "Failed to create task" }
+    return { error: error instanceof ApiError ? error.message : "Failed to create task" }
   }
 }
 
@@ -413,7 +362,7 @@ export async function updateTask(
       // Replace the full tag set: clear existing joins, then connect/create.
       updateData.tags = {
         deleteMany: {},
-        create: tagCreateInput(data.tags, session.user.id),
+        create: taskService.tagCreateInput(data.tags, session.user.id),
       }
     }
 
@@ -421,7 +370,7 @@ export async function updateTask(
       // Diff instead of replace: keep reminders whose instant is unchanged (so a
       // delivered reminder's dispatchedAt survives an unrelated task edit), delete
       // the ones that were removed, and create only the genuinely new instants.
-      const incoming = reminderCreateInput(data.reminders, session.user.id)
+      const incoming = taskService.reminderCreateInput(data.reminders, session.user.id)
       const incomingTimes = new Set(incoming.map((r) => r.triggerAt.getTime()))
       const existing = (existingTask.reminders ?? []) as { id: string; triggerAt: Date }[]
       const existingTimes = new Set(existing.map((r) => new Date(r.triggerAt).getTime()))
@@ -441,47 +390,36 @@ export async function updateTask(
     // Recurrence handled via scalar recurrenceId + separate rule queries, so the
     // update stays in the unchecked (scalar FK) form alongside listId/tags.
     let ruleToDelete: string | null = null
-    if (data.recurrence !== undefined) {
-      if (isRecurrenceFreq(data.recurrence)) {
-        // Anchor to the task's (possibly just-changed) due/start date so
-        // monthly/yearly rolls don't drift.
-        const newDue = data.dueDate !== undefined ? updateData.dueDate : existingTask.dueDate
-        const newStart = data.startDate !== undefined ? updateData.startDate : existingTask.startDate
-        const anchorDate = newDue ?? newStart ?? null
-        if (existingTask.recurrenceId) {
-          // Re-anchor AND restart the occurrence count when the schedule actually
-          // changes — either the frequency or the anchoring due/start date. Keeping
-          // the old completedCount after a re-anchor would make computeNextOccurrence
-          // (which uses anchor + interval*(completedCount+1)) jump far into the
-          // future. A no-op save (the edit form resends recurrence + dates
-          // unchanged) must leave both the anchor and the count alone.
-          const oldAnchor = existingTask.dueDate ?? existingTask.startDate ?? null
-          const freqChanged = existingTask.recurrence?.freq !== data.recurrence
-          const anchorChanged =
-            (anchorDate?.getTime() ?? null) !== (oldAnchor?.getTime() ?? null)
+    // Also when only the date was changed: the rule goes by it.
+    const freq = data.recurrence === undefined ? existingTask.recurrence?.freq : data.recurrence
+    if (isRecurrenceFreq(freq)) {
+      // Anchor to the task's (possibly just-changed) due/start date so
+      // monthly/yearly rolls don't drift.
+      const { dueDate, startDate } = { ...existingTask, ...updateData }
+      const anchorDate = dueDate ?? startDate ?? null
+      if (existingTask.recurrenceId) {
+        // Re-anchor AND restart the occurrence count when the schedule actually
+        // changes — either the frequency or the anchoring due/start date. Keeping
+        // the old completedCount after a re-anchor would make computeNextOccurrence
+        // (which uses anchor + interval*(completedCount+1)) jump far into the
+        // future. A no-op save (the edit form resends recurrence + dates
+        // unchanged) must leave both the anchor and the count alone.
+        const oldAnchor = existingTask.dueDate ?? existingTask.startDate
+        if (existingTask.recurrence?.freq !== freq || anchorDate?.getTime() !== oldAnchor?.getTime()) {
           await prisma.recurrenceRule.update({
             where: { id: existingTask.recurrenceId },
-            data:
-              freqChanged || anchorChanged
-                ? { freq: data.recurrence, anchorDate, completedCount: 0 }
-                : { freq: data.recurrence },
+            data: { freq, anchorDate, completedCount: 0 },
           })
-        } else {
-          const rule = await prisma.recurrenceRule.create({
-            data: {
-              freq: data.recurrence,
-              interval: 1,
-              anchorMode: "due",
-              anchorDate,
-              userId: session.user.id,
-            },
-          })
-          updateData.recurrenceId = rule.id
         }
-      } else if (existingTask.recurrenceId) {
-        updateData.recurrenceId = null
-        ruleToDelete = existingTask.recurrenceId
+      } else {
+        const rule = await prisma.recurrenceRule.create({
+          data: { freq, interval: 1, anchorMode: "due", anchorDate, userId: session.user.id },
+        })
+        updateData.recurrenceId = rule.id
       }
+    } else if (existingTask.recurrenceId && data.recurrence !== undefined) {
+      updateData.recurrenceId = null
+      ruleToDelete = existingTask.recurrenceId
     }
 
     const task = await prisma.task.update({
@@ -499,7 +437,7 @@ export async function updateTask(
 
     return { success: true, task }
   } catch (error) {
-    return { error: "Failed to update task" }
+    return { error: error instanceof ApiError ? error.message : "Failed to update task" }
   }
 }
 
@@ -511,25 +449,7 @@ export async function deleteTask(id: string) {
   }
 
   try {
-    // Verify task ownership
-    const existingTask = await prisma.task.findFirst({
-      where: { id, userId: session.user.id },
-    })
-
-    if (!existingTask) {
-      return { error: "Task not found" }
-    }
-
-    await prisma.task.delete({
-      where: { id },
-    })
-
-    // Clean up the (now orphaned) recurrence rule, if any.
-    if (existingTask.recurrenceId) {
-      await prisma.recurrenceRule
-        .delete({ where: { id: existingTask.recurrenceId } })
-        .catch(() => {})
-    }
+    await taskService.deleteTask(session.user.id, id)
 
     revalidatePath("/tasks")
     revalidatePath("/dashboard")
@@ -537,7 +457,7 @@ export async function deleteTask(id: string) {
 
     return { success: true }
   } catch (error) {
-    return { error: "Failed to delete task" }
+    return { error: error instanceof ApiError ? error.message : "Failed to delete task" }
   }
 }
 
@@ -564,10 +484,9 @@ export async function completeTask(id: string) {
     }
 
     if (task.recurrence) {
+      const today = startOfDay((await userClock()).now)
       const anchor =
-        task.recurrence.anchorMode === "completion"
-          ? startOfDay(new Date())
-          : task.dueDate ?? task.startDate ?? startOfDay(new Date())
+        task.recurrence.anchorMode === "completion" ? today : task.dueDate ?? task.startDate ?? today
       const next = computeNextOccurrence(task.recurrence, anchor)
 
       if (next) {
@@ -592,6 +511,11 @@ export async function completeTask(id: string) {
           prisma.recurrenceRule.update({
             where: { id: task.recurrence.id },
             data: { completedCount: { increment: 1 } },
+          }),
+          // Its steps are to be done again, too.
+          prisma.task.updateMany({
+            where: { parentTaskId: id, status: "completed" },
+            data: { status: "todo", completedAt: null },
           }),
           ...reminderMoves.map((r) =>
             prisma.reminder.update({
@@ -802,6 +726,13 @@ export async function reorderTask(data: {
 
     if (!existingTask) {
       return { error: "Task not found" }
+    }
+
+    // Dropping it in Completed finishes it, see renumberTasks. If that rolled it
+    // forward, it is back in To Do, where this position means nothing.
+    if (data.newStatus === "completed" && existingTask.status !== "completed") {
+      const completed = await completeTask(data.id)
+      if (completed.error || completed.recurred) return completed
     }
 
     // Update the task with new status and order. Keep completedAt in sync when

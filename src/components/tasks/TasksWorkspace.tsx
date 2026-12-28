@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import type { Task, ListSummary, TagSummary, SavedFilterSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
@@ -13,7 +13,10 @@ import { type DateHorizon, isDateHorizon } from "@/lib/dateHorizon"
 import { canonicalizeQuery } from "@/lib/savedFilters"
 import { isTerminalStatus } from "@/lib/taskConstants"
 import { useTaskUpdates } from "@/hooks/useTaskUpdates"
-import { reorderTask, renumberTasks, completeTask } from "@/app/actions/tasks"
+import { useAheadOfServer } from "@/hooks/useAheadOfServer"
+import { useToday } from "@/hooks/useToday"
+import { answered } from "@/lib/answered"
+import { reorderTask, renumberTasks } from "@/app/actions/tasks"
 import { createList, deleteList } from "@/app/actions/lists"
 import { createSavedFilter, deleteSavedFilter } from "@/app/actions/savedFilters"
 import { deleteTag } from "@/app/actions/tags"
@@ -26,6 +29,8 @@ import SmartListSidebar from "./SmartListSidebar"
 import FilterBar, { type ViewMode } from "./FilterBar"
 import CreateTaskForm from "./CreateTaskForm"
 import QuickAddBar from "./QuickAddBar"
+import { rolling } from "./rolling"
+import Modal from "@/components/ui/Modal"
 
 const SORT_KEYS: SortKey[] = ["manual", "due", "priority", "title"]
 
@@ -46,7 +51,8 @@ const toYMD = (d?: Date | null): string | null =>
 
 /** Derive the full filter + view state from the URL search params. */
 function parseState(sp: URLSearchParams): { filters: TaskFilters; view: ViewMode } {
-  const horizonParam = sp.get("horizon")
+  // Older versions of the Android app save views under their own name for this one.
+  const horizonParam = sp.get("horizon") === "next7" ? "next7days" : sp.get("horizon")
   const horizon: DateHorizon = isDateHorizon(horizonParam) ? horizonParam : "all"
   const statuses = (sp.get("status") ?? "").split(",").filter(Boolean)
   const priorities = (sp.get("priority") ?? "").split(",").filter(Boolean)
@@ -92,15 +98,12 @@ export default function TasksWorkspace({
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  const [localTasks, setLocalTasks] = useState<Task[]>(tasks)
-  const [now, setNow] = useState<Date | null>(null)
+  const [localTasks, setLocalTasks, settle] = useAheadOfServer(tasks)
+  // Client-only "now" so SSR stays deterministic (see `visible` below).
+  const today = useToday()
+  const now = useMemo(() => (today ? new Date() : null), [today])
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
-
-  // Client-only "now" so SSR stays deterministic (see `visible` below).
-  useEffect(() => setNow(new Date()), [])
-  // Keep optimistic state in sync with fresh server data.
-  useEffect(() => setLocalTasks(tasks), [tasks])
 
   useTaskUpdates(() => {
     setIsRefreshing(true)
@@ -224,47 +227,39 @@ export default function TasksWorkspace({
 
   const handleCreateList = useCallback(
     (name: string) => {
-      createList({ name }).then((res) => {
-        if (res && "success" in res) router.refresh()
-      })
+      settle(createList({ name }))
     },
-    [router]
+    [settle]
   )
 
   const handleDeleteList = useCallback(
     (id: string) => {
       if (!window.confirm("Delete this list? Its tasks move to the Inbox.")) return
-      deleteList(id).then((res) => {
-        if (res && "success" in res) {
-          if (filters.listId === id) setParam({ list: null })
-          router.refresh()
-        }
+      settle(deleteList(id)).then((gone) => {
+        if (gone && filters.listId === id) setParam({ list: null })
       })
     },
-    [router, filters.listId, setParam]
+    [settle, filters.listId, setParam]
   )
 
   const handleDeleteTag = useCallback(
     (id: string) => {
       if (!window.confirm("Delete this tag? It will be removed from all tasks.")) return
-      deleteTag(id).then((res) => {
-        if (res && "success" in res) {
-          if (filters.tags.includes(id)) {
-            setParam({ tags: filters.tags.filter((t) => t !== id).join(",") || null })
-          }
-          router.refresh()
+      settle(deleteTag(id)).then((gone) => {
+        if (gone && filters.tags.includes(id)) {
+          setParam({ tags: filters.tags.filter((t) => t !== id).join(",") || null })
         }
       })
     },
-    [router, filters.tags, setParam]
+    [settle, filters.tags, setParam]
   )
 
   // Save the current view under a name. Returns the action result so the sidebar
   // can surface a duplicate-name error inline.
   const handleSaveFilter = useCallback(
     async (name: string) => {
-      const res = await createSavedFilter({ name, query: currentQuery })
-      if (res && "success" in res) router.refresh()
+      const res = await answered(createSavedFilter({ name, query: currentQuery }))
+      if ("success" in res) router.refresh()
       return res
     },
     [currentQuery, router]
@@ -280,15 +275,28 @@ export default function TasksWorkspace({
   const handleDeleteFilter = useCallback(
     (id: string) => {
       if (!window.confirm("Delete this saved view?")) return
-      deleteSavedFilter(id).then((res) => {
-        if (res && "success" in res) router.refresh()
-      })
+      settle(deleteSavedFilter(id))
     },
-    [router]
+    [settle]
+  )
+
+  /** See the move of a card through that is already in the rows. */
+  const settleMove = useCallback(
+    async (id: string, status: string, change: Parameters<typeof settle>[0]) => {
+      const completed = status === "completed"
+      const rolls = completed && localTasks.some((t) => t.id === id && t.recurrence)
+      if (rolls) rolling.add(id)
+      // Completing may have rolled a recurring task forward, and only the server
+      // knows to which date.
+      await settle(change, { refresh: completed })
+      if (rolls) rolling.delete(id) // no other move of it can say that it is through
+    },
+    [settle, localTasks]
   )
 
   const handleReorder = useCallback(
     (id: string, newStatus: string, newOrder: number) => {
+      if (rolling.has(id)) return
       // Optimistic: update the task in place; views re-derive from localTasks.
       setLocalTasks((prev) =>
         prev.map((t) =>
@@ -302,20 +310,9 @@ export default function TasksWorkspace({
             : t
         )
       )
-      if (newStatus === "completed") {
-        // Route completion through completeTask so a recurring task rolls forward
-        // (the refresh reconciles the optimistic "completed" back to its next
-        // occurrence).
-        completeTask(id).then(() => router.refresh())
-        return
-      }
-      reorderTask({ id, newStatus, newOrder }).then((res) => {
-        // Resync from the server if the persist failed, so optimistic state
-        // doesn't drift.
-        if (res && "error" in res && res.error) router.refresh()
-      })
+      settleMove(id, newStatus, reorderTask({ id, newStatus, newOrder }))
     },
-    [router]
+    [setLocalTasks, settleMove]
   )
 
   /**
@@ -325,6 +322,7 @@ export default function TasksWorkspace({
    */
   const handleRenumber = useCallback(
     (status: string, orderedIds: string[], movedId: string) => {
+      if (rolling.has(movedId)) return
       const positionById = new Map(orderedIds.map((id, i) => [id, i * 10]))
       setLocalTasks((prev) =>
         prev.map((t) =>
@@ -338,13 +336,9 @@ export default function TasksWorkspace({
             : t
         )
       )
-      renumberTasks(status, orderedIds, movedId).then((res) => {
-        // Completing may have rolled a recurring task forward, and only the
-        // server knows to which date.
-        if (status === "completed" || (res && "error" in res && res.error)) router.refresh()
-      })
+      settleMove(movedId, status, renumberTasks(status, orderedIds, movedId))
     },
-    [router]
+    [setLocalTasks, settleMove]
   )
 
   const handleUpdate = useCallback(() => {
@@ -446,17 +440,15 @@ export default function TasksWorkspace({
       </div>
 
       {showCreate && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Create New Task</h2>
-            <CreateTaskForm
-              onClose={() => setShowCreate(false)}
-              lists={lists}
-              goals={goals}
-              defaultListId={typeof filters.listId === "string" ? filters.listId : ""}
-            />
-          </div>
-        </div>
+        <Modal label="Create new task" onClose={() => setShowCreate(false)} className="max-w-lg p-6">
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">Create New Task</h2>
+          <CreateTaskForm
+            onClose={() => setShowCreate(false)}
+            lists={lists}
+            goals={goals}
+            defaultListId={typeof filters.listId === "string" ? filters.listId : ""}
+          />
+        </Modal>
       )}
     </div>
   )

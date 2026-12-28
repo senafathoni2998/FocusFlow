@@ -24,6 +24,7 @@ jest.mock("@/lib/prisma", () => ({
       update: jest.fn(),
       delete: jest.fn(),
       findMany: jest.fn(),
+      updateMany: jest.fn(),
       aggregate: jest.fn(),
     },
     recurrenceRule: {
@@ -34,6 +35,7 @@ jest.mock("@/lib/prisma", () => ({
     list: { findFirst: jest.fn() },
     goal: { findFirst: jest.fn() },
     focusSession: { findMany: jest.fn() },
+    tombstone: { upsert: jest.fn() },
     $transaction: jest.fn(),
   },
 }))
@@ -53,6 +55,10 @@ import { auth } from "@/lib/auth"
 const mockPrisma = prisma as jest.Mocked<typeof prisma>
 const mockAuth = auth as jest.MockedFunction<typeof auth>
 const mockRevalidatePath = revalidatePath as jest.MockedFunction<typeof revalidatePath>
+
+/** So many different reminders. */
+const days = (n: number) =>
+  Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 6, 1 + i)).toISOString())
 
 describe("Task Actions", () => {
   const mockUser = { id: "user-123", email: "test@example.com", name: "Test User" }
@@ -293,6 +299,29 @@ describe("Task Actions", () => {
       expect((mockPrisma.task.create as jest.Mock).mock.calls[0][0].data.reminders).toBeUndefined()
     })
 
+    it("says so when a tag is too long, and saves nothing", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      expect(await createTask({ title: "T", tags: ["work", "x".repeat(51)], recurrence: "daily" })).toEqual({
+        error: "A tag can have at most 50 characters.",
+      })
+      expect(mockPrisma.task.create).not.toHaveBeenCalled()
+      expect(mockPrisma.recurrenceRule.create).not.toHaveBeenCalled()
+    })
+
+    it("says so when there are more reminders than a task can have", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.task.create.mockResolvedValue({ id: "task-1" } as any)
+      expect(await createTask({ title: "T", reminders: days(21), recurrence: "daily" })).toEqual({
+        error: "A task can have at most 20 reminders.",
+      })
+      expect(mockPrisma.task.create).not.toHaveBeenCalled()
+      expect(mockPrisma.recurrenceRule.create).not.toHaveBeenCalled()
+
+      // The same time twice is one reminder.
+      await createTask({ title: "T", reminders: [...days(20), days(1)[0]] })
+      expect((mockPrisma.task.create as jest.Mock).mock.calls[0][0].data.reminders.create).toHaveLength(20)
+    })
+
     it("dedupes reminders that resolve to the same instant", async () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.task.create.mockResolvedValue({ id: "task-1" } as any)
@@ -326,6 +355,24 @@ describe("Task Actions", () => {
       const result = await updateTask("task-1", { title: "Updated" })
 
       expect(result).toEqual({ error: "Unauthorized" })
+    })
+
+    it("says so when there are more reminders than a task can have, and leaves those it has", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({ id: "task-1", reminders: [] })
+      expect(await updateTask("task-1", { reminders: days(21) })).toEqual({
+        error: "A task can have at most 20 reminders.",
+      })
+      expect(mockPrisma.task.update).not.toHaveBeenCalled()
+    })
+
+    it("says so when a tag is too long, and leaves those the task has", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({ id: "task-1", reminders: [] })
+      expect(await updateTask("task-1", { tags: ["work", "x".repeat(51)] })).toEqual({
+        error: "A tag can have at most 50 characters.",
+      })
+      expect(mockPrisma.task.update).not.toHaveBeenCalled()
     })
 
     it("diffs reminders: creates only new instants, leaving unchanged ones alone", async () => {
@@ -606,23 +653,47 @@ describe("Task Actions", () => {
       })
     })
 
-    it("does NOT reset the anchor on a no-op recurrence save", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
-        id: "task-1",
-        userId: "user-123",
-        dueDate: new Date(2026, 3, 30),
-        recurrenceId: "r1",
-        recurrence: { freq: "monthly" },
+    describe("a repeating task that is on its April 30th", () => {
+      beforeEach(() => {
+        mockAuth.mockResolvedValue(mockSession)
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
+          id: "task-1",
+          userId: "user-123",
+          dueDate: new Date(2026, 3, 30),
+          recurrenceId: "r1",
+          recurrence: { freq: "monthly" }, // since January 31st, says its anchor
+        })
+        mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
       })
-      mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
 
-      await updateTask("task-1", { recurrence: "monthly" })
+      it("repeats from its new date when only that is changed", async () => {
+        // As by dragging it in the calendar. It went back to the old day of the month.
+        await updateTask("task-1", { dueDate: "2026-04-15" })
+        expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
+          where: { id: "r1" },
+          data: { freq: "monthly", anchorDate: new Date(2026, 3, 15), completedCount: 0 },
+        })
+      })
 
-      // Same freq -> update touches only freq, leaving the original anchor intact.
-      expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
-        where: { id: "r1" },
-        data: { freq: "monthly" },
+      it.each([
+        ["saved as it was", { dueDate: "2026-04-30", recurrence: "monthly" }],
+        ["given another title", { title: "Pay the rent" }],
+        ["given a date that is none", { dueDate: "soon" }],
+      ])("keeps its schedule when it is %s", async (_, data) => {
+        await updateTask("task-1", data)
+        expect(mockPrisma.recurrenceRule.update).not.toHaveBeenCalled()
+        expect(mockPrisma.recurrenceRule.delete).not.toHaveBeenCalled()
+      })
+
+      it("keeps a rule this version does not know, unless told to stop", async () => {
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({
+          id: "task-1", recurrenceId: "r1", recurrence: { freq: "lunar" },
+        })
+        await updateTask("task-1", { title: "Pay the rent" })
+        expect(mockPrisma.recurrenceRule.delete).not.toHaveBeenCalled()
+
+        await updateTask("task-1", { recurrence: "none" })
+        expect(mockPrisma.recurrenceRule.delete).toHaveBeenCalledWith({ where: { id: "r1" } })
       })
     })
 
@@ -704,6 +775,10 @@ describe("Task Actions", () => {
   })
 
   describe("deleteTask", () => {
+    beforeEach(() => {
+      mockPrisma.task.findMany.mockResolvedValue([]) // no subtasks
+    })
+
     it("should return unauthorized when no session exists", async () => {
       mockAuth.mockResolvedValue(null)
 
@@ -1066,6 +1141,57 @@ describe("Task Actions", () => {
       expect(result).toEqual({ error: "Invalid order" })
       expect(mockPrisma.task.update).not.toHaveBeenCalled()
     })
+
+    describe("in the Completed column", () => {
+      const doneAt = new Date(2026, 6, 1)
+      const recurrence = {
+        id: "r1", freq: "daily", interval: 1, anchorMode: "due",
+        completedCount: 0, count: null, until: null, byWeekday: [],
+      }
+      const drop = async (task: object) => {
+        mockAuth.mockResolvedValue(mockSession)
+        ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue({ id: "a", reminders: [], ...task })
+        const result = await reorderTask({ id: "a", newStatus: "completed", newOrder: 15 })
+        const written = (mockPrisma.task.update as jest.Mock).mock.calls.map(([arg]) => arg.data)
+        return { result, written }
+      }
+
+      it("keeps the place a finished task is moved to", async () => {
+        const { result, written } = await drop({ status: "completed", completedAt: doneAt })
+        expect(result).toMatchObject({ success: true })
+        expect(written).toEqual([{ status: "completed", order: 15, completedAt: doneAt }])
+      })
+
+      it("does not start a finished repeating task again when it is only moved", async () => {
+        const { written } = await drop({ status: "completed", completedAt: doneAt, recurrence })
+        expect(written).toEqual([{ status: "completed", order: 15, completedAt: doneAt }])
+      })
+
+      it("finishes a task that is dropped there, at that place", async () => {
+        const { written } = await drop({ status: "todo", completedAt: null, recurrence: null })
+        expect(written).toEqual([
+          { status: "completed", completedAt: expect.any(Date) },
+          { status: "completed", order: 15, completedAt: expect.any(Date) },
+        ])
+      })
+
+      it("rolls a repeating task forward, with no place in a column it is not in", async () => {
+        const { result, written } = await drop({
+          status: "todo", completedAt: null, dueDate: new Date(2026, 6, 15), startDate: null, recurrence,
+        })
+        expect(result).toEqual({ success: true, recurred: true })
+        expect(written).toEqual([
+          { dueDate: new Date(2026, 6, 16), startDate: null, status: "todo", completedAt: null },
+        ])
+      })
+
+      it("says so when finishing it fails", async () => {
+        ;(mockPrisma.task.update as jest.Mock).mockRejectedValueOnce(new Error("db down"))
+        const { result, written } = await drop({ status: "todo", completedAt: null, recurrence: null })
+        expect(result).toEqual({ error: "Failed to complete task" })
+        expect(written).toHaveLength(1)
+      })
+    })
   })
 
   describe("renumberTasks", () => {
@@ -1322,6 +1448,11 @@ describe("Task Actions", () => {
       expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
         data: { completedCount: { increment: 1 } },
+      })
+      // Its steps are to be done again, too.
+      expect(mockPrisma.task.updateMany).toHaveBeenCalledWith({
+        where: { parentTaskId: "task-1", status: "completed" },
+        data: { status: "todo", completedAt: null },
       })
       expect(res).toEqual({ success: true, recurred: true })
     })

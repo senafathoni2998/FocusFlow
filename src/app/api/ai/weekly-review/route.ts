@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { generateWeeklyReview } from "@/lib/weeklyReview"
+import { userClock } from "@/lib/userClock"
 import { startOfDay, endOfDay, subDays } from "date-fns"
 
 // GET /api/ai/weekly-review — a rolling last-7-days review: deterministic stats +
@@ -14,17 +15,21 @@ export async function GET() {
 
   try {
     const uid = session.user.id
-    const now = new Date()
-    const end = endOfDay(now)
-    const start = startOfDay(subDays(now, 6)) // today + the 6 days before = 7 days
+    const clock = await userClock()
+    const lastDay = endOfDay(clock.now)
+    const firstDay = startOfDay(subDays(clock.now, 6)) // today + the 6 days before = 7 days
+    const start = clock.momentOf(firstDay)
+    const end = clock.momentOf(lastDay)
 
     // Habit check-ins are stored at UTC-midnight of the LOCAL calendar day, so we
     // must filter them by UTC calendar-day bounds (not the local-day instants used
     // for real-instant fields like completedAt/startTime) — otherwise the oldest
     // window day is dropped for users west of UTC. Mirrors habitStats/goalStats.
-    const habitStart = new Date(Date.UTC(start.getFullYear(), start.getMonth(), start.getDate()))
+    const habitStart = new Date(
+      Date.UTC(firstDay.getFullYear(), firstDay.getMonth(), firstDay.getDate()),
+    )
     const habitEnd = new Date(
-      Date.UTC(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59, 999),
+      Date.UTC(lastDay.getFullYear(), lastDay.getMonth(), lastDay.getDate(), 23, 59, 59, 999),
     )
 
     const [completedCount, completedTasks, pendingTasks, sessions, habits, goals, user] =

@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation"
 import type { Goal } from "@/types/goal"
 import { adjustGoalProgress, setGoalStatus, deleteGoal, getArchivedGoals } from "@/app/actions/goals"
 import { goalPercent } from "@/lib/goalStats"
+import { useAheadOfServer } from "@/hooks/useAheadOfServer"
+import { answered } from "@/lib/answered"
 import GoalCard from "./GoalCard"
 import GoalForm from "./GoalForm"
 import GoalDetail from "./GoalDetail"
+import Modal from "@/components/ui/Modal"
 
 const clampAdjust = (goal: Goal, delta: number): Partial<Goal> => {
   if (goal.progressType === "numeric") {
@@ -18,15 +21,15 @@ const clampAdjust = (goal: Goal, delta: number): Partial<Goal> => {
 
 export default function GoalBoard({ goals }: { goals: Goal[] }) {
   const router = useRouter()
-  const [localGoals, setLocalGoals] = useState<Goal[]>(goals)
+  const [localGoals, setLocalGoals, settle] = useAheadOfServer(goals)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Goal | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [archivedGoals, setArchivedGoals] = useState<Goal[]>([])
+  /** What is said in place of the archive, while there is none to show. */
+  const [archiveNote, setArchiveNote] = useState("Loading…")
   const [detailGoal, setDetailGoal] = useState<Goal | null>(null)
-
-  useEffect(() => setLocalGoals(goals), [goals])
 
   // Keep an open detail panel's goal in sync with fresh server data so its header
   // progress updates live; if the goal has left the active list (archived/deleted
@@ -42,8 +45,10 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
   useEffect(() => {
     if (!showArchived) return
     let cancelled = false
-    getArchivedGoals().then((g) => {
-      if (!cancelled) setArchivedGoals(g as Goal[])
+    answered(getArchivedGoals()).then((g) => {
+      if (cancelled) return
+      if (Array.isArray(g)) setArchivedGoals(g as Goal[])
+      setArchiveNote("error" in g ? g.error : "No archived goals.")
     })
     return () => {
       cancelled = true
@@ -54,12 +59,9 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
     (goalId: string, delta: number) => {
       setLocalGoals((prev) => prev.map((g) => (g.id === goalId ? { ...g, ...clampAdjust(g, delta) } : g)))
       setBusyId(goalId)
-      adjustGoalProgress(goalId, delta)
-        .then(() => router.refresh())
-        .catch(() => router.refresh())
-        .finally(() => setBusyId(null))
+      settle(adjustGoalProgress(goalId, delta)).then(() => setBusyId(null))
     },
-    [router]
+    [setLocalGoals, settle]
   )
 
   const handleSetStatus = useCallback(
@@ -71,44 +73,40 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
           : prev.map((g) => (g.id === goalId ? { ...g, status } : g))
       )
       setBusyId(goalId)
-      setGoalStatus(goalId, status)
-        .then(() => router.refresh())
-        .catch(() => router.refresh())
-        .finally(() => setBusyId(null))
+      settle(setGoalStatus(goalId, status)).then(() => setBusyId(null))
     },
-    [router]
+    [setLocalGoals, settle]
   )
 
   const handleDelete = useCallback(
     (id: string) => {
       if (!window.confirm("Delete this goal?")) return
       setLocalGoals((prev) => prev.filter((g) => g.id !== id))
-      deleteGoal(id)
-        .then(() => router.refresh())
-        .catch(() => router.refresh())
+      settle(deleteGoal(id))
     },
-    [router]
+    [setLocalGoals, settle]
+  )
+
+  /** Take a goal off the archived list, as soon as the server has. */
+  const leaveArchive = useCallback(
+    async (id: string, change: Promise<{ error?: string }>) => {
+      setBusyId(id)
+      if (await settle(change)) setArchivedGoals((prev) => prev.filter((g) => g.id !== id))
+      setBusyId(null)
+    },
+    [settle]
   )
 
   const handleRestore = useCallback(
-    (id: string) => {
-      setArchivedGoals((prev) => prev.filter((g) => g.id !== id))
-      setGoalStatus(id, "active")
-        .then(() => router.refresh())
-        .catch(() => router.refresh())
-    },
-    [router]
+    (id: string) => leaveArchive(id, setGoalStatus(id, "active")),
+    [leaveArchive]
   )
 
   const handleDeleteArchived = useCallback(
     (id: string) => {
-      if (!window.confirm("Delete this goal?")) return
-      setArchivedGoals((prev) => prev.filter((g) => g.id !== id))
-      deleteGoal(id)
-        .then(() => router.refresh())
-        .catch(() => router.refresh())
+      if (window.confirm("Delete this goal?")) leaveArchive(id, deleteGoal(id))
     },
-    [router]
+    [leaveArchive]
   )
 
   const active = localGoals.filter((g) => g.status !== "achieved")
@@ -173,7 +171,7 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
 
         {showArchived &&
           (archivedGoals.length === 0 ? (
-            <p className="text-sm text-gray-400 mt-2">No archived goals.</p>
+            <p className="text-sm text-gray-400 mt-2">{archiveNote}</p>
           ) : (
             <div className="mt-2 space-y-2">
               {archivedGoals.map((g) => (
@@ -191,14 +189,16 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
                   <button
                     type="button"
                     onClick={() => handleRestore(g.id)}
-                    className="text-sm text-primary-600 hover:text-primary-800"
+                    disabled={busyId === g.id}
+                    className="text-sm text-primary-600 hover:text-primary-800 disabled:opacity-50"
                   >
                     Restore
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteArchived(g.id)}
-                    className="text-sm text-danger-600 hover:text-danger-800"
+                    disabled={busyId === g.id}
+                    className="text-sm text-danger-600 hover:text-danger-800 disabled:opacity-50"
                   >
                     Delete
                   </button>
@@ -209,16 +209,18 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
       </div>
 
       {showForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">{editing ? "Edit Goal" : "New Goal"}</h2>
-            <GoalForm
-              goal={editing ?? undefined}
-              onClose={() => setShowForm(false)}
-              onSaved={() => router.refresh()}
-            />
-          </div>
-        </div>
+        <Modal
+          label={editing ? "Edit goal" : "New goal"}
+          onClose={() => setShowForm(false)}
+          className="max-w-md p-6"
+        >
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">{editing ? "Edit Goal" : "New Goal"}</h2>
+          <GoalForm
+            goal={editing ?? undefined}
+            onClose={() => setShowForm(false)}
+            onSaved={() => router.refresh()}
+          />
+        </Modal>
       )}
 
       {detailGoal && (

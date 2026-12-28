@@ -14,9 +14,11 @@ import { redirect } from "next/navigation"
 import { render } from "@testing-library/react"
 import TimerPage from "@/app/timer/page"
 
-// Mock next/navigation
+// Mock next/navigation. Like the real one, redirect() does not return.
 jest.mock("next/navigation", () => ({
-  redirect: jest.fn(),
+  redirect: jest.fn(() => {
+    throw new Error("NEXT_REDIRECT")
+  }),
 }))
 
 // Mock @/lib/auth
@@ -59,7 +61,7 @@ describe("Timer Page", () => {
     it("should redirect to signin when session is null", async () => {
       mockAuth.mockResolvedValue(null)
 
-      await TimerPage()
+      await expect(TimerPage()).rejects.toThrow("NEXT_REDIRECT")
 
       expect(mockRedirect).toHaveBeenCalledWith("/auth/signin")
     })
@@ -67,7 +69,7 @@ describe("Timer Page", () => {
     it("should redirect to signin when session exists but user is null", async () => {
       mockAuth.mockResolvedValue({ user: null } as any)
 
-      await TimerPage()
+      await expect(TimerPage()).rejects.toThrow("NEXT_REDIRECT")
 
       expect(mockRedirect).toHaveBeenCalledWith("/auth/signin")
     })
@@ -75,7 +77,7 @@ describe("Timer Page", () => {
     it("should redirect to signin when session.user is undefined", async () => {
       mockAuth.mockResolvedValue({} as any)
 
-      await TimerPage()
+      await expect(TimerPage()).rejects.toThrow("NEXT_REDIRECT")
 
       expect(mockRedirect).toHaveBeenCalledWith("/auth/signin")
     })
@@ -205,9 +207,8 @@ describe("Timer Page", () => {
     it("should call redirect when not authenticated", async () => {
       mockAuth.mockResolvedValue(null)
 
-      await TimerPage()
+      await expect(TimerPage()).rejects.toThrow("NEXT_REDIRECT")
 
-      // Should call redirect (note: in test, redirect doesn't actually throw)
       expect(mockRedirect).toHaveBeenCalledWith("/auth/signin")
     })
   })

@@ -2,14 +2,15 @@ import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { notFound, badRequest } from "@/lib/apiResponse"
 import { satisfiedDayCounts } from "@/lib/habitTotals"
-import { computeHabitStats } from "@/lib/habitStats"
+import { habitStatsAt } from "@/lib/habitStats"
 import type { Habit as HabitShape } from "@/types/habit"
 import { recordTombstone } from "@/lib/tombstones"
+import { userClock } from "@/lib/userClock"
 
 /**
  * Habit CRUD + check-ins for the mobile API — mirrors `src/app/actions/habits.ts`.
  * `getHabits` additionally attaches server-computed `stats` (streaks, this-month
- * rate, today status) via the shared `computeHabitStats`, so the Flutter client
+ * rate, today status) via the shared `habitStatsAt`, so the Flutter client
  * renders progress without re-implementing the timezone-sensitive scoring.
  */
 
@@ -22,7 +23,8 @@ const habitSchema = z.object({
   weeklyTarget: z.number().int().min(1).max(7).optional(),
   goalType: z.enum(["achieve", "amount"]).optional(),
   targetAmount: z.number().positive().max(1000).optional(),
-  unit: z.string().max(20).optional(),
+  // An emptied field: the habit has no unit any more.
+  unit: z.string().max(20).transform((u) => u.trim() || null).optional(),
 })
 
 const checkInSchema = z.object({
@@ -52,9 +54,9 @@ export function touchHabitOnCheckIn(habitId: string, now: Date = new Date()) {
   return prisma.habit.update({ where: { id: habitId }, data: { updatedAt: now } })
 }
 
-/** Parse a yyyy-mm-dd (client local day) to a UTC-midnight Date for @db.Date. */
-function toCheckInDate(dateStr?: string): Date {
-  const now = new Date()
+/** Parse a yyyy-mm-dd (default: today) to a UTC-midnight Date for @db.Date. */
+export async function toCheckInDate(dateStr?: string): Promise<Date> {
+  const { now } = await userClock()
   const m = dateStr ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr) : null
   const [y, mo, d] = m
     ? [Number(m[1]), Number(m[2]), Number(m[3])]
@@ -90,11 +92,12 @@ export async function getHabits(userId: string) {
  */
 export async function withHabitStats<T extends { id: string }>(habits: T[]) {
   const totals = await satisfiedDayCounts(habits as never)
+  const clock = await userClock()
   return habits.map((h) => {
     const { checkIns, ...rest } = h as T & { checkIns?: unknown }
     return {
       ...rest,
-      stats: computeHabitStats({
+      stats: habitStatsAt(clock, {
         ...rest,
         checkIns,
         totalCheckInDays: totals.get(rest.id),
@@ -172,10 +175,10 @@ export async function checkInHabit(userId: string, habitId: string, input: unkno
   const habit = await prisma.habit.findFirst({ where: { id: habitId, userId } })
   if (!habit) throw notFound("Habit not found")
 
-  const date = toCheckInDate(v.date)
+  const date = await toCheckInDate(v.date)
   const delta = v.delta ?? 1
 
-  const maxDate = toCheckInDate()
+  const maxDate = await toCheckInDate()
   maxDate.setUTCDate(maxDate.getUTCDate() + 1)
   if (date > maxDate) throw badRequest("Invalid date")
 
@@ -201,21 +204,6 @@ export async function checkInHabit(userId: string, habitId: string, input: unkno
     where: { id: habitId, userId },
     include: { checkIns: { orderBy: { date: "desc" }, take: 1200 } },
   })
-  // The exact total matters here too: without it, totalDays would differ between
-  // this response and the next list fetch, so the number would visibly jump.
-  const totals = updated ? await satisfiedDayCounts([updated]) : null
-  return {
-    success: true,
-    // Same projection as getHabits: compute from checkIns, then drop them.
-    habit: updated
-      ? (({ checkIns, ...rest }) => ({
-          ...rest,
-          stats: computeHabitStats({
-            ...rest,
-            checkIns,
-            totalCheckInDays: totals?.get(rest.id),
-          } as unknown as HabitShape),
-        }))(updated)
-      : null,
-  }
+  // The same stats as the list, or a number would visibly jump at the next fetch.
+  return { success: true, habit: updated ? (await withHabitStats([updated]))[0] : null }
 }

@@ -11,6 +11,7 @@ import {
 import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
 import { normalizeTagName } from "@/lib/tags"
 import { recordTombstone } from "@/lib/tombstones"
+import { userClock } from "@/lib/userClock"
 
 /**
  * Task domain logic for the mobile API. This mirrors `src/app/actions/tasks.ts`
@@ -44,16 +45,23 @@ function parseDateInput(input?: string | null): Date | null {
 const MAX_TAG_LEN = 50
 const MAX_TAGS_PER_TASK = 50
 
-function tagCreateInput(tagNames: string[] | undefined, userId: string) {
-  const names = Array.from(
-    new Set(
-      (tagNames ?? [])
-        // Comma-stripping mirrors the web action: the task forms and the ?tags=
-        // filter are comma-delimited, so a comma inside a name corrupts both.
-        .map((t) => normalizeTagName(t))
-        .filter((t) => t.length > 0 && t.length <= MAX_TAG_LEN)
-    )
-  ).slice(0, MAX_TAGS_PER_TASK)
+/**
+ * Build the nested TaskTag create input from a list of tag names (deduped,
+ * trimmed). Each tag is connected if the user has it already, otherwise created.
+ * What goes over a limit is refused: a tag that was left out would only be missed
+ * later.
+ */
+export function tagCreateInput(tagNames: string[] | undefined, userId: string) {
+  // normalizeTagName also strips commas: the web forms and the ?tags= filter are
+  // comma-delimited, so a name containing one gets split into two tags on the next
+  // save and detaches from the task.
+  const names = Array.from(new Set((tagNames ?? []).map((t) => normalizeTagName(t)).filter(Boolean)))
+  if (names.some((name) => name.length > MAX_TAG_LEN)) {
+    throw badRequest(`A tag can have at most ${MAX_TAG_LEN} characters.`)
+  }
+  if (names.length > MAX_TAGS_PER_TASK) {
+    throw badRequest(`A task can have at most ${MAX_TAGS_PER_TASK} tags.`)
+  }
   return names.map((name) => ({
     tag: {
       connectOrCreate: {
@@ -66,16 +74,25 @@ function tagCreateInput(tagNames: string[] | undefined, userId: string) {
 
 const MAX_REMINDERS_PER_TASK = 20
 
-function reminderCreateInput(reminders: string[] | undefined, userId: string) {
+/**
+ * Build nested Reminder create input from a list of ISO instants. Callers must
+ * include the zone ("…Z"): a bare "YYYY-MM-DDTHH:mm" would be read in THIS
+ * process's zone, which is not the user's: see withDraft in TaskReminderFields.
+ * Invalid values are dropped and the set is deduped. Too many are refused, because
+ * leaving some out would only show when they did not ring.
+ */
+export function reminderCreateInput(reminders: string[] | undefined, userId: string) {
   const seen = new Set<number>()
   const out: { triggerAt: Date; userId: string }[] = []
   for (const s of reminders ?? []) {
     const d = new Date(s)
     const t = d.getTime()
     if (isNaN(t) || seen.has(t)) continue
+    if (out.length === MAX_REMINDERS_PER_TASK) {
+      throw badRequest(`A task can have at most ${MAX_REMINDERS_PER_TASK} reminders.`)
+    }
     seen.add(t)
     out.push({ triggerAt: d, userId })
-    if (out.length >= MAX_REMINDERS_PER_TASK) break
   }
   return out
 }
@@ -443,32 +460,29 @@ export async function updateTask(userId: string, id: string, input: unknown) {
   }
 
   let ruleToDelete: string | null = null
-  if (data.recurrence !== undefined) {
-    if (isRecurrenceFreq(data.recurrence)) {
-      const newDue = data.dueDate !== undefined ? updateData.dueDate : existingTask.dueDate
-      const newStart = data.startDate !== undefined ? updateData.startDate : existingTask.startDate
-      const anchorDate = (newDue as Date | null) ?? (newStart as Date | null) ?? null
-      if (existingTask.recurrenceId) {
-        const oldAnchor = existingTask.dueDate ?? existingTask.startDate ?? null
-        const freqChanged = existingTask.recurrence?.freq !== data.recurrence
-        const anchorChanged = (anchorDate?.getTime() ?? null) !== (oldAnchor?.getTime() ?? null)
+  // Also when only the date was changed: the rule goes by it. See updateTask in
+  // actions/tasks.ts for why the count starts anew.
+  const freq = data.recurrence === undefined ? existingTask.recurrence?.freq : data.recurrence
+  if (isRecurrenceFreq(freq)) {
+    const { dueDate, startDate } = { ...existingTask, ...updateData }
+    const anchorDate = dueDate ?? startDate ?? null
+    if (existingTask.recurrenceId) {
+      const oldAnchor = existingTask.dueDate ?? existingTask.startDate
+      if (existingTask.recurrence?.freq !== freq || anchorDate?.getTime() !== oldAnchor?.getTime()) {
         await prisma.recurrenceRule.update({
           where: { id: existingTask.recurrenceId },
-          data:
-            freqChanged || anchorChanged
-              ? { freq: data.recurrence, anchorDate, completedCount: 0 }
-              : { freq: data.recurrence },
+          data: { freq, anchorDate, completedCount: 0 },
         })
-      } else {
-        const rule = await prisma.recurrenceRule.create({
-          data: { freq: data.recurrence, interval: 1, anchorMode: "due", anchorDate, userId },
-        })
-        updateData.recurrenceId = rule.id
       }
-    } else if (existingTask.recurrenceId) {
-      updateData.recurrenceId = null
-      ruleToDelete = existingTask.recurrenceId
+    } else {
+      const rule = await prisma.recurrenceRule.create({
+        data: { freq, interval: 1, anchorMode: "due", anchorDate, userId },
+      })
+      updateData.recurrenceId = rule.id
     }
+  } else if (existingTask.recurrenceId && data.recurrence !== undefined) {
+    updateData.recurrenceId = null
+    ruleToDelete = existingTask.recurrenceId
   }
 
   const task = await prisma.task.update({
@@ -492,10 +506,9 @@ export async function completeTask(userId: string, id: string) {
   if (!task) throw notFound("Task not found")
 
   if (task.recurrence) {
+    const today = startOfDay((await userClock()).now)
     const anchor =
-      task.recurrence.anchorMode === "completion"
-        ? startOfDay(new Date())
-        : task.dueDate ?? task.startDate ?? startOfDay(new Date())
+      task.recurrence.anchorMode === "completion" ? today : task.dueDate ?? task.startDate ?? today
     const next = computeNextOccurrence(task.recurrence, anchor)
 
     if (next) {
@@ -520,6 +533,11 @@ export async function completeTask(userId: string, id: string) {
         prisma.recurrenceRule.update({
           where: { id: task.recurrence.id },
           data: { completedCount: { increment: 1 } },
+        }),
+        // Its steps are to be done again, too.
+        prisma.task.updateMany({
+          where: { parentTaskId: id, status: "completed" },
+          data: { status: "todo", completedAt: null },
         }),
         ...reminderMoves.map((r) =>
           prisma.reminder.update({
@@ -564,6 +582,13 @@ export async function reorderTask(userId: string, input: unknown) {
   const data = reorderSchema.parse(input)
   const existing = await prisma.task.findFirst({ where: { id: data.id, userId } })
   if (!existing) throw notFound("Task not found")
+
+  // Moved to Completed is finished. If that rolled it forward, it is back in To Do,
+  // where this position means nothing.
+  if (data.newStatus === "completed" && existing.status !== "completed") {
+    const { recurred, task } = await completeTask(userId, data.id)
+    if (recurred) return task
+  }
 
   const task = await prisma.task.update({
     where: { id: data.id },

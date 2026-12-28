@@ -12,7 +12,9 @@ jest.mock("@/lib/prisma", () => ({
       delete: jest.fn(),
       aggregate: jest.fn(),
     },
-    task: { findMany: jest.fn() },
+    task: { findMany: jest.fn(), updateMany: jest.fn() },
+    tombstone: { upsert: jest.fn() },
+    $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
   },
 }))
 
@@ -96,6 +98,7 @@ describe("Goal Actions", () => {
       mockAuth.mockResolvedValue(session)
       ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([
         { id: "t1", title: "Chapter 1", status: "todo", dueDate: null },
+        { id: "t2", title: "Chapter 2", status: "todo", dueDate: new Date(2026, 11, 30) },
       ])
       const res = await getGoalTasks("g1")
       expect(mockPrisma.task.findMany).toHaveBeenCalledWith(
@@ -103,7 +106,11 @@ describe("Goal Actions", () => {
           where: { userId: "u1", goalId: "g1", status: { not: "wont-do" }, recurrenceId: null },
         })
       )
-      expect(res).toEqual([{ id: "t1", title: "Chapter 1", status: "todo", dueDate: null }])
+      expect(res).toEqual([
+        { id: "t1", title: "Chapter 1", status: "todo", dueDate: null },
+        // A day, not a moment: that is another day somewhere else.
+        { id: "t2", title: "Chapter 2", status: "todo", dueDate: "2026-12-30T00:00" },
+      ])
     })
 
     it("returns [] without a session", async () => {

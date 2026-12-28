@@ -11,6 +11,7 @@ jest.mock("next/server", () => ({
     json: (body: unknown, init?: { status?: number }) => ({
       status: init?.status ?? 200,
       body,
+      clone: () => ({ json: async () => body }),
     }),
   },
 }))
@@ -54,10 +55,12 @@ jest.mock("jose", () => {
 jest.mock("@/lib/services/taskService", () => ({
   listTasks: jest.fn(),
   createTask: jest.fn(),
+  reorderTask: jest.fn(),
 }))
 
 import { GET, POST } from "@/app/api/v1/tasks/route"
-import { listTasks, createTask } from "@/lib/services/taskService"
+import { POST as REORDER } from "@/app/api/v1/tasks/reorder/route"
+import { listTasks, createTask, reorderTask } from "@/lib/services/taskService"
 import { signAccessToken } from "@/lib/apiAuth"
 
 process.env.NEXTAUTH_SECRET = "test-secret-value-at-least-32-characters-long"
@@ -65,9 +68,10 @@ process.env.NEXTAUTH_SECRET = "test-secret-value-at-least-32-characters-long"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ctx = { params: Promise.resolve({}) } as any
 
-function req(authHeader: string | undefined, body?: unknown): Request {
+function req(authHeader: string | undefined, body?: unknown, key?: string): Request {
+  const headers: Record<string, string | undefined> = { authorization: authHeader, "idempotency-key": key }
   return {
-    headers: { get: (k: string) => (k.toLowerCase() === "authorization" ? authHeader ?? null : null) },
+    headers: { get: (k: string) => headers[k.toLowerCase()] ?? null },
     json: async () => body,
   } as unknown as Request
 }
@@ -106,5 +110,36 @@ describe("POST /api/v1/tasks", () => {
     const res = await POST(req(undefined, { title: "Hi" }), ctx)
     expect(res.status).toBe(401)
     expect(createTask).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/v1/tasks/reorder", () => {
+  it("does not finish a repeating task again when the same request is sent again", async () => {
+    // Each time it arrives in Completed is one occurrence done.
+    const used = new Map<string, Record<string, unknown>>()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ;(global as any).__mockPrismaClient.idempotencyKey = {
+      create: async ({ data }: { data: { key: string } }) => {
+        if (used.has(data.key)) throw Object.assign(new Error("unique"), { code: "P2002" })
+        used.set(data.key, data)
+      },
+      findUnique: async ({ where }: { where: { userId_key: { key: string } } }) => used.get(where.userId_key.key),
+      update: async ({ where, data }: { where: { userId_key: { key: string } }; data: object }) =>
+        used.set(where.userId_key.key, { ...used.get(where.userId_key.key), ...data }),
+      deleteMany: async () => ({ count: 0 }),
+    }
+    ;(reorderTask as jest.Mock).mockResolvedValue({ id: "t1", status: "todo" })
+    const token = `Bearer ${await signAccessToken("u1")}`
+    const move = { id: "t1", newStatus: "completed", newOrder: 10 }
+
+    const first = await REORDER(req(token, move, "the-same-key"), ctx)
+    const again = await REORDER(req(token, move, "the-same-key"), ctx)
+    expect(reorderTask).toHaveBeenCalledTimes(1)
+    expect(reorderTask).toHaveBeenCalledWith("u1", move)
+    expect(again.body).toEqual(first.body)
+
+    // The key stands for one move only.
+    const other = await REORDER(req(token, { ...move, newOrder: 20 }, "the-same-key"), ctx)
+    expect(other.status).toBe(422)
   })
 })

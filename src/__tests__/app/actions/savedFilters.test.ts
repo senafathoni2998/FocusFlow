@@ -11,6 +11,8 @@ jest.mock("@/lib/prisma", () => ({
       delete: jest.fn(),
       aggregate: jest.fn(),
     },
+    tombstone: { upsert: jest.fn() },
+    $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
   },
 }))
 
@@ -118,7 +120,7 @@ describe("SavedFilter Actions", () => {
       mockAuth.mockResolvedValue(session)
       ;(mockPrisma.savedFilter.findFirst as jest.Mock).mockResolvedValue(null)
 
-      expect(await deleteSavedFilter("s1")).toEqual({ error: "Saved filter not found" })
+      expect(await deleteSavedFilter("s1")).toEqual({ error: "Saved view not found" })
       // The ownership lookup must be scoped to the session user (no IDOR).
       expect(mockPrisma.savedFilter.findFirst).toHaveBeenCalledWith({
         where: { id: "s1", userId: "user-1" },

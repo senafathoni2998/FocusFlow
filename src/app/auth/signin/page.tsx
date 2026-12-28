@@ -1,27 +1,29 @@
 "use client"
 
 import { useState } from "react"
-import { signIn, useSession } from "next-auth/react"
-import { useRouter } from "next/navigation"
+import { getProviders, signIn, useSession } from "next-auth/react"
+import { useSearchParams } from "next/navigation"
 import { useEffect } from "react"
+import { UNREACHABLE } from "@/lib/answered"
 
 export default function SignInPage() {
-  const router = useRouter()
+  const registered = useSearchParams().get("registered") === "true"
   const { data: session, status } = useSession()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const [entered, setEntered] = useState(false)
 
-  // Redirect if already logged in (only when session is loaded and authenticated)
+  // Signed in, here or in another tab. By loading the page: the chat, the search and
+  // the reminders are in the layout, which moving within the app leaves as it was.
+  const signedIn = entered || !!session?.user
   useEffect(() => {
-    if (status === "authenticated" && session?.user) {
-      router.push("/dashboard")
-    }
-  }, [status, session, router])
+    if (signedIn) window.location.replace("/dashboard")
+  }, [signedIn])
 
-  // Show loading while checking session
-  if (status === "loading") {
+  // Show loading while checking session, and until the dashboard is there
+  if (status === "loading" || signedIn) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-gray-600">Loading...</div>
@@ -35,6 +37,12 @@ export default function SignInPage() {
     setLoading(true)
 
     try {
+      // signIn() asks for these too, and without them leaves for an error page that
+      // is on the same server.
+      if (!(await getProviders())) {
+        setError(UNREACHABLE)
+        return
+      }
       const result = await signIn("credentials", {
         email,
         password,
@@ -44,8 +52,7 @@ export default function SignInPage() {
       if (result?.error) {
         setError("Invalid email or password")
       } else {
-        router.push("/dashboard")
-        router.refresh()
+        setEntered(true)
       }
     } catch (error) {
       setError("An error occurred. Please try again.")
@@ -66,6 +73,15 @@ export default function SignInPage() {
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            {registered && !error && (
+              <div
+                role="status"
+                className="bg-success-50 border border-success-200 text-success-700 px-4 py-3 rounded-lg"
+              >
+                Your account is ready. Sign in to start.
+              </div>
+            )}
+
             {error && (
               <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">
                 {error}

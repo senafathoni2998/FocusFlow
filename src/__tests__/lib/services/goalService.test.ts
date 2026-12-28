@@ -48,6 +48,8 @@ function goalRow(over: Record<string, unknown> = {}) {
   }
 }
 
+const firstCall = (fn: jest.Mock) => fn.mock.invocationCallOrder[0]
+
 beforeEach(() => {
   // resetAllMocks (not clearAllMocks) also drains mockResolvedValueOnce queues.
   jest.resetAllMocks()
@@ -60,6 +62,9 @@ beforeEach(() => {
     aggregate: jest.fn().mockResolvedValue({ _max: { order: 40 } }),
   }
   prisma.task.findMany = jest.fn().mockResolvedValue([])
+  prisma.task.updateMany = jest.fn()
+  prisma.tombstone = { upsert: jest.fn() }
+  prisma.$transaction = jest.fn((ops: unknown[]) => Promise.all(ops))
 })
 
 describe("goalService.getGoals", () => {
@@ -369,6 +374,21 @@ describe("goalService.deleteGoal", () => {
     await expect(deleteGoal("u1", "g1")).resolves.toEqual({ success: true })
     expect(prisma.goal.findFirst.mock.calls[0][0].where).toEqual({ id: "g1", userId: "u1" })
     expect(prisma.goal.delete).toHaveBeenCalledWith({ where: { id: "g1" } })
+  })
+
+  it("takes its tasks off it first, so that each counts as changed", async () => {
+    // A phone goes by updatedAt, which the database's own SetNull leaves alone. It
+    // kept sending the goal's id with every edit, and was refused every time.
+    prisma.goal.findFirst.mockResolvedValue(goalRow())
+
+    await deleteGoal("u1", "g1")
+
+    expect(prisma.task.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", goalId: "g1" },
+      data: { goalId: null },
+    })
+    // Afterwards there would be nothing left to find them by.
+    expect(firstCall(prisma.task.updateMany)).toBeLessThan(firstCall(prisma.goal.delete))
   })
 
   it("404s (and deletes nothing) on a goal the caller doesn't own", async () => {

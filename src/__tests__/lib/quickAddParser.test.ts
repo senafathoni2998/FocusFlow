@@ -16,6 +16,13 @@ describe("parseQuickAdd", () => {
     expect(r.tags).toEqual(["work", "urgent-thing"])
   })
 
+  it("leaves a number in the title: that is an issue, not a tag", () => {
+    const r = parseQuickAdd("Review PR #123 #work")
+    expect(r.title).toBe("Review PR #123")
+    expect(r.tags).toEqual(["work"])
+    expect(parseQuickAdd("Plan #2026goals").tags).toEqual(["2026goals"])
+  })
+
   it("reads word-form priority and strips it", () => {
     expect(parseQuickAdd("Ship it !high", NOW).priority).toBe("high")
     expect(parseQuickAdd("Ship it !medium", NOW).priority).toBe("medium")
@@ -66,6 +73,15 @@ describe("parseQuickAdd", () => {
     expect(diff).toBeGreaterThanOrEqual(0)
     expect(diff).toBeLessThan(7)
   })
+
+  it.each(["Call mom every monday", "Water the plants each Monday", "Take out paper every other monday"])(
+    "keeps the day in the title when there is more to it: %s",
+    (line) => {
+      const r = parseQuickAdd(line, NOW)
+      expect(r.title).toBe(line)
+      expect(r.dueDate).toBe(parseQuickAdd("Call mom monday", NOW).dueDate)
+    },
+  )
 
   it("treats a weekday that IS today as today", () => {
     // NOW is a Monday.

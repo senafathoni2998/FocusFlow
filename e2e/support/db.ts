@@ -57,22 +57,59 @@ export async function readSeries(title: string) {
   return rows[0] as { status: string; due: string; done: number }
 }
 
+/** A reminder that is due now, for a task that is already there. */
+export async function remindNow(title: string) {
+  await db().query(
+    `INSERT INTO "Reminder" (id, "userId", "taskId", "triggerAt")
+     SELECT 'e2e-reminder-now', "userId", id, now() at time zone 'utc' FROM "Task" WHERE title = $1`,
+    [title],
+  )
+}
+
+/** Every focus session, oldest first: "pomodoro completed 25 min". */
+export async function readFocusSessions(): Promise<string[]> {
+  const { rows } = await db().query(
+    `SELECT concat_ws(' ', type, status,
+              floor(extract(epoch FROM "endTime" - "startTime") / 60)::int || ' min') AS line
+     FROM "FocusSession" ORDER BY "createdAt"`,
+  )
+  return rows.map((r) => r.line as string)
+}
+
+/** Let time pass for the sessions under way: `interval` as Postgres reads it. */
+export async function ageFocusSessions(interval: string) {
+  await db().query(
+    `UPDATE "FocusSession" SET "startTime" = "startTime" - $1::interval WHERE status = 'running'`,
+    [interval],
+  )
+}
+
 export interface SeedTask {
   title: string
   order: number
   status?: string
   /** "YYYY-MM-DD" */
   due?: string
-  repeats?: "daily" | "weekly"
+  repeats?: "daily" | "weekly" | "monthly"
   /** "YYYY-MM-DD HH:MM" in UTC. */
   reminder?: string
+  /** Names. Each is created with the first task that mentions it. */
+  list?: string
+  goal?: string
+  tag?: string
+  estimateMin?: number
+  /** The title of a task seeded before it. */
+  stepOf?: string
 }
 
 /**
  * Wipe and reseed. `orders` is applied verbatim so a test can start from a state
  * that would take many drags to reach naturally — notably an exhausted gap.
+ *
+ * Everything was last changed an hour ago, so that whatever a test finds in
+ * /sync is there because of something the test did.
  */
-export async function seed(tasks: SeedTask[]) {
+export async function seed(tasks: SeedTask[], also: { habit?: string; savedView?: string } = {}) {
   const c = db()
   await c.query('DELETE FROM "TaskTag"')
   await c.query('DELETE FROM "Task"')
@@ -82,6 +119,26 @@ export async function seed(tasks: SeedTask[]) {
      VALUES ($1, $2, 'E2E', $3, now(), now())`,
     [E2E_USER_ID, E2E_EMAIL, hashSync(E2E_PASSWORD, 10)],
   )
+  // In UTC, as the app writes it: these columns name no zone, and a bare now()
+  // is this database's own wall clock.
+  const AN_HOUR_AGO = "now() at time zone 'utc' - interval '1 hour'"
+  const named = async (table: "List" | "Goal" | "Tag" | "Habit", name: string) => {
+    const id = `e2e-${table}-${name}`.toLowerCase()
+    await c.query(
+      `INSERT INTO "${table}" (id, "userId", ${table === "Goal" ? "title" : "name"}, "updatedAt")
+       VALUES ($1, $2, $3, ${AN_HOUR_AGO}) ON CONFLICT DO NOTHING`,
+      [id, E2E_USER_ID, name],
+    )
+    return id
+  }
+  if (also.habit) await named("Habit", also.habit)
+  if (also.savedView) {
+    await c.query(
+      `INSERT INTO "SavedFilter" (id, "userId", name, query, "updatedAt")
+       VALUES ('e2e-view', $1, $2, 'priority=high', ${AN_HOUR_AGO})`,
+      [E2E_USER_ID, also.savedView],
+    )
+  }
   for (const [i, t] of tasks.entries()) {
     const id = `e2e-${t.title.toLowerCase()}`
     if (t.repeats) {
@@ -93,14 +150,21 @@ export async function seed(tasks: SeedTask[]) {
     const status = t.status ?? "todo"
     await c.query(
       `INSERT INTO "Task" (id, title, status, priority, "priorityRank", "isAllDay", "order", "userId", "createdAt", "updatedAt",
-                           "dueDate", "recurrenceId", "completedAt")
-       VALUES ($1, $2, $6, 'medium', 2, true, $3, $4, now() - ($5 || ' seconds')::interval, now(),
-               $7, $8, CASE WHEN $6 = 'completed' THEN now() END)`,
+                           "dueDate", "recurrenceId", "completedAt", "listId", "goalId", "timeEstimateMin", "parentTaskId")
+       VALUES ($1, $2, $6, 'medium', 2, true, $3, $4, now() - ($5 || ' seconds')::interval, ${AN_HOUR_AGO},
+               $7, $8, CASE WHEN $6 = 'completed' THEN now() END, $9, $10, $11, $12)`,
       [
         id, t.title, t.order, E2E_USER_ID, String(tasks.length - i),
         status, t.due ?? null, t.repeats ? `${id}-rule` : null,
+        t.list ? await named("List", t.list) : null,
+        t.goal ? await named("Goal", t.goal) : null,
+        t.estimateMin ?? null,
+        t.stepOf ? `e2e-${t.stepOf.toLowerCase()}` : null,
       ],
     )
+    if (t.tag) {
+      await c.query(`INSERT INTO "TaskTag" ("taskId", "tagId") VALUES ($1, $2)`, [id, await named("Tag", t.tag)])
+    }
     if (t.reminder) {
       await c.query(
         `INSERT INTO "Reminder" (id, "userId", "taskId", "triggerAt") VALUES ($1, $2, $3, $4)`,

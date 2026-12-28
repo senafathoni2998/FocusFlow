@@ -3,11 +3,15 @@
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { ApiError } from "@/lib/apiResponse"
+import * as goalService from "@/lib/services/goalService"
+import { dayForBrowser } from "@/lib/userClock"
 import { z } from "zod"
 
 /**
  * Goal CRUD + progress adjustment. Follows the app convention:
- * auth() -> ownership findFirst -> Zod -> mutate -> revalidatePath.
+ * auth() -> ownership findFirst -> Zod -> mutate -> revalidatePath. Deleting goes
+ * through goalService, which also tells the user's other devices.
  */
 
 const goalSchema = z.object({
@@ -96,7 +100,7 @@ export async function getGoalTasks(goalId: string) {
   if (!userId) return []
 
   try {
-    return await prisma.task.findMany({
+    const tasks = await prisma.task.findMany({
       // Scoped to the caller's own tasks, so an unowned goalId simply yields none.
       // Mirror the progress denominator (withTaskCounts): exclude abandoned
       // (wont-do) and recurring tasks, so the panel list matches the percent and
@@ -105,6 +109,7 @@ export async function getGoalTasks(goalId: string) {
       orderBy: [{ status: "asc" }, { createdAt: "asc" }],
       select: { id: true, title: true, status: true, dueDate: true },
     })
+    return tasks.map((task) => ({ ...task, dueDate: dayForBrowser(task.dueDate) }))
   } catch {
     return []
   }
@@ -275,14 +280,11 @@ export async function deleteGoal(id: string) {
   if (!session?.user?.id) return { error: "Unauthorized" }
 
   try {
-    const existing = await prisma.goal.findFirst({ where: { id, userId: session.user.id } })
-    if (!existing) return { error: "Goal not found" }
-
-    await prisma.goal.delete({ where: { id } })
+    await goalService.deleteGoal(session.user.id, id)
     revalidatePath("/goals")
     revalidatePath("/dashboard")
     return { success: true }
-  } catch {
-    return { error: "Failed to delete goal" }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Failed to delete goal" }
   }
 }

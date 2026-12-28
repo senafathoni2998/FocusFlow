@@ -5,7 +5,10 @@ import { updateTask, deleteTask, completeTask } from "@/app/actions/tasks";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import EditTaskForm from "./EditTaskForm";
+import { rolling } from "./rolling";
+import Modal from "@/components/ui/Modal";
 import type { Task } from "@/types/task";
+import { answered } from "@/lib/answered";
 import { subtaskProgress } from "@/lib/subtasks";
 import { RECURRENCE_LABELS, type RecurrenceFreq } from "@/lib/recurrence";
 
@@ -32,41 +35,36 @@ const statusColors = {
 export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** The status just chosen, until the server has answered. */
+  const [chosen, setChosen] = useState<string | null>(null);
   const { done, total } = subtaskProgress(subtasks);
 
   const handleStatusChange = async (newStatus: string) => {
+    if (rolling.has(task.id)) return;
+    setChosen(newStatus);
+    const rolls = newStatus === "completed" && task.recurrence;
+    if (rolls) rolling.add(task.id);
     // Route completion through completeTask so recurring tasks roll forward.
-    if (newStatus === "completed") {
-      await completeTask(task.id);
-    } else {
-      await updateTask(task.id, { status: newStatus });
-    }
-    onUpdate?.();
+    const res = await answered<{ error?: string }>(
+      newStatus === "completed" ? completeTask(task.id) : updateTask(task.id, { status: newStatus }),
+    );
+    if (rolls) rolling.delete(task.id); // no other move of it can say that it is through
+    setChosen(null);
+    if (res.error) alert(res.error);
+    if (!("unreachable" in res)) onUpdate?.();
   };
 
   const handleDelete = async () => {
     if (!confirm("Are you sure you want to delete this task?")) return;
 
-    // `deleting` was never cleared, and router.refresh() re-renders this same
-    // instance (key = task.id), so any failure — a rejected call or a returned
-    // {error} — left the button disabled and reading "Deleting..." until a full
-    // page reload, with the error itself swallowed.
     setDeleting(true);
-    try {
-      const res = await deleteTask(task.id);
-      if (res?.error) {
-        alert(res.error);
-        return;
-      }
-      onUpdate?.();
-    } catch {
-      alert("Failed to delete task. Please try again.");
-    } finally {
-      setDeleting(false);
-    }
+    const res = await answered<{ error?: string }>(deleteTask(task.id));
+    setDeleting(false);
+    if (res.error) alert(res.error);
+    else onUpdate?.();
   };
 
-  const formatDate = (date: Date | null) => {
+  const formatDate = (date: Date | string | null) => {
     if (!date) return null;
     return new Date(date).toLocaleDateString("en-US", {
       month: "short",
@@ -86,7 +84,8 @@ export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
         </h3>
         <div className="flex gap-2">
           <select
-            value={task.status}
+            value={chosen ?? task.status}
+            disabled={chosen !== null}
             onChange={(e) => handleStatusChange(e.target.value)}
             className={`text-xs px-2 py-1 rounded-full border ${statusColors[task.status as keyof typeof statusColors]} cursor-pointer`}
           >
@@ -154,8 +153,8 @@ export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-2">
           <span
             className={`text-xs px-2 py-1 rounded-full border ${priorityColors[task.priority as keyof typeof priorityColors]}`}
           >
@@ -203,7 +202,7 @@ export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
           )}
         </div>
 
-        <div className="flex gap-3">
+        <div className="ml-auto flex gap-3">
           <button
             onClick={() => setIsEditing(true)}
             className="text-primary-600 hover:text-primary-800 text-sm"
@@ -220,41 +219,26 @@ export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
         </div>
       </div>
 
-      {/* Edit Modal */}
       {isEditing && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold text-gray-900">
-                  Edit Task
-                </h2>
-                <button
-                  onClick={() => setIsEditing(false)}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <svg
-                    className="w-6 h-6"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                </button>
-              </div>
-              <EditTaskForm
-                task={task}
-                subtasks={subtasks}
-                onClose={() => setIsEditing(false)}
-                onUpdate={onUpdate}
-              />
-            </div>
+        <Modal label="Edit task" onClose={() => setIsEditing(false)} className="max-w-md p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-gray-900">Edit Task</h2>
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              aria-label="Close"
+              className="text-gray-400 hover:text-gray-600"
+            >
+              ✕
+            </button>
           </div>
-        </div>
+          <EditTaskForm
+            task={task}
+            subtasks={subtasks}
+            onClose={() => setIsEditing(false)}
+            onUpdate={onUpdate}
+          />
+        </Modal>
       )}
     </div>
   );

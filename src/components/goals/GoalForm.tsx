@@ -4,6 +4,10 @@ import { useState } from "react"
 import { createGoal, updateGoal } from "@/app/actions/goals"
 import { GOAL_COLORS } from "@/types/goal"
 import type { Goal } from "@/types/goal"
+import { answered } from "@/lib/answered"
+import { useStillHere } from "@/hooks/useStillHere"
+import FormError from "@/components/ui/FormError"
+import { useUnsaved } from "@/components/ui/Modal"
 
 const COLOR_DOT: Record<string, string> = {
   primary: "bg-primary-500",
@@ -36,6 +40,8 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
   const [targetDate, setTargetDate] = useState(toDateInput(goal?.targetDate))
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const stillHere = useStillHere()
+  useUnsaved({ title, description, icon, color, progressType, targetValue, unit, targetDate })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -64,22 +70,20 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
       targetDate: targetDate || null,
     }
 
-    const res = goal ? await updateGoal(goal.id, payload) : await createGoal(payload)
+    const res = await answered(goal ? updateGoal(goal.id, payload) : createGoal(payload))
     setLoading(false)
 
     if (res.error) {
       setError(res.error)
     } else {
       onSaved?.()
-      onClose?.()
+      if (stillHere.current) onClose?.()
     }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">{error}</div>
-      )}
+      <FormError message={error} />
 
       <div className="flex gap-3 items-end">
         <div>

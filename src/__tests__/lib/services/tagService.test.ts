@@ -20,6 +20,8 @@ function uniqueViolation() {
   return e
 }
 
+const firstCall = (fn: jest.Mock) => fn.mock.invocationCallOrder[0]
+
 beforeEach(() => {
   jest.resetAllMocks()
   // The global mock client has no `tag` model — the service needs one.
@@ -29,6 +31,9 @@ beforeEach(() => {
     update: jest.fn(),
     delete: jest.fn().mockResolvedValue({}),
   }
+  prisma.task.updateMany = jest.fn()
+  prisma.tombstone = { upsert: jest.fn() }
+  prisma.$transaction = jest.fn((ops: unknown[]) => Promise.all(ops))
 })
 
 describe("tagService.getTags", () => {
@@ -145,5 +150,29 @@ describe("tagService.deleteTag", () => {
     expect(prisma.tag.delete).toHaveBeenCalledWith({ where: { id: "g1" } })
     // Only the TaskTag join rows cascade; the tasks themselves must survive.
     expect(prisma.task.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it("marks those tasks as changed first, or a phone never learns they lost the tag", async () => {
+    // It would go on showing the tag, and send it back with the next edit, which
+    // creates it again.
+    prisma.tag.findFirst.mockResolvedValue({ id: "g1", userId: "u1" })
+
+    await deleteTag("u1", "g1")
+
+    expect(prisma.task.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", tags: { some: { tagId: "g1" } } },
+      data: { updatedAt: expect.any(Date) },
+    })
+    // Afterwards there would be nothing left to find them by.
+    expect(firstCall(prisma.task.updateMany)).toBeLessThan(firstCall(prisma.tag.delete))
+  })
+
+  it("leaves them alone for a caller that would not hear about it", async () => {
+    prisma.tag.findFirst.mockResolvedValue({ id: "g1", userId: "u1" })
+
+    await deleteTag("u1", "g1", { touchTasks: false })
+
+    expect(prisma.task.updateMany).not.toHaveBeenCalled()
+    expect(prisma.tag.delete).toHaveBeenCalledWith({ where: { id: "g1" } })
   })
 })

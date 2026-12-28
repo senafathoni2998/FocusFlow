@@ -128,14 +128,14 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres 
 
 Postgres is not published to the host, so this — `exec` inside the container —
 is the way in. Every user can also export their own account as JSON from
-Settings.
+Settings. To put a backup back, see [DEPLOYMENT.md](../DEPLOYMENT.md#data-restore).
 
 ## When it fails
 
 | Symptom | Cause |
 |---|---|
 | `caddy` logs loop on `obtaining certificate` | DNS not pointing at this box yet, or port 80 blocked (the ACME challenge needs it) |
-| `curl …/api/health` → `{"ok":false,"db":false}` (503) | app is up, Postgres is not — `docker compose logs postgres` |
-| Caddy answers 502 | app not healthy yet (first boot ~20 s), or it crashed — `docker compose logs app` |
+| `curl …/api/health` → `{"ok":false,"db":false}` (503) | app is up, Postgres is not — `docker logs focusflow-postgres` |
+| Caddy answers 502 | app not healthy yet (first boot ~20 s), or it crashed — `docker logs focusflow-app` |
 | compose refuses to start: `set DOMAIN in .env.prod` | exactly that |
 | sign-up page says "not accepting new accounts" | intended — step 4 |

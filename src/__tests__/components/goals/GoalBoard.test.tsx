@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const mockRefresh = jest.fn()
@@ -128,5 +128,23 @@ describe("GoalBoard", () => {
     await screen.findByText("Old goal")
     await userEvent.click(screen.getByRole("button", { name: "Restore" }))
     expect(setGoalStatus).toHaveBeenCalledWith("a1", "active")
+  })
+
+  it("an archived goal is deleted once, however often the button is pressed", async () => {
+    window.confirm = () => true
+    window.alert = jest.fn()
+    const { getArchivedGoals, deleteGoal } = require("@/app/actions/goals")
+    getArchivedGoals.mockResolvedValueOnce([mkGoal({ id: "a1", title: "Old goal", status: "archived" })])
+    let answer = (_: unknown) => {}
+    deleteGoal.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    render(<GoalBoard goals={[]} />)
+    await userEvent.click(screen.getByRole("button", { name: "Show archived" }))
+    await screen.findByText("Old goal")
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }))
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }))
+    expect(deleteGoal).toHaveBeenCalledTimes(1)
+
+    await act(async () => answer({ success: true }))
+    expect(screen.queryByText("Old goal")).not.toBeInTheDocument()
   })
 })

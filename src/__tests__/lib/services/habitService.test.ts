@@ -232,6 +232,12 @@ describe("habitService.updateHabit", () => {
     })
   })
 
+  it("takes the unit away when it was cleared", async () => {
+    prisma.habit.findFirst.mockResolvedValue({ id: "h1", unit: "cups" })
+    await updateHabit("u1", "h1", { unit: " " })
+    expect(prisma.habit.update).toHaveBeenCalledWith({ where: { id: "h1" }, data: { unit: null } })
+  })
+
   it("rejects invalid partial input before writing", async () => {
     prisma.habit.findFirst.mockResolvedValue({ id: "h1" })
 

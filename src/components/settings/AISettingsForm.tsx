@@ -3,13 +3,14 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { setAIProvider, type AISettings } from "@/app/actions/settings"
+import { answered } from "@/lib/answered"
 
 /**
  * AI provider picker. Lists every supported provider; only ones with an API key
  * configured are selectable. The active provider is what the assistant/insights
  * will actually use after resolution (may differ from the stored preference if
- * that provider's key was removed). Optimistic select with a refresh-on-reject
- * guard, following the app's optimistic-UI convention.
+ * that provider's key was removed). A choice shows at once, and goes back when it
+ * could not be saved.
  */
 export default function AISettingsForm({ settings }: { settings: AISettings }) {
   const router = useRouter()
@@ -34,21 +35,14 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
     setSelected(id)
     setSaving(true)
     setStatus(null)
-    try {
-      const res = await setAIProvider(id)
-      if (res?.error) {
-        setSelected(previous)
-        setStatus(res.error)
-      } else {
-        setStatus("Saved")
-        router.refresh()
-      }
-    } catch {
+    const res = await answered(setAIProvider(id))
+    setSaving(false)
+    if (res.error) {
       setSelected(previous)
-      setStatus("Failed to save")
+      setStatus(res.error)
+    } else {
+      setStatus("Saved")
       router.refresh()
-    } finally {
-      setSaving(false)
     }
   }
 

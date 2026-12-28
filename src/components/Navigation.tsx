@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation"
 import { useState, useEffect, useRef, startTransition, useCallback } from "react"
 import { signOut, useSession } from "next-auth/react"
+import { UNREACHABLE } from "@/lib/answered"
 import { useRouter } from "next/navigation"
 
 export default function Navigation() {
@@ -73,9 +74,8 @@ export default function Navigation() {
 
   const isActive = (href: string) => pathname === href
 
-  const handleSignOut = async () => {
-    await signOut({ callbackUrl: "/auth/signin" })
-  }
+  const handleSignOut = () =>
+    signOut({ callbackUrl: "/auth/signin" }).catch(() => alert(UNREACHABLE))
 
   return (
     <nav className="bg-white border-b border-gray-200 sticky top-0 z-40">

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const mockRefresh = jest.fn()
@@ -95,5 +95,15 @@ describe("HabitBoard", () => {
     const detail = screen.getByTestId("habit-detail")
     expect(detail).toBeInTheDocument()
     expect(detail.getAttribute("data-habit-id")).toBe("h1")
+  })
+
+  it("has nothing done yet when the next day has begun", () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 28, 23, 59, 30) })
+    const checkIns = [{ id: "c1", date: new Date(Date.UTC(2026, 11, 28)), amount: 1 }]
+    render(<HabitBoard habits={[mkHabit({ checkIns })]} />)
+    expect(screen.getByRole("button", { name: "Undo today" })).toBeInTheDocument()
+    act(() => jest.advanceTimersByTime(60_000))
+    expect(screen.getByRole("button", { name: "Mark done today" })).toBeInTheDocument()
+    jest.useRealTimers()
   })
 })

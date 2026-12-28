@@ -4,6 +4,10 @@ import { useState } from "react"
 import { createHabit, updateHabit } from "@/app/actions/habits"
 import { HABIT_COLORS, WEEKDAY_LABELS } from "@/types/habit"
 import type { Habit } from "@/types/habit"
+import { answered } from "@/lib/answered"
+import { useStillHere } from "@/hooks/useStillHere"
+import FormError from "@/components/ui/FormError"
+import { useUnsaved } from "@/components/ui/Modal"
 
 type FrequencyMode = "daily" | "weekdays" | "weekly"
 
@@ -46,6 +50,8 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
   const [weeklyTarget, setWeeklyTarget] = useState(String(habit?.weeklyTarget ?? 3))
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const stillHere = useStillHere()
+  useUnsaved({ name, icon, color, goalType, targetAmount, unit, frequency, weekdays, weeklyTarget })
 
   const toggleWeekday = (d: number) =>
     setWeekdays((prev) =>
@@ -88,28 +94,26 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       color,
       goalType,
       targetAmount: goalType === "amount" ? Number(targetAmount) || 1 : 1,
-      unit: goalType === "amount" && unit ? unit : undefined,
+      unit: goalType === "amount" ? unit : undefined,
       frequencyType,
       weekdays: payloadWeekdays,
       weeklyTarget: payloadWeeklyTarget,
     }
 
-    const res = habit ? await updateHabit(habit.id, payload) : await createHabit(payload)
+    const res = await answered(habit ? updateHabit(habit.id, payload) : createHabit(payload))
     setLoading(false)
 
     if (res.error) {
       setError(res.error)
     } else {
       onSaved?.()
-      onClose?.()
+      if (stillHere.current) onClose?.()
     }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">{error}</div>
-      )}
+      <FormError message={error} />
 
       {!habit && (
         <div className="flex flex-wrap gap-2">

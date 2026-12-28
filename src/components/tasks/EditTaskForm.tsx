@@ -7,6 +7,10 @@ import { getGoalOptions } from "@/app/actions/goals"
 import type { ListSummary, Task, TagSummary, RecurrenceSummary, ReminderSummary } from "@/types/task"
 import type { GoalOption } from "@/types/goal"
 import { RECURRENCE_FREQS, RECURRENCE_LABELS } from "@/lib/recurrence"
+import { answered } from "@/lib/answered"
+import { useStillHere } from "@/hooks/useStillHere"
+import FormError from "@/components/ui/FormError"
+import { useUnsaved } from "@/components/ui/Modal"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 
 // Helper function to insert markdown around selected text
@@ -46,7 +50,7 @@ interface EditTaskFormProps {
     title: string
     description?: string | null
     priority: string
-    dueDate?: Date | null
+    dueDate?: Date | string | null
     listId?: string | null
     goalId?: string | null
     tags?: TagSummary[]
@@ -108,11 +112,11 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
   const [loading, setLoading] = useState(false)
   const [newSubtask, setNewSubtask] = useState("")
   const [subtaskBusy, setSubtaskBusy] = useState(false)
+  const [subtaskError, setSubtaskError] = useState("")
   // AI subtask suggestions: a review checklist the user approves before creating.
   const [suggestions, setSuggestions] = useState<{ title: string; checked: boolean }[]>([])
   const [suggesting, setSuggesting] = useState(false) // fetching suggestions
   const [addingSubs, setAddingSubs] = useState(false) // creating the chosen ones
-  const [aiSubError, setAiSubError] = useState("")
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
 
   // "Tell AI what to change" box: sends a natural-language instruction to the
@@ -122,6 +126,12 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState("")
   const [aiChanged, setAiChanged] = useState<string[]>([])
+
+  const stillHere = useStillHere()
+  useUnsaved({
+    title, description, priority, dueDate, listId, goalId, tags, recurrence, reminders, reminderDraft,
+    timeEstimateMin, estimatedPomos, newSubtask, aiInstruction,
+  })
 
   const applyAiEdit = async () => {
     const text = aiInstruction.trim()
@@ -208,29 +218,53 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
   }
 
   useEffect(() => {
-    getLists().then(setLists)
-    getGoalOptions().then(setGoals)
+    // Without them the task keeps the list and the goal it has.
+    getLists().then(setLists, () => {})
+    getGoalOptions().then(setGoals, () => {})
   }, [])
 
-  const addSubtask = async () => {
-    const t = newSubtask.trim()
-    if (!t || subtaskBusy) return
+  /** See a change to the subtasks through, and say what went wrong, here or [before]. */
+  const changeSubtasks = async (change: Promise<{ error?: string }>, toAdd?: string, before = "") => {
     setSubtaskBusy(true)
-    await createTask({ title: t, parentTaskId: task.id, listId: task.listId ?? undefined })
-    setNewSubtask("")
+    const res = await answered(change)
     setSubtaskBusy(false)
-    onUpdate?.()
+    // By name: the next one may have been typed over it already.
+    const refused = res.error && toAdd ? `"${toAdd}" was not added. ${res.error}` : res.error
+    const wrong = [before, refused].filter(Boolean).join(" ")
+    setSubtaskError(wrong)
+    if (!("unreachable" in res)) onUpdate?.()
+    return { done: !res.error, wrong }
   }
 
-  const toggleSubtask = async (sub: Task) => {
-    await updateTask(sub.id, { status: sub.status === "completed" ? "todo" : "completed" })
-    onUpdate?.()
+  /** The last subtask on its way, if one is, and what went wrong up to there. */
+  const adding = useRef<{ title: string; wrong: Promise<string> } | null>(null)
+
+  /** Add the subtask that was typed, if any. Says what went wrong with those on their way. */
+  const addSubtask = (listId = task.listId) => {
+    const title = newSubtask.trim()
+    // Enter, and then Save: it is on its way already.
+    if (title && adding.current?.title !== title) {
+      const add = async (before?: Promise<string>) => {
+        const already = before ? await before : ""
+        const { done, wrong } = await changeSubtasks(
+          createTask({ title, parentTaskId: task.id, listId: listId || undefined }),
+          title,
+          already,
+        )
+        if (done) setNewSubtask((now) => (now.trim() === title ? "" : now))
+        return wrong
+      }
+      const mine = { title, wrong: add(adding.current?.wrong) }
+      adding.current = mine
+      void mine.wrong.then(() => {
+        if (adding.current === mine) adding.current = null
+      })
+    }
+    return adding.current?.wrong
   }
 
-  const removeSubtask = async (id: string) => {
-    await deleteTask(id)
-    onUpdate?.()
-  }
+  const toggleSubtask = (sub: Task) =>
+    changeSubtasks(updateTask(sub.id, { status: sub.status === "completed" ? "todo" : "completed" }))
 
   // AI subtask breakdown: fetch suggestions (checklist, all checked), then create
   // only the ones the user keeps. The endpoint only proposes — nothing is written
@@ -238,7 +272,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
   const suggestSubtasks = async () => {
     if (suggesting || addingSubs) return
     setSuggesting(true)
-    setAiSubError("")
+    setSubtaskError("")
     try {
       const res = await fetch("/api/ai/subtasks", {
         method: "POST",
@@ -247,17 +281,17 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
       })
       const data = await res.json()
       if (!res.ok || data.error) {
-        setAiSubError(data.message || data.error || "Couldn't suggest subtasks.")
+        setSubtaskError(data.message || data.error || "Couldn't suggest subtasks.")
         return
       }
       const list: string[] = Array.isArray(data.subtasks) ? data.subtasks : []
       if (list.length === 0) {
-        setAiSubError("The AI didn't come up with any subtasks. Try adding more detail to the task.")
+        setSubtaskError("The AI didn't come up with any subtasks. Try adding more detail to the task.")
         return
       }
       setSuggestions(list.map((title) => ({ title, checked: true })))
     } catch {
-      setAiSubError("Couldn't reach the AI. Please try again.")
+      setSubtaskError("Couldn't reach the AI. Please try again.")
     } finally {
       setSuggesting(false)
     }
@@ -267,7 +301,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     const chosen = suggestions.filter((s) => s.checked)
     if (chosen.length === 0 || addingSubs || suggesting) return
     setAddingSubs(true)
-    setAiSubError("")
+    setSubtaskError("")
 
     // Create sequentially so each subtask gets a distinct order (createTask derives
     // order from the current max). createTask RETURNS { error } (it doesn't throw)
@@ -275,24 +309,21 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     // result — otherwise a failure would be silently reported as success.
     const created = new Set<string>()
     let failure = ""
-    try {
-      for (const s of chosen) {
-        const res = await createTask({
+    for (const s of chosen) {
+      const res = await answered<{ error?: string }>(
+        createTask({
           title: s.title,
           parentTaskId: task.id,
           listId: task.listId ?? undefined,
-        })
-        if (res?.error) {
-          failure = res.error
-          break
-        }
-        created.add(s.title)
+        }),
+      )
+      if (res.error) {
+        failure = res.error
+        break
       }
-    } catch {
-      failure = "Couldn't add the subtasks. Please try again."
-    } finally {
-      setAddingSubs(false)
+      created.add(s.title)
     }
+    setAddingSubs(false)
 
     // Refresh if anything landed so committed subtasks appear.
     if (created.size > 0) onUpdate?.()
@@ -301,7 +332,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
       // Drop the ones that succeeded (so a retry can't duplicate them); keep the
       // rest of the checklist and surface what went wrong.
       setSuggestions((prev) => prev.filter((s) => !created.has(s.title)))
-      setAiSubError(
+      setSubtaskError(
         created.size > 0
           ? `Added ${created.size}, but couldn't add the rest: ${failure}`
           : failure,
@@ -332,7 +363,15 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
     setError("")
     setLoading(true)
 
-    const result = await updateTask(task.id, {
+    // A subtask that was typed but not added yet is part of what is being saved. It
+    // goes first: the task may move to another place on the page once it is saved, and
+    // this form with it, where nobody would read that the subtask was refused.
+    if (await addSubtask(listId)) {
+      setLoading(false)
+      return
+    }
+
+    const result = await answered(updateTask(task.id, {
       title,
       description,
       priority,
@@ -344,25 +383,20 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
       recurrence: recurrence || null,
       timeEstimateMin: timeEstimateMin ? parseInt(timeEstimateMin, 10) : null,
       estimatedPomos: estimatedPomos ? parseInt(estimatedPomos, 10) : null,
-    })
-
+    }))
     setLoading(false)
 
     if (result.error) {
       setError(result.error)
     } else {
       onUpdate?.()
-      onClose?.()
+      if (stillHere.current) onClose?.()
     }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg">
-          {error}
-        </div>
-      )}
+      <FormError message={error} />
 
       <div className="rounded-lg border border-primary-200 bg-primary-50/60 p-3">
         <label htmlFor="edit-ai" className="block text-sm font-medium text-primary-800 mb-2">
@@ -632,7 +666,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
                 </span>
                 <button
                   type="button"
-                  onClick={() => removeSubtask(sub.id)}
+                  onClick={() => changeSubtasks(deleteTask(sub.id))}
                   aria-label={`Delete subtask ${sub.title}`}
                   className="text-gray-400 hover:text-danger-600 text-xs"
                 >
@@ -661,7 +695,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
           />
           <button
             type="button"
-            onClick={addSubtask}
+            onClick={() => addSubtask()}
             disabled={subtaskBusy || !newSubtask.trim()}
             className="px-3 py-1.5 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
@@ -678,9 +712,9 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
           </button>
         </div>
 
-        {aiSubError && (
+        {subtaskError && (
           <p role="alert" className="mt-2 text-sm text-danger-600">
-            {aiSubError}
+            {subtaskError}
           </p>
         )}
 
@@ -721,7 +755,7 @@ export default function EditTaskForm({ task, subtasks, onClose, onUpdate }: Edit
                 type="button"
                 onClick={() => {
                   setSuggestions([])
-                  setAiSubError("")
+                  setSubtaskError("")
                 }}
                 disabled={addingSubs}
                 className="px-3 py-1.5 text-sm border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition"

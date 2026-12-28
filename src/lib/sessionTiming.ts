@@ -3,11 +3,10 @@
  * the dashboard's focus tiles, the charts, the AI weekly review) — the `duration`
  * column is the PLANNED length, not the measured one.
  *
- * The client countdown is tick-based (`setInterval` decrementing once a second), so
- * it does not advance while the tab is throttled or the machine is suspended. A
- * pomodoro started at 17:00 on a laptop that sleeps at 17:05 completes whenever the
- * lid reopens, and stamping the wall clock at that moment records a single session
- * lasting hours. That figure is persisted and never self-corrects.
+ * A client reports the end when it gets to it, which can be long after: a pomodoro
+ * started at 17:00 on a laptop that sleeps at 17:05 is completed whenever the lid
+ * reopens. Stamping the wall clock at that moment would record a single session
+ * lasting hours, and that figure is persisted and never self-corrects.
  *
  * Capping the stamp at the planned duration bounds the damage to something that can
  * never exceed what the user actually asked the timer to run for.

@@ -56,8 +56,8 @@ const TASK_STATUS_COLORS = ["#94a3b8", "#0ea5e9", "#22c55e"]
 
 export default function Charts({ dailyData, taskStats, sessionStats }: ChartsProps) {
   // Prepare data for charts
-  // `d.date` is a bare calendar key ("YYYY-MM-DD") that /api/analytics buckets in
-  // UTC. `new Date("2026-01-02")` parses as UTC midnight, so formatting it with a
+  // `d.date` is a bare calendar key ("YYYY-MM-DD"), a day of the user's.
+  // `new Date("2026-01-02")` parses as UTC midnight, so formatting it with a
   // LOCAL-timezone formatter renders the previous day for any viewer west of UTC —
   // Tuesday's work appeared under Monday on both charts. Format the key as the
   // calendar day it is.
@@ -122,7 +122,7 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
             />
             <Legend />
             <Line
-              type="monotone"
+              type="linear"
               dataKey="minutes"
               stroke={COLORS.primary}
               strokeWidth={2}

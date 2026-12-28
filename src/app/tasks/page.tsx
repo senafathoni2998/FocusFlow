@@ -6,6 +6,7 @@ import { getLists } from "@/app/actions/lists"
 import { getTags } from "@/app/actions/tags"
 import { getGoalOptions } from "@/app/actions/goals"
 import { getSavedFilters } from "@/app/actions/savedFilters"
+import { dayForBrowser } from "@/lib/userClock"
 import TasksWorkspace from "@/components/tasks/TasksWorkspace"
 
 export default async function TasksPage() {
@@ -28,7 +29,7 @@ export default async function TasksPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Suspense fallback={<div className="text-gray-500">Loading tasks…</div>}>
           <TasksWorkspace
-            tasks={tasks}
+            tasks={tasks.map((task) => ({ ...task, dueDate: dayForBrowser(task.dueDate) }))}
             lists={lists}
             allTags={allTags}
             goals={goals}

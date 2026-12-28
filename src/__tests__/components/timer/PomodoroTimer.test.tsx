@@ -62,6 +62,7 @@ describe("PomodoroTimer Component", () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    localStorage.clear() // the session of the test before
 
     global.confirm = originalConfirm
 
@@ -85,41 +86,41 @@ describe("PomodoroTimer Component", () => {
 
   describe("Initial Rendering", () => {
     it("should render timer component", () => {
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
       expect(screen.getByText("Focus Time")).toBeInTheDocument()
     })
 
     it("should render timer type selector buttons", () => {
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
       expect(screen.getByRole("button", { name: "Focus" })).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "Short Break" })).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "Long Break" })).toBeInTheDocument()
     })
 
     it("should render start button initially", () => {
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
       expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument()
     })
 
     it("should display initial time as 25:00 for pomodoro", () => {
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
       expect(screen.getByText("25:00")).toBeInTheDocument()
     })
 
     it("should render task selector label", () => {
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
       expect(screen.getByText("Associated Task (Optional)")).toBeInTheDocument()
     })
 
     it("should render task selector with no task option", () => {
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
       expect(screen.getByRole("option", { name: "No task selected" })).toBeInTheDocument()
     })
   })
 
   describe("Timer Types", () => {
     it("should show pomodoro type as active by default", () => {
-      const { container } = render(<PomodoroTimer />)
+      const { container } = render(<PomodoroTimer userId="u1" />)
       const focusButton = screen.getByRole("button", { name: "Focus" })
       expect(focusButton).toHaveClass("bg-primary-600")
       expect(focusButton).toHaveClass("text-white")
@@ -127,7 +128,7 @@ describe("PomodoroTimer Component", () => {
 
     it("should highlight active timer type", async () => {
       const user = userEvent.setup({ delay: null })
-      const { container } = render(<PomodoroTimer />)
+      const { container } = render(<PomodoroTimer userId="u1" />)
 
       const shortBreakButton = screen.getByRole("button", { name: "Short Break" })
 
@@ -152,7 +153,7 @@ describe("PomodoroTimer Component", () => {
         session: { id: "session-1" },
       })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
 
@@ -170,7 +171,7 @@ describe("PomodoroTimer Component", () => {
         session: { id: "session-1" },
       })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
 
@@ -187,7 +188,7 @@ describe("PomodoroTimer Component", () => {
         session: { id: "session-1" },
       })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
 
@@ -204,7 +205,7 @@ describe("PomodoroTimer Component", () => {
         error: "Failed to start",
       })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
 
@@ -223,7 +224,7 @@ describe("PomodoroTimer Component", () => {
         session: { id: "session-1" },
       })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
 
@@ -248,7 +249,7 @@ describe("PomodoroTimer Component", () => {
         session: { id: "session-1" },
       })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
       await user.click(screen.getByRole("button", { name: "Pause" }))
@@ -269,7 +270,7 @@ describe("PomodoroTimer Component", () => {
       })
       mockCancelSession.mockResolvedValue({ success: true })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
       await user.click(screen.getByRole("button", { name: "Reset" }))
@@ -289,7 +290,7 @@ describe("PomodoroTimer Component", () => {
       })
       mockCancelSession.mockResolvedValue({ success: true })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
       await user.click(screen.getByRole("button", { name: "Pause" }))
@@ -309,7 +310,7 @@ describe("PomodoroTimer Component", () => {
       })
       mockCancelSession.mockResolvedValue({ success: true })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
       await user.click(screen.getByRole("button", { name: "Reset" }))
@@ -323,7 +324,7 @@ describe("PomodoroTimer Component", () => {
 
   describe("Task Selection", () => {
     it("should load tasks on mount", async () => {
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await waitFor(() => {
         expect(mockGetTasks).toHaveBeenCalled()
@@ -331,7 +332,7 @@ describe("PomodoroTimer Component", () => {
     })
 
     it("should display available tasks in selector", async () => {
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await waitFor(() => {
         expect(screen.getByRole("option", { name: "Task 1" })).toBeInTheDocument()
@@ -345,7 +346,7 @@ describe("PomodoroTimer Component", () => {
         { id: "2", title: "Completed Task", status: "completed" },
       ])
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await waitFor(() => {
         expect(screen.getByRole("option", { name: "Active Task" })).toBeInTheDocument()
@@ -355,7 +356,7 @@ describe("PomodoroTimer Component", () => {
 
     it("should allow selecting a task", async () => {
       const user = userEvent.setup({ delay: null })
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       // Wait for tasks to load
       await waitFor(() => {
@@ -375,7 +376,7 @@ describe("PomodoroTimer Component", () => {
         session: { id: "session-1" },
       })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       // Wait for tasks to load
       await waitFor(() => {
@@ -394,7 +395,7 @@ describe("PomodoroTimer Component", () => {
     it("should handle empty task list gracefully", async () => {
       mockGetTasks.mockResolvedValue([])
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       // Should still render correctly
       expect(screen.getByText("Focus Time")).toBeInTheDocument()
@@ -412,7 +413,7 @@ describe("PomodoroTimer Component", () => {
 
       global.confirm = jest.fn(() => false)
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
 
@@ -428,13 +429,13 @@ describe("PomodoroTimer Component", () => {
 
   describe("Progress Ring", () => {
     it("should render progress ring SVG", () => {
-      const { container } = render(<PomodoroTimer />)
+      const { container } = render(<PomodoroTimer userId="u1" />)
       const svg = container.querySelector("svg")
       expect(svg).toBeInTheDocument()
     })
 
     it("should render two circles for progress ring", () => {
-      const { container } = render(<PomodoroTimer />)
+      const { container } = render(<PomodoroTimer userId="u1" />)
       const circles = container.querySelectorAll("circle")
       expect(circles.length).toBe(2)
     })
@@ -448,7 +449,7 @@ describe("PomodoroTimer Component", () => {
         error: "Failed to start session",
       })
 
-      render(<PomodoroTimer />)
+      render(<PomodoroTimer userId="u1" />)
 
       await user.click(screen.getByRole("button", { name: "Start" }))
 

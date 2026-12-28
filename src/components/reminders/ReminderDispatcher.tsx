@@ -123,7 +123,10 @@ export default function ReminderDispatcher() {
   if (banners.length === 0) return null
 
   return (
-    <div className="fixed bottom-6 left-6 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-7rem)]">
+    <div
+      data-over-modals // so that it can be read and dismissed while a form is open
+      className="fixed bottom-6 mb-[var(--dock,0px)] left-6 z-[60] flex flex-col gap-2 w-80 max-w-[calc(100vw-7rem)]"
+    >
       {banners.map((b) => (
         <div
           key={b.id}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { computeFocusStats } from "@/lib/focusStats"
+import { useToday } from "@/hooks/useToday"
 
 interface FocusStreakProps {
   /** Completed-pomodoro start times (ISO). If omitted, the component fetches
@@ -12,22 +13,19 @@ interface FocusStreakProps {
 
 export default function FocusStreak({ starts, variant = "card" }: FocusStreakProps) {
   // The streak buckets by LOCAL day, so it must be computed after mount — the
-  // server render would use a different timezone and mismatch on hydration.
-  const [mounted, setMounted] = useState(false)
-  // An empty `starts` may be a genuinely empty history OR a failed SSR analytics
-  // fetch (which passes []), so treat only a NON-empty prop as authoritative and
-  // otherwise self-fetch — that recovers a real streak after a transient failure.
-  const hasStarts = !!starts && starts.length > 0
-  const [data, setData] = useState<string[] | null>(hasStarts ? starts! : null)
+  // server render would use a different timezone and mismatch on hydration. And again
+  // at midnight, when "today" is another day.
+  const mounted = useToday() !== null
+  const hasStarts = !!starts
+  const [fetched, setFetched] = useState<string[] | null>(null)
 
   useEffect(() => {
-    setMounted(true)
     if (hasStarts) return
     let cancelled = false
     fetch("/api/analytics")
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        if (!cancelled && j && Array.isArray(j.focusSessionStarts)) setData(j.focusSessionStarts)
+        if (!cancelled && j && Array.isArray(j.focusSessionStarts)) setFetched(j.focusSessionStarts)
       })
       .catch(() => {})
     return () => {
@@ -35,6 +33,7 @@ export default function FocusStreak({ starts, variant = "card" }: FocusStreakPro
     }
   }, [hasStarts])
 
+  const data = starts ?? fetched
   const stats = mounted && data ? computeFocusStats(data) : null
   const current = stats?.currentStreak ?? 0
   const best = stats?.bestStreak ?? 0

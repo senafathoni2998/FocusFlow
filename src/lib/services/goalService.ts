@@ -4,6 +4,7 @@ import { notFound, badRequest } from "@/lib/apiResponse"
 import { computeGoalProgress } from "@/lib/goalStats"
 import type { Goal as GoalShape } from "@/types/goal"
 import { recordTombstone } from "@/lib/tombstones"
+import { userClock } from "@/lib/userClock"
 
 /**
  * Goal CRUD + progress for the mobile API — mirrors `src/app/actions/goals.ts`.
@@ -46,8 +47,8 @@ function withTaskCounts<
 }
 
 /** Attach the derived percent/achieved/countdown so the client renders directly. */
-function withProgress<T extends object>(goal: T) {
-  return { ...goal, progress: computeGoalProgress(goal as unknown as GoalShape) }
+function withProgress<T extends object>(goal: T, now: Date) {
+  return { ...goal, progress: computeGoalProgress(goal as unknown as GoalShape, now) }
 }
 
 /**
@@ -61,10 +62,11 @@ function withProgress<T extends object>(goal: T) {
  * that goal will not appear in a delta. Correct when returned; not guaranteed
  * to be returned.
  */
-export function serializeGoals<
+export async function serializeGoals<
   T extends { tasks?: { status: string; recurrenceId: string | null }[] }
 >(goals: T[]) {
-  return goals.map((g) => withProgress(withTaskCounts(g)))
+  const { now } = await userClock()
+  return goals.map((g) => withProgress(withTaskCounts(g), now))
 }
 
 export async function getGoals(userId: string) {
@@ -82,7 +84,7 @@ export async function getArchivedGoals(userId: string) {
     orderBy: [{ updatedAt: "desc" }],
     include: { tasks: { select: { status: true, recurrenceId: true } } },
   })
-  return goals.map((g) => withProgress(withTaskCounts(g)))
+  return serializeGoals(goals)
 }
 
 /** The tasks linked to a goal (session-scoped), for a goal detail view. */
@@ -173,7 +175,12 @@ export async function setGoalStatus(userId: string, id: string, status: string) 
 export async function deleteGoal(userId: string, id: string) {
   const existing = await prisma.goal.findFirst({ where: { id, userId } })
   if (!existing) throw notFound("Goal not found")
-  await prisma.goal.delete({ where: { id } })
+  await prisma.$transaction([
+    // Not left to the database (SetNull), which would not count the tasks as
+    // changed: see deleteList.
+    prisma.task.updateMany({ where: { userId, goalId: id }, data: { goalId: null } }),
+    prisma.goal.delete({ where: { id } }),
+  ])
   await recordTombstone(userId, "goal", id)
   return { success: true }
 }

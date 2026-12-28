@@ -49,6 +49,13 @@ describe("HabitForm", () => {
     expect(screen.getByLabelText("Unit")).toBeInTheDocument()
   })
 
+  it("lets the unit be cleared", async () => {
+    render(<HabitForm habit={{ ...mkHabit(), goalType: "amount", unit: "cups" }} />)
+    await userEvent.clear(screen.getByLabelText("Unit"))
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(mockUpdate).toHaveBeenCalledWith("hw", expect.objectContaining({ unit: "" }))
+  })
+
   it("defaults to a daily frequency", async () => {
     render(<HabitForm />)
     await userEvent.type(screen.getByLabelText("Name *"), "Read")

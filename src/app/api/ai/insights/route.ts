@@ -16,7 +16,7 @@ export async function GET() {
     // pillars using the chosen provider.
     const [sessions, tasks, goals, habits, user] = await Promise.all([
       prisma.focusSession.findMany({
-        where: { userId: session.user.id },
+        where: { userId: session.user.id, type: "pomodoro" }, // breaks are not focus
         orderBy: { startTime: "desc" },
         take: 50
       }),

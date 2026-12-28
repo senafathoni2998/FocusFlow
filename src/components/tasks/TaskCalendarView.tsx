@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import type { Task } from "@/types/task"
 import { isTerminalStatus } from "@/lib/taskConstants"
 import EditTaskForm from "./EditTaskForm"
+import Modal from "@/components/ui/Modal"
 
 interface TaskCalendarViewProps {
   tasks: Task[]
@@ -203,69 +204,53 @@ export default function TaskCalendarView({ tasks, now, onUpdate, subtasksByParen
       )}
 
       {editing && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"
-          onClick={() => setEditing(null)}
-        >
-          <div
-            className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <EditTaskForm
-              task={editing as any}
-              subtasks={subtasksByParent?.[editing.id]}
-              onClose={() => setEditing(null)}
-              onUpdate={onUpdate}
-            />
-          </div>
-        </div>
+        <Modal label="Edit task" onClose={() => setEditing(null)} className="max-w-lg p-6">
+          <EditTaskForm
+            task={editing as any}
+            subtasks={subtasksByParent?.[editing.id]}
+            onClose={() => setEditing(null)}
+            onUpdate={onUpdate}
+          />
+        </Modal>
       )}
 
       {dayDetail && !editing && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"
-          onClick={() => setDayDetail(null)}
-        >
-          <div
-            className="bg-white rounded-lg shadow-xl max-w-sm w-full p-5 max-h-[80vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold text-gray-900">{dayDetail.label}</h3>
-              <button
-                type="button"
-                onClick={() => setDayDetail(null)}
-                aria-label="Close"
-                className="text-gray-400 hover:text-gray-600"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="space-y-1">
-              {dayDetail.tasks.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setDayDetail(null)
-                    setEditing(t)
-                  }}
-                  className={`flex items-center gap-2 w-full text-left text-sm px-2 py-1.5 rounded hover:bg-gray-100 ${
-                    isTerminalStatus(t.status) ? "text-gray-400 line-through" : "text-gray-700"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                      PRIORITY_DOT[t.priority] ?? PRIORITY_DOT.none
-                    }`}
-                  />
-                  <span className="truncate">{t.title}</span>
-                </button>
-              ))}
-            </div>
+        <Modal label={dayDetail.label} onClose={() => setDayDetail(null)} className="max-w-sm p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-semibold text-gray-900">{dayDetail.label}</h3>
+            <button
+              type="button"
+              onClick={() => setDayDetail(null)}
+              aria-label="Close"
+              className="text-gray-400 hover:text-gray-600"
+            >
+              ✕
+            </button>
           </div>
-        </div>
+          <div className="space-y-1">
+            {dayDetail.tasks.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setDayDetail(null)
+                  setEditing(t)
+                }}
+                className={`flex items-center gap-2 w-full text-left text-sm px-2 py-1.5 rounded hover:bg-gray-100 ${
+                  isTerminalStatus(t.status) ? "text-gray-400 line-through" : "text-gray-700"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                    PRIORITY_DOT[t.priority] ?? PRIORITY_DOT.none
+                  }`}
+                />
+                <span className="truncate">{t.title}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
       )}
     </div>
   )

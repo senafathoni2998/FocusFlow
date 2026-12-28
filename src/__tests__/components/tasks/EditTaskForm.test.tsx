@@ -12,7 +12,7 @@
  * - onClose and onUpdate callbacks
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import EditTaskForm from "@/components/tasks/EditTaskForm"
 
@@ -712,6 +712,133 @@ describe("EditTaskForm Component", () => {
           expect.objectContaining({ title: "New sub", parentTaskId: "task-1" })
         )
       )
+    })
+
+    describe("typed, but not added yet, when the task is saved", () => {
+      const typeAndSave = async () => {
+        require("@/app/actions/lists").getLists.mockResolvedValueOnce([{ id: "l1", name: "Work" }, { id: "l2", name: "Home" }])
+        render(<EditTaskForm task={{ ...mockTask, listId: "l1" } as any} onClose={mockOnClose} />)
+        await screen.findByRole("option", { name: "Home" })
+        await userEvent.selectOptions(screen.getByLabelText("List"), "Home")
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "Find a bag")
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+      }
+      let createTask: jest.Mock
+      beforeEach(() => {
+        createTask = require("@/app/actions/tasks").createTask
+        mockUpdateTask.mockResolvedValue({ success: true })
+      })
+      afterEach(() => createTask.mockResolvedValue({ success: true }))
+
+      it("is saved with it", async () => {
+        await typeAndSave()
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+        expect(createTask).toHaveBeenCalledTimes(1)
+        expect(createTask).toHaveBeenCalledWith({ title: "Find a bag", parentTaskId: "task-1", listId: "l2" })
+      })
+
+      it("keeps the form open when it could not be", async () => {
+        createTask.mockResolvedValue({ error: "Parent task not found" })
+        await typeAndSave()
+        expect(await screen.findByText('"Find a bag" was not added. Parent task not found')).toBeInTheDocument()
+        expect(screen.getByLabelText("Add a subtask")).toHaveValue("Find a bag")
+        expect(screen.getByRole("button", { name: "Save Changes" })).toBeEnabled()
+        expect(mockOnClose).not.toHaveBeenCalled()
+      })
+
+      it("can be tried again when it could not be", async () => {
+        createTask.mockResolvedValueOnce({ error: "Too many requests" })
+        await typeAndSave()
+        expect(await screen.findByText(/Too many requests/)).toBeInTheDocument()
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+        expect(createTask).toHaveBeenCalledTimes(2)
+      })
+
+      it("comes before the task, which can take its card and this form elsewhere", async () => {
+        createTask.mockResolvedValue({ error: "Parent task not found" })
+        await typeAndSave()
+        await screen.findByText(/Parent task not found/)
+        expect(mockUpdateTask).not.toHaveBeenCalled()
+      })
+
+      it("is not added again when the task was refused", async () => {
+        mockUpdateTask.mockResolvedValueOnce({ error: "List not found" })
+        await typeAndSave()
+        expect(await screen.findByText("List not found")).toBeInTheDocument()
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+        expect(createTask).toHaveBeenCalledTimes(1)
+      })
+
+      it("is not added twice by pressing Enter before or meanwhile", async () => {
+        let added = (_: unknown) => {}
+        createTask.mockReturnValue(new Promise((resolve) => (added = resolve)))
+        render(<EditTaskForm task={mockTask} onClose={mockOnClose} />)
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "Find a bag{Enter}{Enter}")
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "{Enter}")
+        await act(async () => added({ success: true }))
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+        expect(createTask).toHaveBeenCalledTimes(1)
+      })
+
+      it("keeps the form open when one added just before turns out to have failed", async () => {
+        let added = (_: unknown) => {}
+        createTask.mockReturnValue(new Promise((resolve) => (added = resolve)))
+        render(<EditTaskForm task={mockTask} onClose={mockOnClose} />)
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "Find a bag{Enter}")
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+        await act(async () => added({ error: "Parent task not found" }))
+        expect(await screen.findByText(/Parent task not found/)).toBeInTheDocument()
+        expect(mockOnClose).not.toHaveBeenCalled()
+      })
+
+      it("is added too while another one is being ticked", async () => {
+        const step = { id: "s1", title: "Sub A", status: "todo" }
+        mockUpdateTask.mockReturnValueOnce(new Promise(() => {})) // the tick
+        render(<EditTaskForm task={mockTask} subtasks={[step] as any} onClose={mockOnClose} />)
+        await userEvent.click(screen.getByLabelText("Complete subtask Sub A"))
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "Find a bag")
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalled())
+        expect(createTask).toHaveBeenCalledTimes(1)
+      })
+
+      it("leaves what is typed while it is being added, to be added next", async () => {
+        let added = (_: unknown) => {}
+        createTask.mockReturnValue(new Promise((resolve) => (added = resolve)))
+        render(<EditTaskForm task={mockTask} />)
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "Find a bag{Enter}, a big one")
+        await act(async () => added({ success: true }))
+        expect(screen.getByLabelText("Add a subtask")).toHaveValue("Find a bag, a big one")
+
+        await userEvent.type(screen.getByLabelText("Add a subtask"), "{Enter}")
+        expect(createTask).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Find a bag, a big one" }))
+      })
+
+      it("is added when the one before it was refused, too, and that one is not forgotten", async () => {
+        const answers: ((_: unknown) => void)[] = []
+        createTask.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+        render(<EditTaskForm task={mockTask} onClose={mockOnClose} />)
+        const box = screen.getByLabelText("Add a subtask")
+        for (const title of ["Find a bag", "Buy soap", "Pack"]) {
+          await userEvent.clear(box)
+          await userEvent.type(box, `${title}{Enter}`)
+        }
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+        await act(async () => answers[0]({ error: "Too many requests" }))
+        await act(async () => answers[1]?.({ success: true }))
+        await act(async () => answers[2]?.({ success: true }))
+
+        expect(createTask.mock.calls.map(([step]) => step.title)).toEqual(["Find a bag", "Buy soap", "Pack"])
+        expect(screen.getByText('"Find a bag" was not added. Too many requests')).toBeInTheDocument()
+        expect(mockUpdateTask).not.toHaveBeenCalled() // the form stays open to say so
+
+        await userEvent.type(box, "Lock the door{Enter}")
+        await act(async () => answers[3]({ success: true }))
+        expect(screen.queryByText(/was not added/)).not.toBeInTheDocument()
+      })
     })
 
     it("deletes a subtask", async () => {

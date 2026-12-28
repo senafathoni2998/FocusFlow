@@ -773,8 +773,8 @@ describe("ChatWidget Component", () => {
 
       await user.click(screen.getByRole("button", { name: /open chat assistant/i }))
 
-      const chatWindow = container.querySelector(".max-h-\\[calc\\(100vh-6rem\\)\\]")
-      expect(chatWindow).toBeInTheDocument()
+      const chatWindow = container.querySelector(".fixed.bottom-6.right-6")
+      expect(chatWindow?.className).toContain("max-h-[calc(100vh-6rem-var(--dock,0px))]")
     })
 
     it("should have flex layout", async () => {

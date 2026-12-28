@@ -26,6 +26,10 @@ const ci = (y: number, m: number, d: number, amount = 1) => ({
   amount,
 })
 
+it.each(["daily", "weekly"])("says what day it is about, for a %s habit", (frequencyType) => {
+  expect(computeHabitStats(mkHabit({ frequencyType }), NOW).day).toBe("2026-07-15")
+})
+
 describe("isSatisfied", () => {
   it("achieve: any positive check-in", () => {
     expect(isSatisfied(mkHabit(), 1)).toBe(true)

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import HabitsWidget from "@/components/dashboard/HabitsWidget"
 import type { Habit } from "@/types/habit"
 
@@ -38,6 +38,15 @@ describe("HabitsWidget", () => {
   it("links to the habits page", () => {
     render(<HabitsWidget habits={[mk()]} />)
     expect(screen.getByRole("link", { name: /View all/ })).toHaveAttribute("href", "/habits")
+  })
+
+  it("has everything to do again after midnight", () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 28, 23, 59, 30) })
+    render(<HabitsWidget habits={[mk({ checkIns: [{ date: "2026-12-28", amount: 1 }] })]} />)
+    expect(screen.getByText("✓")).toBeInTheDocument()
+    act(() => jest.advanceTimersByTime(60_000))
+    expect(screen.getByText("○")).toBeInTheDocument()
+    jest.useRealTimers()
   })
 
   it("shows a week streak unit for weekly habits", () => {

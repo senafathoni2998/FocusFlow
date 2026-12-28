@@ -16,7 +16,7 @@ export default async function TimerPage() {
         <div className="mb-4 flex justify-center">
           <FocusStreak variant="compact" />
         </div>
-        <PomodoroTimer />
+        <PomodoroTimer userId={session.user.id} />
       </div>
     </main>
   )

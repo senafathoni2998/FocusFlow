@@ -213,7 +213,7 @@ describe("AI Insights API Route", () => {
       await GET()
 
       expect(mockPrisma.focusSession.findMany).toHaveBeenCalledWith({
-        where: { userId: "user-123" },
+        where: { userId: "user-123", type: "pomodoro" }, // the coach calls these focus
         orderBy: { startTime: "desc" },
         take: 50
       })

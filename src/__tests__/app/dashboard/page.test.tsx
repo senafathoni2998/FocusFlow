@@ -4,8 +4,7 @@
  * Tests cover:
  * - Authentication check using auth()
  * - Redirect to signin when not authenticated
- * - Analytics fetching via getAnalytics()
- * - Default data fallback when analytics fails
+ * - The figures, and what is said when they cannot be read
  * - Rendering StatsCards, Charts, AIInsights
  * - Welcome message with user name/email
  * - Page layout and structure
@@ -23,11 +22,6 @@ jest.mock("next/navigation", () => ({
     error.digest = `NEXT_REDIRECT;${path}`
     throw error
   }),
-}))
-
-// Mock next/headers
-jest.mock("next/headers", () => ({
-  headers: jest.fn(),
 }))
 
 // Mock @/lib/auth
@@ -79,26 +73,15 @@ jest.mock("@/app/actions/habits", () => ({
   getHabits: jest.fn().mockResolvedValue([]),
 }))
 
+jest.mock("@/lib/services/analyticsService", () => ({ getAnalytics: jest.fn() }))
+
 import { auth } from "@/lib/auth"
-import { headers } from "next/headers"
+import { getAnalytics } from "@/lib/services/analyticsService"
 import { redirect } from "next/navigation"
 
 const mockAuth = auth as jest.MockedFunction<typeof auth>
-const mockHeaders = headers as jest.MockedFunction<typeof headers>
+const mockAnalyticsOf = getAnalytics as jest.Mock
 const mockRedirect = redirect as jest.MockedFunction<typeof redirect>
-
-// Mock fetch globally
-global.fetch = jest.fn(() =>
-  Promise.resolve({
-    ok: true,
-    json: async () => ({
-      dailyData: [{ date: "2024-01-01", tasksCompleted: 5, focusTime: 120 }],
-      taskStats: { total: 10, todo: 3, inProgress: 2, completed: 5, highPriority: 1, mediumPriority: 2, lowPriority: 7 },
-      sessionStats: { total: 8, completed: 6, cancelled: 2, totalMinutes: 480 },
-      peakHours: [{ hour: 9, count: 3 }]
-    })
-  })
-) as jest.MockedFunction<typeof fetch>
 
 describe("Dashboard Page", () => {
   const mockAnalytics = {
@@ -124,15 +107,13 @@ describe("Dashboard Page", () => {
     peakHours: [
       { hour: 9, count: 3 },
       { hour: 10, count: 2 }
-    ]
+    ],
+    focusSessionStarts: []
   }
 
   beforeEach(() => {
     jest.clearAllMocks()
-    // Setup default headers mock
-    mockHeaders.mockResolvedValue({
-      get: jest.fn(() => null)
-    } as any)
+    mockAnalyticsOf.mockResolvedValue(mockAnalytics)
   })
 
   describe("Authentication", () => {
@@ -178,113 +159,26 @@ describe("Dashboard Page", () => {
     })
   })
 
-  describe("Analytics Fetching", () => {
-    it("should call headers to get request headers", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
+  describe("The figures", () => {
+    beforeEach(() => {
+      mockAuth.mockResolvedValue({ user: { id: "1", name: "Test", email: "test@test.com" } } as any)
+    })
 
+    it("are those of the last 30 days, of whoever is signed in", async () => {
       await DashboardPage()
-
-      expect(mockHeaders).toHaveBeenCalled()
+      expect(mockAnalyticsOf).toHaveBeenCalledWith("1", 30)
     })
 
-    it("should fetch analytics when authenticated", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
+    it("are not shown as zeros when they cannot be read", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {})
+      mockAnalyticsOf.mockRejectedValue(new Error("Connection terminated"))
 
-      await DashboardPage()
+      render(await DashboardPage())
 
-      expect(global.fetch).toHaveBeenCalled()
-    })
-
-    it("should fetch from correct analytics endpoint", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-
-      await DashboardPage()
-
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/analytics"),
-        expect.objectContaining({
-          cache: "no-store"
-        })
-      )
-    })
-
-    it("should include days=30 query parameter", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-
-      await DashboardPage()
-
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("days=30"),
-        expect.any(Object)
-      )
-    })
-
-    it("should handle fetch error gracefully", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockRejectedValueOnce(new Error("Network error"))
-
-      const { container } = render(await DashboardPage())
-
-      // Should still render with default data
-      expect(container.querySelector('[data-testid="stats-cards"]')).toBeInTheDocument()
-    })
-
-    it("should handle non-ok response gracefully", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: false,
-        status: 500
-      } as any)
-
-      const { container } = render(await DashboardPage())
-
-      // Should still render with default data
-      expect(container.querySelector('[data-testid="stats-cards"]')).toBeInTheDocument()
-    })
-  })
-
-  describe("Default Data Fallback", () => {
-    it("should use default data when analytics is null", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: false,
-        status: 500
-      } as any)
-
-      const { container } = render(await DashboardPage())
-
-      const statsCards = container.querySelector('[data-testid="stats-cards"]')
-      expect(statsCards?.getAttribute("data-tasks")).toBe("0")
-      expect(statsCards?.getAttribute("data-sessions")).toBe("0")
-    })
-
-    it("should use default data when analytics fetch returns null", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => null
-      } as any)
-
-      const { container } = render(await DashboardPage())
-
-      const statsCards = container.querySelector('[data-testid="stats-cards"]')
-      expect(statsCards?.getAttribute("data-tasks")).toBe("0")
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your figures")
+      expect(screen.queryByTestId("stats-cards")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("charts")).not.toBeInTheDocument()
+      expect(screen.getByTestId("goals-widget")).toBeInTheDocument()
     })
   })
 
@@ -336,10 +230,6 @@ describe("Dashboard Page", () => {
       mockAuth.mockResolvedValue({
         user: { id: "1", name: "Test", email: "test@test.com" }
       } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockAnalytics
-      } as any)
 
       const { container } = render(await DashboardPage())
 
@@ -349,10 +239,6 @@ describe("Dashboard Page", () => {
     it("should render Charts component", async () => {
       mockAuth.mockResolvedValue({
         user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockAnalytics
       } as any)
 
       const { container } = render(await DashboardPage())
@@ -374,10 +260,6 @@ describe("Dashboard Page", () => {
       mockAuth.mockResolvedValue({
         user: { id: "1", name: "Test", email: "test@test.com" }
       } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockAnalytics
-      } as any)
 
       const { container } = render(await DashboardPage())
 
@@ -389,10 +271,6 @@ describe("Dashboard Page", () => {
       mockAuth.mockResolvedValue({
         user: { id: "1", name: "Test", email: "test@test.com" }
       } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockAnalytics
-      } as any)
 
       const { container } = render(await DashboardPage())
 
@@ -403,10 +281,6 @@ describe("Dashboard Page", () => {
     it("should pass dailyData to Charts", async () => {
       mockAuth.mockResolvedValue({
         user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockAnalytics
       } as any)
 
       const { container } = render(await DashboardPage())
@@ -556,10 +430,6 @@ describe("Dashboard Page", () => {
       mockAuth.mockResolvedValue({
         user: { id: "1", name: "Test User", email: "test@example.com" }
       } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockAnalytics
-      } as any)
 
       const { container } = render(await DashboardPage())
 
@@ -575,20 +445,6 @@ describe("Dashboard Page", () => {
       expect(screen.getByText("Welcome back, Test User!")).toBeInTheDocument()
 
       // Check components
-      expect(container.querySelector('[data-testid="stats-cards"]')).toBeInTheDocument()
-      expect(container.querySelector('[data-testid="charts"]')).toBeInTheDocument()
-      expect(container.querySelector('[data-testid="ai-insights"]')).toBeInTheDocument()
-    })
-
-    it("should render with default data when analytics fails", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockRejectedValueOnce(new Error("Network error"))
-
-      const { container } = render(await DashboardPage())
-
-      // Should still render all components
       expect(container.querySelector('[data-testid="stats-cards"]')).toBeInTheDocument()
       expect(container.querySelector('[data-testid="charts"]')).toBeInTheDocument()
       expect(container.querySelector('[data-testid="ai-insights"]')).toBeInTheDocument()

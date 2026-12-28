@@ -13,7 +13,7 @@
  * - Markdown rendering
  */
 
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import TaskCard from "@/components/tasks/TaskCard"
 
@@ -73,6 +73,9 @@ describe("TaskCard Component", () => {
     mockUpdateTask = require("@/app/actions/tasks").updateTask
     mockDeleteTask = require("@/app/actions/tasks").deleteTask
     mockCompleteTask = require("@/app/actions/tasks").completeTask
+    mockUpdateTask.mockResolvedValue({ success: true })
+    mockCompleteTask.mockResolvedValue({ success: true })
+    mockDeleteTask.mockResolvedValue({ success: true })
     global.confirm = jest.fn(() => true) as any
   })
 
@@ -186,6 +189,24 @@ describe("TaskCard Component", () => {
           status: "in-progress",
         })
       })
+    })
+
+    it("shows the status chosen, and takes no other, until the server has answered", async () => {
+      // It went back to "To Do" meanwhile. Choosing Completed again then finished a
+      // repeating task twice, and skipped one of its days.
+      const user = userEvent.setup()
+      let answer = (_: unknown) => {}
+      mockCompleteTask.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      render(<TaskCard task={mockTask} onUpdate={mockOnUpdate} />)
+
+      const select = screen.getByRole("combobox")
+      await user.selectOptions(select, "completed")
+      expect(select).toHaveValue("completed")
+      expect(select).toBeDisabled()
+
+      await act(async () => answer({ success: true }))
+      expect(select).toBeEnabled()
+      expect(select).toHaveValue("todo") // until the task itself comes back
     })
 
     it("should call onUpdate after status change", async () => {
@@ -435,25 +456,13 @@ describe("TaskCard Component", () => {
   })
 
   describe("Modal", () => {
-    it("should render modal overlay", async () => {
+    it("is a dialog, outside of the card", async () => {
       const user = userEvent.setup()
       const { container } = render(<TaskCard task={mockTask} />)
 
       await user.click(screen.getByRole("button", { name: "Edit" }))
 
-      const overlay = container.querySelector(".fixed.inset-0")
-      expect(overlay).toBeInTheDocument()
-      expect(overlay).toHaveClass("bg-black/50")
-    })
-
-    it("should render modal content container", async () => {
-      const user = userEvent.setup()
-      const { container } = render(<TaskCard task={mockTask} />)
-
-      await user.click(screen.getByRole("button", { name: "Edit" }))
-
-      const modal = container.querySelector(".bg-white.rounded-xl")
-      expect(modal).toBeInTheDocument()
+      expect(container).not.toContainElement(screen.getByRole("dialog", { name: "Edit task" }))
     })
 
     it("should have close button in modal header", async () => {

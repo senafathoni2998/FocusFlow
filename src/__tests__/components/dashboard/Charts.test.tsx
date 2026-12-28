@@ -20,8 +20,8 @@ jest.mock("recharts", () => ({
       {children}
     </div>
   ),
-  Line: ({ dataKey, stroke }: any) => (
-    <div data-testid="line" data-datakey={dataKey} data-stroke={stroke} />
+  Line: ({ dataKey, stroke, type }: any) => (
+    <div data-testid="line" data-datakey={dataKey} data-stroke={stroke} data-type={type} />
   ),
   BarChart: ({ children, data }: any) => (
     <div data-testid="bar-chart" data-data={JSON.stringify(data)}>
@@ -153,6 +153,8 @@ describe("Charts Component", () => {
       const line = screen.getByTestId("line")
       expect(line.getAttribute("data-datakey")).toBe("minutes")
       expect(line.getAttribute("data-stroke")).toBe("#0ea5e9")
+      // Straight from day to day: a smooth line shows focus on days without any.
+      expect(line.getAttribute("data-type")).toBe("linear")
     })
 
     it("should render responsive container with correct height", () => {
