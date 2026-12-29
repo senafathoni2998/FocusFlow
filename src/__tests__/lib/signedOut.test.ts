@@ -141,6 +141,15 @@ describe("a browser", () => {
     expect(await jwt({ token: { id: "u1", signedInAt: 5 } })).toEqual({ id: "u1", signedInAt: 5 })
   })
 
+  it("is not signed in anew because the database is down", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {})
+    prisma.user.findUnique.mockRejectedValueOnce(new Error("db down"))
+    // It is renewed after this, with another time, and that is not when somebody signed in.
+    const renewed = { ...(await jwt({ token: { id: "u1", iat: 5 } })), iat: NOON.getTime() / 1000 + 60 }
+    account({ sessionsFrom: NOON })
+    expect(await jwt({ token: renewed })).toBeNull()
+  })
+
   it("has the id of the user in its session", async () => {
     expect(await session({ session: { user: {} }, token: { id: "u1", signedInAt: 5 } })).toEqual({ user: { id: "u1" }, signedInAt: 5 })
   })

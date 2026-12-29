@@ -66,16 +66,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.signedInAt = user.since ?? Date.now()
         return token
       }
+      // One from before that was kept goes by when it was made. However often it is asked,
+      // it has to be the same: the tries at the password are counted by it.
+      const at = (token.signedInAt as number | undefined) ?? (token.iat ?? 0) * 1000
       try {
-        // One from before that was kept goes by when it was made. However often it is asked,
-        // it has to be the same: the tries at the password are counted by it.
-        const at = (token.signedInAt as number | undefined) ?? (token.iat ?? 0) * 1000
         const account = await isSignedIn(token.id as string, at)
         return account && { ...token, name: account.name, signedInAt: at }
       } catch (error) {
-        // The database is down. That signs nobody out.
+        // The database is down. That signs nobody out. Nor does it sign anybody in: the
+        // token is made again after this, and would be from today.
         console.error("Session error:", error)
-        return token
+        return { ...token, signedInAt: at }
       }
     },
     async session({ session, token }) {
