@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { badRequest } from "@/lib/apiResponse"
 import { startBy } from "@/lib/dateInput"
 import { countsOf, noCounts, NOT_AN_EXPORT, type Imported } from "@/lib/exportFile"
-import { RECURRENCE_FREQS, type RecurrenceFreq } from "@/lib/recurrence"
+import { MOST_TIMES, RECURRENCE_FREQS, type RecurrenceFreq } from "@/lib/recurrence"
 import { canonicalizeQuery } from "@/lib/savedFilters"
 import { normalizeTagName } from "@/lib/tags"
 import { DEFAULT_PRIORITY, DEFAULT_STATUS, priorityRankOf, TASK_PRIORITIES, TASK_STATUSES } from "@/lib/taskConstants"
@@ -113,7 +113,11 @@ const ruleRow = z.object({
   count: positive.nullish(),
   completedCount: int.min(0).catch(0),
   createdAt: madeAt,
-})
+}).transform((rule) => ({
+  ...rule,
+  // Not more to go than can be typed.
+  count: rule.count && Math.min(rule.count, rule.completedCount + MOST_TIMES),
+}))
 const reminderRow = z.object({ triggerAt: date, dispatchedAt: orNull(date), snoozedFrom: orNull(date) })
 const sessionRow = z.object({
   type: z.enum(["pomodoro", "short-break", "long-break"]),

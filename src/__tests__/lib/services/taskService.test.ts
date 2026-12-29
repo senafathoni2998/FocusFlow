@@ -19,6 +19,7 @@ import {
   undoCompleteTask,
   updateTask,
 } from "@/lib/services/taskService"
+import { ZodError } from "zod"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const prisma = (global as any).__mockPrismaClient
@@ -267,6 +268,15 @@ describe("taskService.undoCompleteTask", () => {
     const before = await finish()
     prisma.task.findFirst.mockResolvedValueOnce(now)
     await expect(undoCompleteTask("u1", "t1", before)).rejects.toMatchObject({ status: 409 })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it("goes back, and not on", async () => {
+    prisma.reminder = { update: jest.fn(), updateMany: jest.fn() }
+    const before = await finish()
+    for (const completedCount of [before.rolledTo.completedCount, 2_000_000_000]) {
+      await expect(undoCompleteTask("u1", "t1", { ...before, completedCount })).rejects.toThrow(ZodError)
+    }
     expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 

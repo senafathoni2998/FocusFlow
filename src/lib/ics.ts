@@ -1,6 +1,6 @@
 import { addDays, addMonths, addWeeks, addYears, differenceInCalendarWeeks } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
-import { computeNextOccurrence, type Occurrence, type RecurrenceLike } from "@/lib/recurrence"
+import { computeNextOccurrence, MOST_TIMES, type Occurrence, type RecurrenceLike } from "@/lib/recurrence"
 
 /** The calendar file (RFC 5545) of the tasks with a date: titles and days, no notes. */
 
@@ -67,7 +67,8 @@ function datesOf(
   let at: Occurrence | null = { date: due, number: rule.completedCount ?? 0 }
   let first = 0 // the number of the occurrence after `due`
   // With a count it ends by itself, and the RRULE is to know how many there are.
-  while ((rule.count != null || dates.length < LOOK_AHEAD) && (at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date))) {
+  const most = rule.count == null ? LOOK_AHEAD : MOST_TIMES
+  while (dates.length < most && (at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date))) {
     first ||= at.number
     dates.push(at.date)
   }

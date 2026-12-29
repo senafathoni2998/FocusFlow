@@ -3,6 +3,7 @@ import {
   firstDayOf,
   isRecurrenceFreq,
   laterOccurrences,
+  MOST_TIMES,
   recurrenceLabel,
   repeatOf,
   shiftedReminders,
@@ -155,6 +156,32 @@ describe("computeNextOccurrence", () => {
 
   it("unknown freq returns null", () => {
     expect(nextDate({ freq: "bogus" }, D(2026, 6, 15))).toBeNull()
+  })
+})
+
+it("keeps to its weeks when it was moved to before the first of them", () => {
+  const rule = { freq: "weekly", interval: 2, byWeekday: [2], anchorDate: D(2026, 11, 29) }
+  expect(nextDate(rule, D(2026, 11, 21))).toEqual(D(2026, 11, 29))
+  expect(nextDate(rule, D(2026, 11, 14))).toEqual(D(2026, 11, 15)) // counted backwards
+})
+
+describe("a date that is centuries away", () => {
+  it.each([
+    ["daily", 2, new Date(9999, 0, 2)],
+    ["weekly", 1, new Date(9999, 0, 4)],
+    ["monthly", 1, new Date(9999, 1, 1)],
+    ["yearly", 1, new Date(10000, 0, 1)],
+  ])("takes no longer than tomorrow: %s", (freq, interval, next) => {
+    // Everybody else waits while one request counts through the days.
+    const rule = { freq, interval, anchorDate: new Date(1900, 0, 1), completedCount: 0 }
+    const from = performance.now()
+    expect(computeNextOccurrence(rule, new Date(9999, 0, 1))).toMatchObject({ date: next })
+    expect(performance.now() - from).toBeLessThan(300)
+  })
+
+  it("is not followed through every day until now", () => {
+    const rule = { freq: "daily", interval: 1, anchorDate: null }
+    expect(laterOccurrences(rule, new Date(100, 0, 1), new Date(2027, 0, 1))).toHaveLength(MOST_TIMES)
   })
 })
 

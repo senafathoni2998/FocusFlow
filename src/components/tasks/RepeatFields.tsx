@@ -5,6 +5,7 @@ import { addMonths } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
 import {
   dayFor,
+  MOST_TIMES,
   RECURRENCE_FREQS,
   RECURRENCE_LABELS,
   simply,
@@ -142,7 +143,7 @@ export default function RepeatFields({ id, value, day, onChange, className }: Re
                 <Count
                   label={t("How many more times")}
                   value={value.times}
-                  max={999}
+                  max={MOST_TIMES}
                   onChange={(times) => change({ ...value, times })}
                   className={small}
                 />

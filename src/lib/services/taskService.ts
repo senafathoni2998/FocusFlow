@@ -600,7 +600,7 @@ const beforeRollSchema = z.object({
       }),
     )
     .max(100),
-})
+}).refine((before) => before.completedCount < before.rolledTo.completedCount)
 export type BeforeRoll = z.infer<typeof beforeRollSchema>
 
 /** When a task starts that ends on another day: as many days before that as it did. */

@@ -200,6 +200,20 @@ it("leaves out a row that cannot be understood, with what hangs on it, and says 
   expect(result.unreadable).toBe(13)
 })
 
+it("has no rule go on for longer than one that can be typed", async () => {
+  const ends = async (recurrence: object) => {
+    db.recurrenceRule = []
+    db.task = []
+    await importExport("u1", file({ tasks: [task("t", { recurrence: { freq: "daily", createdAt: AT, ...recurrence } })] }))
+    return db.recurrenceRule.map((rule) => rule.count ?? null)
+  }
+  expect(await ends({ count: 2_000_000_000, completedCount: 7 })).toEqual([1006]) // 999 to go
+  expect(await ends({ count: 1500, completedCount: 501 })).toEqual([1500])
+  expect(await ends({ count: 3 })).toEqual([3])
+  expect(await ends({ count: null, completedCount: 7 })).toEqual([null])
+  expect(await ends({ completedCount: 7 })).toEqual([null])
+})
+
 it("puts what a new row would have where a value makes no sense", async () => {
   await importExport("u1", file({
     tasks: [task("t", {

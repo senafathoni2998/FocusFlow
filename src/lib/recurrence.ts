@@ -1,4 +1,4 @@
-import { addDays, addWeeks, addMonths, addYears, differenceInCalendarWeeks, isAfter } from "date-fns"
+import { addDays, addWeeks, addMonths, addYears, differenceInCalendarDays, differenceInCalendarWeeks, isAfter } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
 import type { RecurrenceSummary } from "@/types/task"
 
@@ -53,6 +53,12 @@ export interface Repeat {
   times: number | null
 }
 
+/**
+ * As many times as can be typed. No series is followed further than that either: whatever
+ * a rule says, there is an end to the work it can make for the server.
+ */
+export const MOST_TIMES = 999
+
 export const simply = (freq: RecurrenceFreq): Repeat => ({
   freq, interval: 1, byWeekday: [], anchorMode: "due", until: null, times: null,
 })
@@ -104,6 +110,9 @@ export interface Occurrence {
   number: number
 }
 
+/** The most days that one of each can take. */
+const LONGEST: Record<string, number> = { daily: 1, weekly: 7, monthly: 31, yearly: 366 }
+
 /**
  * The next occurrence strictly after `from`, or null when exhausted (the count
  * limit is reached, or the next date would be past `until`).
@@ -131,8 +140,13 @@ export function computeNextOccurrence(rule: RecurrenceLike, from: Date, today?: 
   const anchor = useAnchor ? new Date(rule.anchorDate!) : from
   const inSeries = (add: (date: Date, amount: number) => Date, after = from) => {
     if (!useAnchor) return add(after, interval)
-    while (add(anchor, interval * number) <= after) number++ // put off past the next one
-    return add(anchor, interval * number)
+    let date: Date
+    while ((date = add(anchor, interval * number)) <= after) {
+      // Put off past the next one. By centuries, if the year was mistyped: as many at once
+      // as are over for certain.
+      number += Math.max(1, Math.floor(differenceInCalendarDays(after, date) / (interval * LONGEST[rule.freq])))
+    }
+    return date
   }
 
   let next: Date
@@ -162,11 +176,15 @@ export function computeNextOccurrence(rule: RecurrenceLike, from: Date, today?: 
   return { date: next, number }
 }
 
-/** The dates after `from` on which it will be due, up to `until`. */
+/** The dates after `from` on which it will be due, up to `until`: the first MOST_TIMES. */
 export function laterOccurrences(rule: RecurrenceLike, from: Date, until: Date): Date[] {
   const dates: Date[] = []
   let at: Occurrence | null = { date: from, number: rule.completedCount ?? 0 }
-  while ((at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date)) && at.date <= until) {
+  while (
+    dates.length < MOST_TIMES &&
+    (at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date)) &&
+    at.date <= until
+  ) {
     dates.push(at.date)
   }
   return dates
@@ -209,9 +227,11 @@ export function shiftedReminders(
  * `interval`th week from that of `first` on. A week begins on Sunday, as in the calendar.
  */
 function nextWeekday(from: Date, weekdays: number[], interval: number, first: Date): Date {
-  for (let i = 1; i <= 7 * (interval + 1); i++) {
-    const cand = addDays(from, i)
-    if (weekdays.includes(cand.getDay()) && differenceInCalendarWeeks(cand, first) % interval === 0) return cand
-  }
-  return addWeeks(from, interval)
+  const today = from.getDay()
+  // How many weeks ago the last one that counts was: 0 when it is this one.
+  const past = ((differenceInCalendarWeeks(from, first) % interval) + interval) % interval
+  const left = past === 0 ? weekdays.filter((d) => d > today) : []
+  return left.length > 0
+    ? addDays(from, Math.min(...left) - today)
+    : addDays(from, 7 * (interval - past) - today + Math.min(...weekdays))
 }

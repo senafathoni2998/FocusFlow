@@ -123,10 +123,16 @@ describe("a browser", () => {
 
   it("that signed in before there was such a time goes on until somebody asks", async () => {
     account({ sessionsFrom: null, name: null })
-    // From now on it can be told from the others.
-    expect(await jwt({ token: { id: "u1" } })).toMatchObject({ id: "u1", signedInAt: NOON.getTime() })
+    // From now on it can be told from the others, and is the same one however often it is
+    // asked: the tries at the password are counted by that.
+    const token = { id: "u1", iat: 5 }
+    expect(await jwt({ token })).toMatchObject({ id: "u1", signedInAt: 5000 })
+    jest.setSystemTime(NOON.getTime() + 60_000)
+    expect(await jwt({ token })).toMatchObject({ id: "u1", signedInAt: 5000 })
     account({ sessionsFrom: NOON })
-    expect(await jwt({ token: { id: "u1" } })).toBeNull()
+    expect(await jwt({ token })).toBeNull()
+    account({ sessionsFrom: NOON, sessionKept: new Date(5000) }) // it asked, and stays
+    expect(await jwt({ token })).toMatchObject({ id: "u1", signedInAt: 5000 })
   })
 
   it("is not signed out because the database is down", async () => {

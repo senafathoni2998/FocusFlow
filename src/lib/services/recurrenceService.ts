@@ -2,7 +2,7 @@ import type { RecurrenceRule } from "@prisma/client"
 import { z } from "zod"
 import { parseDateInput } from "@/lib/dateInput"
 import { prisma } from "@/lib/prisma"
-import { RECURRENCE_FREQS, simply, type RecurrenceFreq, type Repeat } from "@/lib/recurrence"
+import { MOST_TIMES, RECURRENCE_FREQS, simply, type RecurrenceFreq, type Repeat } from "@/lib/recurrence"
 
 const freq = z.enum(RECURRENCE_FREQS as [RecurrenceFreq, ...RecurrenceFreq[]])
 
@@ -17,7 +17,7 @@ export const recurrenceSchema = z
         byWeekday: z.array(z.number().int().min(0).max(6)).max(50).default([]),
         anchorMode: z.enum(["due", "completion"]).default("due"),
         until: z.string().refine((day) => parseDateInput(day)).nullable().default(null),
-        times: z.number().int().min(1).max(999).nullable().default(null),
+        times: z.number().int().min(1).max(MOST_TIMES).nullable().default(null),
       })
       .transform((r) => ({ ...r, byWeekday: r.freq === "weekly" ? [...new Set(r.byWeekday)].sort() : [] })),
   ])

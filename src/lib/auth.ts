@@ -67,10 +67,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         return token
       }
       try {
-        const at = token.signedInAt as number | undefined
-        const account = await isSignedIn(token.id as string, at ?? 0)
-        // One from before that was kept gets it now, for it to be told from the others.
-        return account && { ...token, name: account.name, signedInAt: at ?? Date.now() }
+        // One from before that was kept goes by when it was made. However often it is asked,
+        // it has to be the same: the tries at the password are counted by it.
+        const at = (token.signedInAt as number | undefined) ?? (token.iat ?? 0) * 1000
+        const account = await isSignedIn(token.id as string, at)
+        return account && { ...token, name: account.name, signedInAt: at }
       } catch (error) {
         // The database is down. That signs nobody out.
         console.error("Session error:", error)

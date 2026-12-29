@@ -5,7 +5,7 @@
 import { addDays, addMonths, addWeeks, addYears } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
 import { buildCalendar, type CalendarTask } from "@/lib/ics"
-import { computeNextOccurrence, laterOccurrences, type RecurrenceLike } from "@/lib/recurrence"
+import { computeNextOccurrence, type Occurrence, type RecurrenceLike } from "@/lib/recurrence"
 
 const day = (key: string) => new Date(`${key}T00:00`)
 const task = (due: string, recurrence: RecurrenceLike | null = null, given: Partial<CalendarTask> = {}): CalendarTask => ({
@@ -76,10 +76,16 @@ function expand({ start, rrule }: Event, horizon: Date): string[] {
 
 const daysInCalendar = (t: CalendarTask, horizon: Date) =>
   eventsOf(calendar(t)).flatMap((e) => expand(e, horizon)).sort()
-const daysInApp = (t: CalendarTask, horizon: Date) =>
-  t.recurrence && t.recurrence.anchorMode !== "completion"
-    ? [t.dueDate!, ...laterOccurrences(t.recurrence, t.dueDate!, horizon)].map(localDayKey)
-    : [localDayKey(t.dueDate!)]
+function daysInApp(t: CalendarTask, horizon: Date): string[] {
+  const days = [localDayKey(t.dueDate!)]
+  const rule = t.recurrence
+  if (!rule || rule.anchorMode === "completion") return days
+  let at: Occurrence | null = { date: t.dueDate!, number: rule.completedCount ?? 0 }
+  while ((at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date)) && at.date <= horizon) {
+    days.push(localDayKey(at.date))
+  }
+  return days
+}
 
 describe("the file", () => {
   it("is a calendar called FocusFlow, with CRLF after every line", () => {
@@ -210,4 +216,17 @@ describe("a task that repeats", () => {
     }
     expect(checked).toBeGreaterThan(5000)
   }, 60_000)
+})
+
+describe("a series that is as long as can be", () => {
+  // Whoever has the link can ask for this, and everybody else waits for as long as it takes.
+  it.each([
+    ["with a count that nobody typed", { freq: "daily", count: 3_000_000 }, "FREQ=DAILY;COUNT=999"],
+    ["with most of its weeks left out", { freq: "weekly", interval: 99, byWeekday: [2], count: 999 }, "FREQ=WEEKLY;INTERVAL=99;BYDAY=TU;WKST=SU;COUNT=999"],
+  ])("is written in no time: %s", (_, rule, rrule) => {
+    const long = task("2026-12-29", { completedCount: 0, anchorDate: day("2026-12-29"), ...rule })
+    const from = performance.now()
+    expect(eventsOf(calendar(long))).toMatchObject([{ start: "20261229", rrule }])
+    expect(performance.now() - from).toBeLessThan(300)
+  })
 })
