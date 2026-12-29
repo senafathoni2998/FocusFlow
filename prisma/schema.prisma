@@ -14,6 +14,24 @@ model User {
   // Preferred AI provider for the assistant/insights (groq|openai|anthropic|
   // deepseek|gemini). Null = fall back to the AI_PROVIDER env / groq default.
   aiProvider String?
+
+  /// How long a session of each kind is, in minutes.
+  focusMin      Int  @default(25)
+  shortBreakMin Int  @default(5)
+  longBreakMin  Int  @default(15)
+  /// How much focus is enough for a day, in minutes. Null = no goal.
+  focusGoalMin  Int?
+  /// Time for tasks on each day of the week, in minutes, Sunday first. Empty = the
+  /// default of userSettings.ts.
+  dayMinutes    Int[] @default([])
+
+  /// Whoever signed in before this is signed out. See signOutElsewhere.
+  sessionsFrom DateTime?
+
+  /// What the address of the calendar link carries. Whoever knows it can read the titles
+  /// of the tasks. Null = no link.
+  calendarToken String? @unique
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -27,6 +45,7 @@ model User {
   reminders  Reminder[]
   savedFilters SavedFilter[]
   tombstones Tombstone[]
+  trash      Trash[]
   idempotencyKeys IdempotencyKey[]
   pushSubscriptions PushSubscription[]
 }
@@ -130,6 +149,9 @@ model Reminder {
   task         Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
   triggerAt    DateTime // absolute instant the reminder should fire
   dispatchedAt DateTime? // set once a dispatcher has surfaced it (store-only: unused for now)
+  /// When it was to ring before it was put off. A repeating task goes by this one, or ten
+  /// minutes later today would be ten minutes later from then on.
+  snoozedFrom  DateTime?
   createdAt    DateTime  @default(now())
   // Delta sync keys off this: without it a client cannot tell a reminder changed.
   updatedAt    DateTime  @default(now()) @updatedAt
@@ -146,7 +168,7 @@ model RecurrenceRule {
   interval       Int       @default(1)
   byWeekday      Int[]     @default([]) // 0-6 (Sun-Sat), weekly only
   anchorMode     String    @default("due") // due | completion
-  // The first occurrence's date. Monthly/yearly occurrences are computed as
+  // The first occurrence's date. All but the daily occurrences are computed as
   // anchorDate + interval*N so a short month (e.g. Feb for a "31st" task) clamps
   // for that month but recovers on the next long month, instead of the clamp
   // compounding when the rolled-forward date is fed back as the next anchor.
@@ -226,6 +248,8 @@ model Task {
   status      String   @default("todo") // todo, in-progress, completed, wont-do
   priority    String   @default("medium") // none, low, medium, high
   dueDate     DateTime?
+  /// How often it was given a later date when it was due: see putOff in taskService.ts.
+  postponed Int @default(0)
   order       Int      @default(0)
 
   // Phase 1 additions
@@ -321,6 +345,18 @@ model Tombstone {
   // The sync query is always "this user's tombstones since <cursor>".
   @@index([userId, deletedAt])
   @@unique([userId, entityType, entityId])
+}
+
+/// What a deleted task was, with its steps, tags, reminders and sessions, so that
+/// deleting one can be taken back. See lib/services/trashService.ts.
+model Trash {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks     Json
+  deletedAt DateTime @default(now())
+
+  @@index([userId, deletedAt])
 }
 
 /// Makes a retried write safe to replay.

@@ -6,15 +6,15 @@ jest.mock("next/server", () => ({
     json: (body: unknown, init?: { status?: number }) => ({ status: init?.status ?? 200, body, headers: new Map() }),
   },
 }))
-jest.mock("@/lib/apiAuth", () => ({ requireApiUser: jest.fn() }))
+jest.mock("@/lib/apiAuth", () => ({ requireApiSession: jest.fn() }))
 jest.mock("@/lib/services/authService", () => ({ getMe: jest.fn(), deleteAccount: jest.fn() }))
 
 import { DELETE } from "@/app/api/v1/auth/me/route"
-import { requireApiUser } from "@/lib/apiAuth"
+import { requireApiSession } from "@/lib/apiAuth"
 import { deleteAccount } from "@/lib/services/authService"
 import { ApiError } from "@/lib/apiResponse"
 
-const mockUser = requireApiUser as jest.MockedFunction<typeof requireApiUser>
+const mockUser = requireApiSession as jest.MockedFunction<typeof requireApiSession>
 const mockDelete = deleteAccount as jest.MockedFunction<typeof deleteAccount>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ctx = { params: Promise.resolve({}) } as any
@@ -27,7 +27,7 @@ const req = (body: string | null) =>
 
 beforeEach(() => {
   jest.resetAllMocks()
-  mockUser.mockResolvedValue("u1")
+  mockUser.mockResolvedValue({ userId: "u1", since: 5 })
   mockDelete.mockResolvedValue({ success: true })
 })
 
@@ -35,7 +35,7 @@ describe("DELETE /api/v1/auth/me", () => {
   it("passes the token's user and the body's password to the service", async () => {
     const res = await DELETE(req(JSON.stringify({ password: "pw" })), ctx)
     expect(res.status).toBe(200)
-    expect(mockDelete).toHaveBeenCalledWith("u1", { password: "pw" })
+    expect(mockDelete).toHaveBeenCalledWith("u1", { password: "pw" }, 5)
   })
 
   it("surfaces the service's 401 as an error envelope, not a 500", async () => {

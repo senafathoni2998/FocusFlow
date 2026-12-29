@@ -15,6 +15,7 @@ import {
   subscribeToPush,
   unsubscribeFromPush,
 } from "@/lib/pushClient"
+import { useT } from "@/lib/i18n/client"
 
 /**
  * Turn background reminders on for THIS browser, and manage the others.
@@ -40,6 +41,7 @@ interface Row {
 }
 
 export default function PushNotificationsCard() {
+  const t = useT()
   const [vapidKey, setVapidKey] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [thisEndpoint, setThisEndpoint] = useState<string | null>(null)
@@ -133,7 +135,11 @@ export default function PushNotificationsCard() {
       if (res.pruned > 0) await refreshRows()
       if (res.sent > 0) {
         setNotice(
-          `Sent to ${res.sent} browser${res.sent === 1 ? "" : "s"}. If nothing appeared, check your system notification settings.`,
+          t.count(
+            res.sent,
+            "Sent to 1 browser. If nothing appeared, check your system notification settings.",
+            "Sent to {n} browsers. If nothing appeared, check your system notification settings.",
+          ),
         )
       }
       if (res.failures.length > 0) setError(res.failures.join(" · "))
@@ -143,7 +149,7 @@ export default function PushNotificationsCard() {
     } finally {
       setBusy(false)
     }
-  }, [refreshRows])
+  }, [refreshRows, t])
 
   if (loading) return null
   // Not configured on the server — see the note at the top.
@@ -159,15 +165,13 @@ export default function PushNotificationsCard() {
 
   return (
     <Card className="mt-6 p-6">
-      <h2 className="text-lg font-semibold text-gray-900">Background reminders</h2>
+      <h2 className="text-lg font-semibold text-gray-900">{t("Background reminders")}</h2>
       <p className="mt-1 text-sm text-gray-500">
-        Get task reminders as system notifications even when FocusFlow is closed.
-        This is a per-browser setting — turning it on here does not affect your
-        other computers, and reminders still appear in the app either way.
+        {t("Get task reminders as system notifications even when FocusFlow is closed. This is a per-browser setting — turning it on here does not affect your other computers, and reminders still appear in the app either way.")}
       </p>
 
       {unsupported ? (
-        <p className="mt-4 text-sm text-gray-600">{unsupported}</p>
+        <p className="mt-4 text-sm text-gray-600">{t.said(unsupported)}</p>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
           <button
@@ -180,7 +184,7 @@ export default function PushNotificationsCard() {
                 : "inline-flex items-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
             }
           >
-            {busy ? "Working…" : enabledHere ? "Turn off on this browser" : "Turn on for this browser"}
+            {t(busy ? "Working…" : enabledHere ? "Turn off on this browser" : "Turn on for this browser")}
           </button>
 
           {rows.length > 0 && (
@@ -190,7 +194,7 @@ export default function PushNotificationsCard() {
               disabled={busy}
               className="inline-flex items-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
             >
-              Send a test notification
+              {t("Send a test notification")}
             </button>
           )}
         </div>
@@ -198,7 +202,7 @@ export default function PushNotificationsCard() {
 
       {rows.length > 0 && (
         <div className="mt-5">
-          <h3 className="text-sm font-medium text-gray-900">Signed-up browsers</h3>
+          <h3 className="text-sm font-medium text-gray-900">{t("Signed-up browsers")}</h3>
           <ul className="mt-2 divide-y divide-gray-100 border-t border-gray-100">
             {rows.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2.5">
@@ -207,7 +211,7 @@ export default function PushNotificationsCard() {
                     {r.label}
                     {r.endpoint === thisEndpoint && (
                       <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">
-                        this browser
+                        {t("this browser")}
                       </span>
                     )}
                   </p>
@@ -215,17 +219,17 @@ export default function PushNotificationsCard() {
                     {/* Never delivered is the single most useful thing to show:
                         it is what a misconfigured setup looks like. */}
                     {r.lastSuccessAt
-                      ? `Last delivered ${new Date(r.lastSuccessAt).toLocaleDateString()}`
-                      : "Never delivered yet"}
+                      ? t("Last delivered {day}", { day: new Date(r.lastSuccessAt).toLocaleDateString(t.locale) })
+                      : t("Never delivered yet")}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => revoke(r.endpoint)}
                   disabled={busy}
-                  className="shrink-0 text-sm text-gray-500 hover:text-red-600 disabled:opacity-60"
+                  className="shrink-0 text-sm text-gray-500 hover:text-danger-600 disabled:opacity-60"
                 >
-                  Remove
+                  {t("Remove")}
                 </button>
               </li>
             ))}
@@ -235,10 +239,10 @@ export default function PushNotificationsCard() {
 
       {/* Both, not either: "sent to 1, and the other failed because…" is the
           exact answer a user with two browsers is asking for. */}
-      {notice && <p className="mt-3 text-sm text-green-700">{notice}</p>}
+      {notice && <p className="mt-3 text-sm text-success-700">{notice}</p>}
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {error}
+        <p role="alert" className="mt-3 text-sm text-danger-600">
+          {t.said(error)}
         </p>
       )}
     </Card>

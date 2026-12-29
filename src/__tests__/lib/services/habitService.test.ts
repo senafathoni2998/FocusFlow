@@ -65,6 +65,21 @@ beforeEach(() => {
   }
 })
 
+describe("the last six weeks of a habit", () => {
+  it("come with it by day, for the phone to show and to fill in", async () => {
+    const at = (daysAgo: number, amount: number) => ({ id: `c${daysAgo}`, date: utcDayFromLocalOffset(-daysAgo), amount })
+    prisma.habit.findMany.mockResolvedValue([
+      {
+        id: "h1", name: "Water", goalType: "amount", targetAmount: 8, frequencyType: "daily", weekdays: [],
+        archived: false, createdAt: new Date(2020, 0, 1), checkIns: [at(0, 3), at(41, 8), at(42, 8), at(400, 8)],
+      },
+    ])
+    const [habit] = (await getHabits("u1")) as any[]
+    const day = (daysAgo: number) => utcDayFromLocalOffset(-daysAgo).toISOString().slice(0, 10)
+    expect(habit.recent).toEqual({ [day(0)]: 3, [day(41)]: 8 })
+  })
+})
+
 describe("habitService.getHabits", () => {
   it("scopes to the user's ACTIVE habits and orders by explicit order", async () => {
     prisma.habit.findMany.mockResolvedValue([])

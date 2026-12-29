@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import {
@@ -10,6 +11,8 @@ import {
   type AIProviderId,
   type ProviderStatus,
 } from "@/lib/aiProviders"
+import type { UserSettings } from "@/lib/userSettings"
+import { updateMe } from "@/lib/services/profileService"
 
 /**
  * User-facing AI settings. The single self-hosting user is effectively the admin,
@@ -74,5 +77,19 @@ export async function setAIProvider(providerId: string) {
     return { success: true }
   } catch {
     return { error: "Failed to update provider" }
+  }
+}
+
+/** The name of the user, and how they like things. Only what is given is changed. */
+export async function saveSettings(changed: Partial<UserSettings & { name: string }>) {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+
+  try {
+    await updateMe(session.user.id, changed)
+    revalidatePath("/", "layout") // every page that shows one of them
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof z.ZodError ? "That can't be saved. Look at what you typed." : "Failed to save" }
   }
 }

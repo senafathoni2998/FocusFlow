@@ -96,7 +96,7 @@ const mockPrismaClient = {
     findUnique: jest.fn(),
   },
   user: {
-    findUnique: jest.fn(),
+    findUnique: jest.fn(() => Promise.resolve({ sessionsFrom: null })), // signed in, see lib/signedIn.ts
     findFirst: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),

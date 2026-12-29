@@ -3,7 +3,9 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { setAIProvider, type AISettings } from "@/app/actions/settings"
+import Card from "@/components/ui/Card"
 import { answered } from "@/lib/answered"
+import { useT } from "@/lib/i18n/client"
 
 /**
  * AI provider picker. Lists every supported provider; only ones with an API key
@@ -14,6 +16,7 @@ import { answered } from "@/lib/answered"
  */
 export default function AISettingsForm({ settings }: { settings: AISettings }) {
   const router = useRouter()
+  const t = useT()
   // Seed the selection from the stored preference — but only if that provider is
   // still configured. If its key was removed, highlight the provider that's
   // actually active instead, so the highlighted row is never a disabled one that
@@ -46,29 +49,35 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
     }
   }
 
+  const noKey = t("No provider has an API key yet. Add one (e.g. {key}) to your environment and restart to enable it.").split("{key}")
+
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-5">
+    <Card className="mt-6 p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="font-semibold text-gray-900">AI Provider</h2>
+        <h2 className="text-lg font-semibold text-gray-900">{t("AI provider")}</h2>
         {status && (
           <span
-            className={`text-sm ${status === "Saved" ? "text-green-600" : "text-red-600"}`}
+            className={`text-sm ${status === "Saved" ? "text-success-600" : "text-danger-600"}`}
           >
-            {status}
+            {t.said(status)}
           </span>
         )}
       </div>
 
       {!anyConfigured && (
         <div className="mb-4 rounded-lg bg-warning-50 border border-warning-200 text-warning-800 text-sm px-3 py-2">
-          No provider has an API key yet. Add one (e.g. <code>GROQ_API_KEY</code>)
-          to your environment and restart to enable it.
+          {noKey[0]}
+          <code>GROQ_API_KEY</code>
+          {noKey[1]}
         </div>
       )}
+
+      <p className="text-sm text-gray-600 mb-4">{t("It powers your assistant and insights.")}</p>
 
       <div className="space-y-2">
         {settings.providers.map((p) => {
           const isSelected = selected === p.id
+          const getOne = t("No API key — {link}").split("{link}")
           const isActive = settings.activeProvider === p.id
           return (
             <button
@@ -93,17 +102,17 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
                 <span className="flex items-center gap-2">
                   <span className="font-medium text-gray-900">{p.label}</span>
                   {isActive && (
-                    <span className="text-xs font-medium text-green-700 bg-green-100 rounded-full px-2 py-0.5">
-                      Active
+                    <span className="text-xs font-medium text-success-700 bg-success-100 rounded-full px-2 py-0.5">
+                      {t("Active")}
                     </span>
                   )}
                 </span>
                 <span className="block text-xs text-gray-500 mt-0.5">
                   {p.configured ? (
-                    <>Model: {p.model}</>
+                    <>{t("Model: {model}", { model: p.model })}</>
                   ) : (
                     <>
-                      No API key —{" "}
+                      {getOne[0]}
                       <a
                         href={p.docsUrl}
                         target="_blank"
@@ -111,8 +120,9 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
                         className="text-primary-600 underline"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        get one
+                        {t("get one")}
                       </a>
+                      {getOne[1]}
                     </>
                   )}
                 </span>
@@ -120,11 +130,11 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
               <span
                 className={`text-xs font-medium rounded-full px-2 py-0.5 ${
                   p.configured
-                    ? "text-green-700 bg-green-100"
+                    ? "text-success-700 bg-success-100"
                     : "text-gray-500 bg-gray-100"
                 }`}
               >
-                {p.configured ? "Key set" : "No key"}
+                {t(p.configured ? "Key set" : "No key")}
               </span>
             </button>
           )
@@ -132,9 +142,8 @@ export default function AISettingsForm({ settings }: { settings: AISettings }) {
       </div>
 
       <p className="text-xs text-gray-400 mt-4">
-        The selected provider is used for both the chat assistant and dashboard
-        insights. API keys are read from environment variables and never shown here.
+        {t("The selected provider is used for both the chat assistant and dashboard insights. API keys are read from environment variables and never shown here.")}
       </p>
-    </div>
+    </Card>
   )
 }

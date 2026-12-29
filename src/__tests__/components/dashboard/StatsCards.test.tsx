@@ -271,8 +271,7 @@ describe("StatsCards Component", () => {
       const { container } = render(<StatsCards taskStats={mockTaskStats} sessionStats={mockSessionStats} />)
 
       const grid = container.querySelector(".grid")
-      expect(grid).toHaveClass("grid-cols-1")
-      expect(grid).toHaveClass("sm:grid-cols-2")
+      expect(grid).toHaveClass("grid-cols-2") // on a phone as well: four of them on one screen
       expect(grid).toHaveClass("lg:grid-cols-4")
     })
 
@@ -280,7 +279,7 @@ describe("StatsCards Component", () => {
       const { container } = render(<StatsCards taskStats={mockTaskStats} sessionStats={mockSessionStats} />)
 
       const grid = container.querySelector(".grid")
-      expect(grid).toHaveClass("gap-6")
+      expect(grid).toHaveClass("sm:gap-6")
     })
   })
 
@@ -302,14 +301,14 @@ describe("StatsCards Component", () => {
 
       const cards = container.querySelectorAll(".bg-white.rounded-lg")
       cards.forEach((card) => {
-        expect(card).toHaveClass("p-6")
+        expect(card).toHaveClass("sm:p-6")
       })
     })
 
     it("should render value with large font", () => {
       render(<StatsCards taskStats={mockTaskStats} sessionStats={mockSessionStats} />)
 
-      const valueElements = document.querySelectorAll(".text-3xl.font-bold")
+      const valueElements = document.querySelectorAll(".text-2xl.font-bold")
       expect(valueElements).toHaveLength(4)
     })
   })
@@ -318,15 +317,8 @@ describe("StatsCards Component", () => {
     it("should render icon and title in header row", () => {
       render(<StatsCards taskStats={mockTaskStats} sessionStats={mockSessionStats} />)
 
-      const headerRow = document.querySelectorAll(".flex.items-center.justify-between")
+      const headerRow = document.querySelectorAll(".flex.justify-between")
       expect(headerRow.length).toBeGreaterThanOrEqual(4)
-    })
-
-    it("should render icon with large size", () => {
-      render(<StatsCards taskStats={mockTaskStats} sessionStats={mockSessionStats} />)
-
-      const icons = document.querySelectorAll(".text-2xl")
-      expect(icons).toHaveLength(4)
     })
 
     it("should render title as uppercase with tracking", () => {

@@ -5,14 +5,16 @@ import { WEEKDAY_LABELS } from "@/types/habit"
 import { computeHabitStats } from "@/lib/habitStats"
 import HabitHeatmap from "./HabitHeatmap"
 import Modal from "@/components/ui/Modal"
+import type { Translator } from "@/lib/i18n"
+import { useT } from "@/lib/i18n/client"
 
 /** Human-readable frequency, e.g. "every day", "Mo We Fr", "3× per week". */
-function frequencyLabel(habit: Habit): string {
-  if (habit.frequencyType === "weekly") return `${habit.weeklyTarget ?? 1}× per week`
+function frequencyLabel(habit: Habit, t: Translator): string {
+  if (habit.frequencyType === "weekly") return t("{n}× per week", { n: habit.weeklyTarget ?? 1 })
   if (habit.weekdays && habit.weekdays.length > 0) {
-    return habit.weekdays.map((d) => WEEKDAY_LABELS[d]).join(" ")
+    return habit.weekdays.map((d) => t(`${WEEKDAY_LABELS[d]}|day`)).join(" ")
   }
-  return "every day"
+  return t("every day")
 }
 
 interface HabitDetailProps {
@@ -23,18 +25,19 @@ interface HabitDetailProps {
 /** Stats + check-in heatmap for a habit. Click-only (never SSR), so its
  *  date-relative stats/heatmap don't risk a hydration mismatch. */
 export default function HabitDetail({ habit, onClose }: HabitDetailProps) {
+  const t = useT()
   // One shared "now" so the stat tiles and the heatmap can't disagree about
   // which day is today if a render straddles local midnight.
   const now = new Date()
   const stats = computeHabitStats(habit, now)
   const target = habit.targetAmount ?? 1
-  const unit = stats.streakUnit === "week" ? "w" : "d"
+  const length = (n: number) => t(stats.streakUnit === "week" ? "{n}w" : "{n}d", { n })
 
   const statItems = [
-    { label: "Streak", value: `🔥 ${stats.currentStreak}${unit}` },
-    { label: "Best", value: `${stats.bestStreak}${unit}` },
-    { label: "Total", value: `${stats.totalDays}` },
-    { label: "This month", value: `${stats.monthlyRate}%` },
+    { label: t("Streak"), value: `🔥 ${length(stats.currentStreak)}` },
+    { label: t("Best"), value: length(stats.bestStreak) },
+    { label: t("Total"), value: `${stats.totalDays}` },
+    { label: t("This month"), value: `${stats.monthlyRate}%` },
   ]
 
   return (
@@ -47,13 +50,13 @@ export default function HabitDetail({ habit, onClose }: HabitDetailProps) {
           <h2 className="text-xl font-bold text-gray-900 break-words">{habit.name}</h2>
           <p className="text-sm text-gray-500">
             {habit.goalType === "amount"
-              ? `Reach ${target}${habit.unit ? ` ${habit.unit}` : ""}`
-              : "Mark done"}
+              ? t("Reach {amount}", { amount: habit.unit ? `${target} ${habit.unit}` : target })
+              : t("Mark done")}
             {" · "}
-            {frequencyLabel(habit)}
+            {frequencyLabel(habit, t)}
           </p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600">
+        <button type="button" onClick={onClose} aria-label={t("Close")} className="text-gray-400 hover:text-gray-600">
           ✕
         </button>
       </div>
@@ -68,7 +71,7 @@ export default function HabitDetail({ habit, onClose }: HabitDetailProps) {
       </div>
 
       <div className="mt-5">
-        <h3 className="text-sm font-medium text-gray-700 mb-2">Last 16 weeks</h3>
+        <h3 className="text-sm font-medium text-gray-700 mb-2">{t("Last 16 weeks")}</h3>
         <HabitHeatmap habit={habit} now={now} />
       </div>
     </Modal>

@@ -1,6 +1,9 @@
+"use client"
+
 import Link from "next/link"
 import type { Goal } from "@/types/goal"
 import { goalPercent } from "@/lib/goalStats"
+import { useT } from "@/lib/i18n/client"
 
 const FILL: Record<string, string> = {
   primary: "bg-primary-500",
@@ -14,24 +17,25 @@ const FILL: Record<string, string> = {
  * pure function of stored values (no clock), so this renders safely on the server.
  */
 export default function GoalsWidget({ goals }: { goals: Goal[] }) {
+  const t = useT()
   const active = goals.filter((g) => g.status === "active").slice(0, 5)
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-          <span aria-hidden="true">🎯</span> Goals
+          <span aria-hidden="true">🎯</span> {t("Goals")}
         </h3>
         <Link href="/goals" className="text-sm text-primary-600 hover:text-primary-800">
-          View all →
+          {t("View all →")}
         </Link>
       </div>
 
       {active.length === 0 ? (
         <p className="text-sm text-gray-500">
-          No active goals.{" "}
+          {t("No active goals.")}{" "}
           <Link href="/goals" className="text-primary-600 hover:underline">
-            Set one →
+            {t("Set one →")}
           </Link>
         </p>
       ) : (

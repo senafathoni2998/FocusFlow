@@ -12,6 +12,8 @@ beforeEach(() => {
   window.alert = jest.fn()
 })
 
+const rows = ["a"] // the same ones every time, as from a page that was drawn once
+
 /** Rows in which "a" was changed to "A", after the server had sent new ones. */
 async function changed() {
   const { result, rerender } = renderHook(({ rows }) => useAheadOfServer(rows), {
@@ -60,4 +62,14 @@ it("goes back without asking for anything when the server is out of reach", asyn
   expect(result.current[0]).toEqual(["a", "b"])
   expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/couldn't reach the server/i))
   expect(mockRefresh).not.toHaveBeenCalled()
+})
+
+it("tells the page instead, where that has a place for it", async () => {
+  const say = jest.fn()
+  const { result } = renderHook(() => useAheadOfServer(rows, say))
+  await act(async () => {
+    await result.current[2](Promise.resolve({ error: "Task not found" }))
+  })
+  expect(say).toHaveBeenCalledWith("Task not found")
+  expect(window.alert).not.toHaveBeenCalled()
 })

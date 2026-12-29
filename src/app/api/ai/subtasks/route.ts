@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { getUserAIProviderPref } from "@/app/actions/settings"
 import { getAIClient } from "@/lib/aiProviders"
 import OpenAI from "openai"
+import { chosenLanguage } from "@/lib/i18n/server"
 
 // POST /api/ai/subtasks — suggest a checklist of subtasks for a task. It ONLY
 // proposes titles (it does not create anything); the client shows them for review
@@ -79,7 +80,8 @@ export async function POST(req: NextRequest) {
     }
 
     const existingTitles = existing.map((e) => e.title)
-    const systemPrompt = `You break a task down into a short checklist of concrete, actionable subtasks. Call suggestSubtasks with 3-6 clear, ordered steps needed to complete the task. Each is a short imperative phrase. Do not repeat the parent task or any existing subtask, and add no commentary.`
+    const systemPrompt = `You break a task down into a short checklist of concrete, actionable subtasks. Call suggestSubtasks with 3-6 clear, ordered steps needed to complete the task. Each is a short imperative phrase. Do not repeat the parent task or any existing subtask, and add no commentary.` +
+      ((await chosenLanguage()) === "id" ? " Write the subtasks in Indonesian (Bahasa Indonesia)." : "")
     const userPrompt = `Task: ${task.title}
 ${task.description ? `Details: ${task.description}\n` : ""}${
       existingTitles.length ? `Existing subtasks (do NOT repeat these): ${JSON.stringify(existingTitles)}` : ""

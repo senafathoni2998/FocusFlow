@@ -18,7 +18,7 @@ export async function deleteMyAccount(password: string) {
   if (!userId) return { error: "Unauthorized" }
 
   try {
-    await deleteAccount(userId, { password })
+    await deleteAccount(userId, { password }, session.signedInAt)
     return { success: true }
   } catch (e) {
     return { error: e instanceof ApiError ? e.message : "Could not delete the account" }

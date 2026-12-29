@@ -20,7 +20,6 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("react-markdown", () => () => null)
 jest.mock("remark-gfm", () => () => {})
-jest.mock("@/components/tasks/EditTaskForm", () => () => null)
 jest.mock("@/hooks/useTaskUpdates", () => ({ useTaskUpdates: jest.fn() }))
 jest.mock("@/app/actions/tasks", () => ({
   reorderTask: jest.fn().mockResolvedValue({ success: true }),
@@ -85,6 +84,8 @@ jest.mock("@/components/tasks/CreateTaskForm", () => {
 import TasksWorkspace from "@/components/tasks/TasksWorkspace"
 import TaskCard from "@/components/tasks/TaskCard"
 import { completeTask, renumberTasks, reorderTask, updateTask } from "@/app/actions/tasks"
+import { useTaskUpdates } from "@/hooks/useTaskUpdates"
+import { listenToTaskUpdates } from "@/lib/taskEvents"
 import type { Task } from "@/types/task"
 
 const mk = (id: string, o: Partial<Task> = {}): Task =>
@@ -128,9 +129,29 @@ describe("TasksWorkspace", () => {
   it("renders the smart-list sidebar with date horizons", () => {
     render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
     expect(screen.getByRole("button", { name: /Today/ })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /This Month/ })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /Next Year/ })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /No Date/ })).toBeInTheDocument()
+  })
+
+  it("has the dates that are asked for less often behind a button", async () => {
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+    expect(screen.queryByRole("button", { name: /This Month/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "More dates" }))
+    for (const name of [/This Month/, /Next Month/, /This Year/, /Next Year/]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument()
+    }
+  })
+
+  it("says on a phone which tasks are shown, and offers the others on asking", async () => {
+    mockSearch = "horizon=nextMonth&list=inbox"
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+    const opener = screen.getByRole("button", { name: "Next Month, Inbox" })
+    expect(opener).toHaveAttribute("aria-expanded", "false")
+    await userEvent.click(opener)
+    // One of those behind "More dates", and there because it is the one that is shown.
+    expect(screen.getByRole("button", { name: /Next Month/, current: "page" })).toBeInTheDocument()
+    expect(opener).toHaveAttribute("aria-expanded", "true")
+    await userEvent.click(screen.getByRole("button", { name: /Tomorrow/ }))
+    expect(opener).toHaveAttribute("aria-expanded", "false") // back to the tasks
   })
 
   it("shows what the server made of a card dropped into a full Completed column", async () => {
@@ -173,42 +194,35 @@ describe("TasksWorkspace", () => {
     expect(reorderTask).toHaveBeenCalledTimes(2)
   })
 
-  it("counts it once when its own menu says Completed first, too", async () => {
+  it("counts it once when its own button finished it first, too", async () => {
     let answer = (_: unknown) => {}
     ;(completeTask as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
     const daily = { ...tasks[0], recurrence: { freq: "daily" } } as Task
     render(<TasksWorkspace tasks={[daily, tasks[2]]} lists={testLists} allTags={testTags} />)
     const card = render(<TaskCard task={daily} />)
-    const choose = () => userEvent.selectOptions(screen.getByDisplayValue("To Do"), "completed")
+    const finish = () => userEvent.click(screen.getByRole("button", { name: `Finish ${daily.title}` }))
 
-    await choose()
+    await finish()
     await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
     expect(reorderTask).not.toHaveBeenCalled()
     card.unmount()
     render(<TaskCard task={daily} />) // in another view
-    await choose()
+    await finish()
     expect(completeTask).toHaveBeenCalledTimes(1)
 
     await act(async () => answer({ success: true }))
-    await choose() // the next occurrence
+    await finish() // the next occurrence
     expect(completeTask).toHaveBeenCalledTimes(2)
   })
 
-  it.each(["its own menu", "the board"])("counts it once when %s moved it on just before", async (place) => {
+  it("counts it once when the board moved it on just before", async () => {
     const answers: ((_: unknown) => void)[] = []
-    const later = () => new Promise((resolve) => answers.push(resolve))
-    ;(updateTask as jest.Mock).mockImplementationOnce(later)
-    ;(reorderTask as jest.Mock).mockImplementation(later)
+    ;(reorderTask as jest.Mock).mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
     const daily = { ...tasks[0], recurrence: { freq: "daily" } } as Task
     render(<TasksWorkspace tasks={[daily, tasks[2]]} lists={testLists} allTags={testTags} />)
-    render(<TaskCard task={daily} />)
     const drop = screen.getByRole("button", { name: "drop among the completed" })
 
-    if (place === "the board") {
-      await userEvent.click(screen.getByRole("button", { name: "drop among those in progress" }))
-    } else {
-      await userEvent.selectOptions(screen.getByDisplayValue("To Do"), "in-progress")
-    }
+    await userEvent.click(screen.getByRole("button", { name: "drop among those in progress" }))
     await userEvent.click(drop)
     await act(async () => answers[0]({ success: true })) // of the move before
     await userEvent.click(drop)
@@ -218,14 +232,28 @@ describe("TasksWorkspace", () => {
     expect(done).toHaveLength(1)
   })
 
-  it("lets a task that does not repeat go on while its own menu is still being saved", async () => {
+  it("lets a task that does not repeat go on while its own button is still being answered", async () => {
     ;(completeTask as jest.Mock).mockReturnValueOnce(new Promise(() => {}))
     render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
     render(<TaskCard task={tasks[0]} />)
 
-    await userEvent.selectOptions(screen.getByDisplayValue("To Do"), "completed")
+    await userEvent.click(screen.getByRole("button", { name: `Finish ${tasks[0].title}` }))
     await userEvent.click(screen.getByRole("button", { name: "drop among the completed" }))
     expect(reorderTask).toHaveBeenCalledTimes(1)
+  })
+
+  it("has an open task ask how it is after a card was moved, without loading the page for that", async () => {
+    const told = jest.fn()
+    const stop = listenToTaskUpdates(told)
+    render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
+    await userEvent.click(screen.getByRole("button", { name: "drop among those in progress" }))
+    await waitFor(() => expect(told).toHaveBeenCalledTimes(1))
+    const onUpdate = (useTaskUpdates as jest.Mock).mock.lastCall[0]
+    act(() => onUpdate(told.mock.calls[0][0]))
+    expect(mockRefresh).not.toHaveBeenCalled()
+    act(() => onUpdate({ type: "task-updated" })) // from the assistant, say
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
+    stop()
   })
 
   it("puts the card back, and says why, when the server refuses", async () => {
@@ -240,6 +268,33 @@ describe("TasksWorkspace", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1)
   })
 
+  it("leaves out what can't start yet, until it is asked for", async () => {
+    const inAWeek = new Date(Date.now() + 7 * 86400_000)
+    const later = { ...mk("later", { dueDate: null }), startDate: inAWeek } as Task
+    const { unmount } = render(<TasksWorkspace tasks={[...tasks, later]} lists={testLists} allTags={testTags} />)
+    const board = () => screen.getByTestId("board").getAttribute("data-count")
+    expect(board()).toBe("3")
+    expect(screen.getByRole("button", { name: /No Date/ })).toHaveTextContent("No Date2") // as if it were not there
+    await userEvent.click(screen.getByRole("button", { name: "Show 1 that can't start yet" }))
+    expect(board()).toBe("4")
+    await userEvent.click(screen.getByRole("button", { name: "Hide 1 that can't start yet" }))
+    expect(board()).toBe("3")
+    unmount()
+
+    mockSearch = "view=calendar"
+    render(<TasksWorkspace tasks={[...tasks, later]} lists={testLists} allTags={testTags} />)
+    expect(screen.getByTestId("calendar")).toHaveAttribute("data-count", "4")
+  })
+
+  it("leaves that out from the first byte on, by the day of the server", () => {
+    const { renderToStaticMarkup } = jest.requireActual("react-dom/server.node")
+    const later = { ...mk("later", { dueDate: null }), startDate: "2027-01-05T00:00" } as Task
+    const page = (serverDay: string) =>
+      renderToStaticMarkup(<TasksWorkspace tasks={[...tasks, later]} lists={testLists} allTags={testTags} serverDay={serverDay} />)
+    expect(page("2027-01-04")).toContain('data-count="3"')
+    expect(page("2027-01-05")).toContain('data-count="4"')
+  })
+
   it("shows the board view by default", () => {
     render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
     expect(screen.getByTestId("board")).toBeInTheDocument()
@@ -248,8 +303,8 @@ describe("TasksWorkspace", () => {
 
   it("selecting a horizon writes ?horizon to the URL", async () => {
     render(<TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} />)
-    await userEvent.click(screen.getByRole("button", { name: /This Month/ }))
-    expect(mockReplace).toHaveBeenCalledWith(expect.stringContaining("horizon=thisMonth"), expect.anything())
+    await userEvent.click(screen.getByRole("button", { name: /Tomorrow/ }))
+    expect(mockReplace).toHaveBeenCalledWith(expect.stringContaining("horizon=tomorrow"), expect.anything())
   })
 
   it("switching to the list view writes ?view=list", async () => {
@@ -374,7 +429,7 @@ describe("TasksWorkspace", () => {
       <TasksWorkspace tasks={tasks} lists={testLists} allTags={testTags} savedFilters={savedFilters} />
     )
     expect(screen.getByTestId("board")).toHaveAttribute("data-count", "1")
-    expect(screen.getByRole("button", { name: /Next 7 Days/ })).toHaveAttribute("aria-current", "page")
+    expect(screen.getByRole("button", { name: /Next 7 Days/, current: "page" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "This week" })).toHaveAttribute("aria-current", "page")
   })
 

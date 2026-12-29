@@ -1,245 +1,94 @@
-"use client";
+"use client"
 
-import { useState } from "react";
-import { updateTask, deleteTask, completeTask } from "@/app/actions/tasks";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import EditTaskForm from "./EditTaskForm";
-import { rolling } from "./rolling";
-import Modal from "@/components/ui/Modal";
-import type { Task } from "@/types/task";
-import { answered } from "@/lib/answered";
-import { subtaskProgress } from "@/lib/subtasks";
-import { RECURRENCE_LABELS, type RecurrenceFreq } from "@/lib/recurrence";
+import { useState } from "react"
+import Markdown from "@/components/ui/Markdown"
+import { localDayKey } from "@/lib/habitStats"
+import { once } from "@/lib/once"
+import { openTask } from "@/lib/openTask"
+import { subtaskProgress } from "@/lib/subtasks"
+import { PRIORITY_SAID } from "@/lib/taskConstants"
+import { finishTask, reopenTask } from "@/lib/taskActions"
+import NotBefore from "./NotBefore"
+import type { Task } from "@/types/task"
+import FinishButton from "./FinishButton"
+import { useT } from "@/lib/i18n/client"
 
-interface TaskCardProps {
-  task: Task;
-  subtasks?: Task[];
-  onUpdate?: () => void;
-}
+/** A task on the Tasks page. Its title opens it; finishing it can be taken back. */
+export default function TaskCard({ task, subtasks }: { task: Task; subtasks?: Task[] }) {
+  const t = useT()
+  /** Until the server has answered. */
+  const [pressed, setPressed] = useState(false)
+  const { done, total } = subtaskProgress(subtasks)
+  const completed = task.status === "completed"
+  const actual = task.actualMin ?? 0
+  const estimate = task.timeEstimateMin
 
-const priorityColors = {
-  none: "bg-gray-100 text-gray-700 border-gray-200",
-  low: "bg-success-100 text-success-800 border-success-200",
-  medium: "bg-warning-100 text-warning-800 border-warning-200",
-  high: "bg-danger-100 text-danger-800 border-danger-200",
-};
-
-const statusColors = {
-  todo: "bg-gray-100 text-gray-800",
-  "in-progress": "bg-primary-100 text-primary-800",
-  completed: "bg-success-100 text-success-800",
-  "wont-do": "bg-gray-200 text-gray-600 line-through",
-};
-
-export default function TaskCard({ task, subtasks, onUpdate }: TaskCardProps) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  /** The status just chosen, until the server has answered. */
-  const [chosen, setChosen] = useState<string | null>(null);
-  const { done, total } = subtaskProgress(subtasks);
-
-  const handleStatusChange = async (newStatus: string) => {
-    if (rolling.has(task.id)) return;
-    setChosen(newStatus);
-    const rolls = newStatus === "completed" && task.recurrence;
-    if (rolls) rolling.add(task.id);
-    // Route completion through completeTask so recurring tasks roll forward.
-    const res = await answered<{ error?: string }>(
-      newStatus === "completed" ? completeTask(task.id) : updateTask(task.id, { status: newStatus }),
-    );
-    if (rolls) rolling.delete(task.id); // no other move of it can say that it is through
-    setChosen(null);
-    if (res.error) alert(res.error);
-    if (!("unreachable" in res)) onUpdate?.();
-  };
-
-  const handleDelete = async () => {
-    if (!confirm("Are you sure you want to delete this task?")) return;
-
-    setDeleting(true);
-    const res = await answered<{ error?: string }>(deleteTask(task.id));
-    setDeleting(false);
-    if (res.error) alert(res.error);
-    else onUpdate?.();
-  };
-
-  const formatDate = (date: Date | string | null) => {
-    if (!date) return null;
-    return new Date(date).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-  };
+  const press = async () => {
+    setPressed(true)
+    await (completed ? reopenTask(task) : finishTask(task))
+    setPressed(false)
+  }
 
   return (
     <div
-      className={`bg-white rounded-lg shadow-sm border p-4 hover:shadow-md transition ${task.status === "completed" ? "opacity-60" : ""}`}
+      className={`bg-white rounded-lg border border-gray-200 pl-1 pr-3 py-1.5 flex items-start gap-1 hover:shadow-sm transition ${completed ? "opacity-60" : ""}`}
     >
-      <div className="flex items-start justify-between mb-2">
-        <h3
-          className={`font-semibold text-lg ${task.status === "completed" ? "line-through text-gray-500" : "text-gray-900"}`}
-        >
-          {task.title}
+      <FinishButton
+        title={task.title}
+        priority={task.priority}
+        done={completed !== pressed}
+        disabled={pressed}
+        {...once(press)}
+      />
+
+      <div className="flex-1 min-w-0 py-1.5">
+        <h3>
+          <button
+            type="button"
+            onClick={() => openTask(task.id)}
+            className={`max-w-full text-left break-words font-medium hover:underline ${completed ? "line-through text-gray-600" : "text-gray-900"}`}
+          >
+            {task.title}
+          </button>
         </h3>
-        <div className="flex gap-2">
-          <select
-            value={chosen ?? task.status}
-            disabled={chosen !== null}
-            onChange={(e) => handleStatusChange(e.target.value)}
-            className={`text-xs px-2 py-1 rounded-full border ${statusColors[task.status as keyof typeof statusColors]} cursor-pointer`}
-          >
-            <option value="todo">To Do</option>
-            <option value="in-progress">In Progress</option>
-            <option value="completed">Completed</option>
-            {/* "wont-do" is a valid status at the data layer, but not offered here
-                until the Phase 2 workspace can show it in a filter/section — the
-                3-column board has nowhere to display it. */}
-          </select>
-        </div>
-      </div>
 
-      {task.description && (
-        <div className="text-gray-600 text-sm mb-4 prose prose-sm max-w-none">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={{
-              p: ({ children }) => <p className="mb-1 last:mb-0">{children}</p>,
-              ul: ({ children }) => (
-                <ul className="list-disc list-inside mb-1">{children}</ul>
-              ),
-              ol: ({ children }) => (
-                <ol className="list-decimal list-inside mb-1">{children}</ol>
-              ),
-              li: ({ children }) => <li className="mb-0">{children}</li>,
-              strong: ({ children }) => (
-                <strong className="font-semibold text-gray-900">
-                  {children}
-                </strong>
-              ),
-              em: ({ children }) => <em className="italic">{children}</em>,
-              a: ({ href, children }) => (
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary-600 hover:text-primary-700 underline"
-                >
-                  {children}
-                </a>
-              ),
-              code: ({ children }) => (
-                <code className="bg-gray-200 px-1 py-0.5 rounded text-xs font-mono">
-                  {children}
-                </code>
-              ),
-            }}
-          >
-            {task.description}
-          </ReactMarkdown>
-        </div>
-      )}
+        {task.description && (
+          <div className="mt-0.5 max-h-16 overflow-hidden text-sm text-gray-600">
+            <Markdown text={task.description} />
+          </div>
+        )}
 
-      {task.tags && task.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-2">
-          {task.tags.map((tag) => (
-            <span
-              key={tag.id}
-              className="text-xs px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-100"
-            >
-              #{tag.name}
+        <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-gray-600">
+          {task.dueDate && <span>{t.day(localDayKey(new Date(task.dueDate)))}</span>}
+          <NotBefore task={task} />
+          {task.priority !== "none" && (
+            <span className={task.priority === "high" ? undefined : "sr-only"}>
+              {t(PRIORITY_SAID[task.priority])}
             </span>
-          ))}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-2">
-          <span
-            className={`text-xs px-2 py-1 rounded-full border ${priorityColors[task.priority as keyof typeof priorityColors]}`}
-          >
-            {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}{" "}
-            Priority
-          </span>
-          {task.dueDate && (
-            <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-700">
-              Due: {formatDate(task.dueDate)}
+          )}
+          {(estimate != null || actual > 0) && (
+            <span className={estimate != null && actual > estimate ? "text-warning-700" : undefined}>
+              {actual === 0
+                ? t.minutes(estimate!)
+                : estimate != null
+                  ? t("{spent} spent of {estimate}", { spent: t.minutes(actual), estimate: t.minutes(estimate) })
+                  : t("{spent} spent", { spent: t.minutes(actual) })}
             </span>
           )}
           {total > 0 && (
-            <span
-              className={`text-xs px-2 py-1 rounded-full ${done === total ? "bg-success-100 text-success-800" : "bg-gray-100 text-gray-700"}`}
-              title="Subtasks completed"
-            >
-              ☑ {done}/{total}
-            </span>
+            <span>{t("{done}/{total} steps", { done, total })}</span>
           )}
-          {task.recurrence && (
-            <span className="text-xs px-2 py-1 rounded-full bg-primary-50 text-primary-700" title="Repeats">
-              🔁 {RECURRENCE_LABELS[task.recurrence.freq as RecurrenceFreq] ?? "Repeats"}
-            </span>
+          {task.recurrence && <span>{t.repeat(task.recurrence)}</span>}
+          {(task.reminders?.length ?? 0) > 0 && (
+            <span>{t.count(task.reminders!.length, "1 reminder", "{n} reminders")}</span>
           )}
-          {(task.timeEstimateMin != null || (task.actualMin ?? 0) > 0) && (
-            <span
-              className={`text-xs px-2 py-1 rounded-full tabular-nums ${
-                task.timeEstimateMin != null && (task.actualMin ?? 0) > task.timeEstimateMin
-                  ? "bg-warning-100 text-warning-800"
-                  : "bg-success-100 text-success-800"
-              }`}
-              title="Time tracked vs estimate"
-            >
-              ⏱ {task.actualMin ?? 0}m
-              {task.timeEstimateMin != null ? `/${task.timeEstimateMin}m` : ""}
+          {task.tags?.map((tag) => (
+            <span key={tag.id} className="text-primary-700">
+              #{tag.name}
             </span>
-          )}
-          {task.reminders && task.reminders.length > 0 && (
-            <span
-              className="text-xs px-2 py-1 rounded-full bg-warning-50 text-warning-700"
-              title={`${task.reminders.length} reminder${task.reminders.length > 1 ? "s" : ""}`}
-            >
-              🔔 {task.reminders.length}
-            </span>
-          )}
-        </div>
-
-        <div className="ml-auto flex gap-3">
-          <button
-            onClick={() => setIsEditing(true)}
-            className="text-primary-600 hover:text-primary-800 text-sm"
-          >
-            Edit
-          </button>
-          <button
-            onClick={handleDelete}
-            disabled={deleting}
-            className="text-danger-600 hover:text-danger-800 text-sm disabled:opacity-50"
-          >
-            {deleting ? "Deleting..." : "Delete"}
-          </button>
-        </div>
+          ))}
+        </p>
       </div>
-
-      {isEditing && (
-        <Modal label="Edit task" onClose={() => setIsEditing(false)} className="max-w-md p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold text-gray-900">Edit Task</h2>
-            <button
-              type="button"
-              onClick={() => setIsEditing(false)}
-              aria-label="Close"
-              className="text-gray-400 hover:text-gray-600"
-            >
-              ✕
-            </button>
-          </div>
-          <EditTaskForm
-            task={task}
-            subtasks={subtasks}
-            onClose={() => setIsEditing(false)}
-            onUpdate={onUpdate}
-          />
-        </Modal>
-      )}
     </div>
-  );
+  )
 }

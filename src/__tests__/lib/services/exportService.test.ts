@@ -48,8 +48,9 @@ describe("buildExport", () => {
     await buildExport("user-1")
 
     const select = (p.user.findUnique as jest.Mock).mock.calls[0][0].select
-    expect(select).toEqual({ id: true, email: true, name: true, createdAt: true })
-    expect(select).not.toHaveProperty("password")
+    expect(Object.keys(select).sort()).toEqual([
+      "createdAt", "dayMinutes", "email", "focusGoalMin", "focusMin", "id", "longBreakMin", "name", "shortBreakMin",
+    ])
   })
 
   it("flattens TaskTag joins into plain tag rows", async () => {

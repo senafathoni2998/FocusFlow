@@ -3,15 +3,16 @@
 import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react"
 import { cancelSession, completeSession, startSession } from "@/app/actions/sessions"
 import { answered } from "@/lib/answered"
+import type { UserSettings } from "@/lib/userSettings"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
+import { clientT } from "@/lib/i18n/client"
 
 export type TimerType = "pomodoro" | "short-break" | "long-break"
 
-/** Planned length, in seconds. */
-export const TIMER_DURATIONS: Record<TimerType, number> = {
-  pomodoro: 25 * 60,
-  "short-break": 5 * 60,
-  "long-break": 15 * 60,
+/** How long a session of this kind is, in minutes. */
+export function lengthOf(type: TimerType, settings: UserSettings): number {
+  if (type === "pomodoro") return settings.focusMin
+  return type === "short-break" ? settings.shortBreakMin : settings.longBreakMin
 }
 
 export const TIMER_LABELS: Record<TimerType, string> = {
@@ -32,6 +33,8 @@ export interface ActiveTimer {
   sessionId: string
   type: TimerType
   task: { id: string; title: string } | null
+  /** In minutes, as it was when it started. A session from before there was a choice has none. */
+  length?: number
   /** Epoch ms. Null while paused. */
   endsAt: number | null
   /** What was left when it was paused, in ms. */
@@ -91,18 +94,19 @@ export function useFocusTimer(userId: string) {
     return () => clearTimeout(id)
   })
 
-  const start = async (type: TimerType, task: ActiveTimer["task"]) => {
+  const start = async (type: TimerType, length: number, task: ActiveTimer["task"]) => {
     if (starting) return // the second half of a double click
     starting = true
     setError(null)
-    const result = await answered(startSession(task?.id ?? null, type, TIMER_DURATIONS[type]))
+    const result = await answered(startSession(task?.id ?? null, type, length * 60))
     starting = false
     if ("session" in result && result.session) {
       write(userId, {
         sessionId: result.session.id,
         type,
         task,
-        endsAt: Date.now() + TIMER_DURATIONS[type] * 1000,
+        length,
+        endsAt: Date.now() + length * 60_000,
         left: 0,
       })
     } else {
@@ -151,14 +155,14 @@ export async function finish(userId: string, timer: ActiveTimer): Promise<{ over
   const { error, final, outdated }: { error?: string; final?: boolean; outdated?: boolean } = await answered(
     completeSession(timer.sessionId, userId),
   )
-  if (outdated) return { over: false, said: "Reload the page to save it" }
+  if (outdated) return { over: false, said: clientT()("Reload the page to save it") }
   if (error && !final) return goesOn
   if (!isCurrent()) return goesOn
   write(userId, null)
   if (timer.task) dispatchTaskUpdate("task-updated") // time spent is shown on the task
 
-  if (error) return { over: true, said: `This session was not counted: ${error}` }
-  return { over: true, said: timer.type === "pomodoro" ? "Focus time is over" : "Break is over" }
+  if (error) return { over: true, said: clientT()("This session was not counted: {error}", { error: clientT().said(error) }) }
+  return { over: true, said: clientT()(timer.type === "pomodoro" ? "Focus time is over" : "Break is over") }
 }
 
 function chime() {

@@ -17,10 +17,12 @@ import { useAheadOfServer } from "@/hooks/useAheadOfServer"
 import { useToday } from "@/hooks/useToday"
 import { answered } from "@/lib/answered"
 import { reorderTask, renumberTasks } from "@/app/actions/tasks"
-import { createList, deleteList } from "@/app/actions/lists"
+import { createList, deleteList, updateList } from "@/app/actions/lists"
 import { createSavedFilter, deleteSavedFilter } from "@/app/actions/savedFilters"
-import { deleteTag } from "@/app/actions/tags"
+import { deleteTag, updateTag } from "@/app/actions/tags"
 import { groupSubtasksByParent, topLevelTasks } from "@/lib/subtasks"
+import { dispatchTaskUpdate } from "@/lib/taskEvents"
+import { startsLater } from "@/lib/today"
 import TaskBoard from "./TaskBoard"
 import TaskListView from "./TaskListView"
 import TaskCalendarView from "./TaskCalendarView"
@@ -28,9 +30,11 @@ import TaskMatrixView from "./TaskMatrixView"
 import SmartListSidebar from "./SmartListSidebar"
 import FilterBar, { type ViewMode } from "./FilterBar"
 import CreateTaskForm from "./CreateTaskForm"
+import NameDialog from "./NameDialog"
 import QuickAddBar from "./QuickAddBar"
-import { rolling } from "./rolling"
+import { rolling } from "@/lib/rolling"
 import Modal from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 const SORT_KEYS: SortKey[] = ["manual", "due", "priority", "title"]
 
@@ -79,6 +83,8 @@ interface TasksWorkspaceProps {
   allTags: TagSummary[]
   goals: GoalOption[]
   savedFilters: SavedFilterSummary[]
+  /** What the server takes for today, until the browser has said what it is. */
+  serverDay?: string
 }
 
 /**
@@ -93,8 +99,10 @@ export default function TasksWorkspace({
   allTags,
   goals,
   savedFilters = [],
+  serverDay,
 }: TasksWorkspaceProps) {
   const router = useRouter()
+  const t = useT()
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
@@ -104,8 +112,10 @@ export default function TasksWorkspace({
   const now = useMemo(() => (today ? new Date() : null), [today])
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
+  const [editing, setEditing] = useState<({ what: "list" | "tag" } & ListSummary) | null>(null)
 
-  useTaskUpdates(() => {
+  useTaskUpdates(({ task }) => {
+    if (task?.by === "board") return // that is from here, and seen to
     setIsRefreshing(true)
     router.refresh()
     setTimeout(() => setIsRefreshing(false), 600)
@@ -133,6 +143,16 @@ export default function TasksWorkspace({
   const topLevel = useMemo(() => topLevelTasks(localTasks), [localTasks])
   const subtasksByParent = useMemo(() => groupSubtasksByParent(localTasks), [localTasks])
 
+  // What can't be started yet is not in the way of what can. The calendar has every date.
+  // By the server's day at first, or it would be there for a moment, and then gone.
+  const [showLater, setShowLater] = useState(false)
+  const day = today ?? serverDay
+  const later = useMemo(() => (day ? topLevel.filter((t) => startsLater(t, day)) : []), [topLevel, day])
+  const current = useMemo(
+    () => (showLater || later.length === 0 ? topLevel : topLevel.filter((t) => !later.includes(t))),
+    [topLevel, later, showLater],
+  )
+
   // Calendar and matrix views group tasks by date / urgency themselves, so the
   // horizon filter (and the custom range) don't apply — they'd conflict with the
   // calendar's own month navigation and the matrix's quadrants.
@@ -144,8 +164,8 @@ export default function TasksWorkspace({
   const visible = useMemo(() => {
     const effective: TaskFilters =
       now && !isDateView ? filters : { ...filters, horizon: "all", custom: undefined }
-    return applyFilters(topLevel, effective, now ?? new Date(0))
-  }, [topLevel, filters, now, isDateView])
+    return applyFilters(view === "calendar" ? topLevel : current, effective, now ?? new Date(0))
+  }, [topLevel, current, filters, now, isDateView, view])
 
   // Manual drag-reorder is only meaningful (and collision-safe) when the board
   // shows the complete, manually-ordered set — not a filtered subset.
@@ -232,26 +252,18 @@ export default function TasksWorkspace({
     [settle]
   )
 
-  const handleDeleteList = useCallback(
-    (id: string) => {
-      if (!window.confirm("Delete this list? Its tasks move to the Inbox.")) return
-      settle(deleteList(id)).then((gone) => {
-        if (gone && filters.listId === id) setParam({ list: null })
-      })
+  /** What is said when the dialog is done with the list or tag that is being edited. */
+  const see = useCallback(
+    async <R extends { error?: string }>(asked: Promise<R>, gone?: () => void) => {
+      const res = await answered(asked)
+      if (!res.error) gone?.()
+      if (!("unreachable" in res)) {
+        router.refresh()
+        dispatchTaskUpdate("task-updated", { by: "board" }) // an open task may have that tag
+      }
+      return res
     },
-    [settle, filters.listId, setParam]
-  )
-
-  const handleDeleteTag = useCallback(
-    (id: string) => {
-      if (!window.confirm("Delete this tag? It will be removed from all tasks.")) return
-      settle(deleteTag(id)).then((gone) => {
-        if (gone && filters.tags.includes(id)) {
-          setParam({ tags: filters.tags.filter((t) => t !== id).join(",") || null })
-        }
-      })
-    },
-    [settle, filters.tags, setParam]
+    [router]
   )
 
   // Save the current view under a name. Returns the action result so the sidebar
@@ -274,10 +286,10 @@ export default function TasksWorkspace({
 
   const handleDeleteFilter = useCallback(
     (id: string) => {
-      if (!window.confirm("Delete this saved view?")) return
+      if (!window.confirm(t("Delete this saved view?"))) return
       settle(deleteSavedFilter(id))
     },
-    [settle]
+    [settle, t]
   )
 
   /** See the move of a card through that is already in the rows. */
@@ -290,6 +302,7 @@ export default function TasksWorkspace({
       // knows to which date.
       await settle(change, { refresh: completed })
       if (rolls) rolling.delete(id) // no other move of it can say that it is through
+      dispatchTaskUpdate("task-updated", { by: "board" }) // it may be open
     },
     [settle, localTasks]
   )
@@ -348,13 +361,12 @@ export default function TasksWorkspace({
   }, [router])
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex justify-between items-center gap-4">
         <div className="flex items-center gap-3">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Tasks</h1>
-            <p className="text-gray-600 mt-1">Manage and track your tasks</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">{t("Tasks")}</h1>
           </div>
           {isRefreshing && (
             <div className="flex items-center gap-2 text-sm text-primary-600 animate-pulse">
@@ -362,7 +374,7 @@ export default function TasksWorkspace({
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
               </svg>
-              Updating...
+              {t("Updating...")}
             </div>
           )}
         </div>
@@ -371,15 +383,15 @@ export default function TasksWorkspace({
           onClick={() => setShowCreate(true)}
           className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium"
         >
-          + New Task
+          {t("+ New Task")}
         </button>
       </div>
 
-      <QuickAddBar onCreated={handleUpdate} listId={filters.listId} />
+      <QuickAddBar onCreated={handleUpdate} lists={lists} listId={filters.listId} />
 
-      <div className="flex flex-col lg:flex-row gap-6">
+      <div className="flex flex-col lg:flex-row gap-3 lg:gap-6">
         <SmartListSidebar
-          tasks={topLevel}
+          tasks={current}
           now={now}
           activeHorizon={filters.horizon}
           onSelectHorizon={handleSelectHorizon}
@@ -387,7 +399,7 @@ export default function TasksWorkspace({
           activeListId={filters.listId}
           onSelectList={handleSelectList}
           onCreateList={handleCreateList}
-          onDeleteList={handleDeleteList}
+          onEditList={(list) => setEditing({ what: "list", ...list })}
           savedFilters={savedFilters}
           activeSavedId={activeSavedId}
           onSaveFilter={handleSaveFilter}
@@ -402,7 +414,7 @@ export default function TasksWorkspace({
             onChange={handleFilterChange}
             onViewChange={handleViewChange}
             allTags={allTags}
-            onDeleteTag={handleDeleteTag}
+            onEditTag={(tag) => setEditing({ what: "tag", ...tag })}
           />
 
           {view === "board" ? (
@@ -410,7 +422,6 @@ export default function TasksWorkspace({
               tasks={visible}
               onReorder={handleReorder}
               onRenumber={handleRenumber}
-              onUpdate={handleUpdate}
               reorderable={reorderable}
               subtasksByParent={subtasksByParent}
             />
@@ -418,30 +429,58 @@ export default function TasksWorkspace({
             <TaskListView
               tasks={visible}
               now={now}
-              onUpdate={handleUpdate}
               subtasksByParent={subtasksByParent}
             />
           ) : view === "calendar" ? (
-            <TaskCalendarView
-              tasks={visible}
-              now={now}
-              onUpdate={handleUpdate}
-              subtasksByParent={subtasksByParent}
-            />
+            <TaskCalendarView tasks={visible} now={now} />
           ) : (
             <TaskMatrixView
               tasks={visible}
               now={now}
-              onUpdate={handleUpdate}
               subtasksByParent={subtasksByParent}
             />
+          )}
+
+          {later.length > 0 && view !== "calendar" && (
+            <button
+              type="button"
+              onClick={() => setShowLater(!showLater)}
+              aria-pressed={showLater}
+              className="mt-4 text-sm text-primary-700 hover:text-primary-900"
+            >
+              {t(showLater ? "Hide {n} that can't start yet" : "Show {n} that can't start yet", { n: later.length })}
+            </button>
           )}
         </div>
       </div>
 
+      {editing && (
+        <NameDialog
+          {...editing}
+          onClose={() => setEditing(null)}
+          onSave={(changed) => see((editing.what === "list" ? updateList : updateTag)(editing.id, changed))}
+          onDelete={
+            editing.what === "list"
+              ? {
+                  says: t("Delete this list? Its tasks move to the Inbox."),
+                  run: () =>
+                    see(deleteList(editing.id), () => filters.listId === editing.id && setParam({ list: null })),
+                }
+              : {
+                  says: t("Delete this tag? It will be removed from all tasks."),
+                  run: () =>
+                    see(deleteTag(editing.id), () => {
+                      const rest = filters.tags.filter((id) => id !== editing.id)
+                      if (rest.length < filters.tags.length) setParam({ tags: rest.join(",") || null })
+                    }),
+                }
+          }
+        />
+      )}
+
       {showCreate && (
-        <Modal label="Create new task" onClose={() => setShowCreate(false)} className="max-w-lg p-6">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">Create New Task</h2>
+        <Modal label={t("Create new task")} onClose={() => setShowCreate(false)} className="max-w-lg p-6">
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">{t("Create New Task")}</h2>
           <CreateTaskForm
             onClose={() => setShowCreate(false)}
             lists={lists}

@@ -1,5 +1,6 @@
 import { parseQuickAdd, hasDateHint } from "@/lib/quickAddParser"
 import { addDays, addWeeks, startOfDay } from "date-fns"
+import shared from "./quickAdd.cases.json"
 
 // Fixed anchor so relative dates are deterministic. 2026-07-13 is a Monday.
 const NOW = new Date(2026, 6, 13, 9, 30)
@@ -8,6 +9,26 @@ const ymd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
     d.getDate(),
   ).padStart(2, "0")}`
+
+// In a file of their own because the phone reads the same ones: both are to
+// understand a line in the same way.
+it.each(shared.cases.map((given) => [given.text, given] as const))("reads: %s", (text, given) => {
+  const read = parseQuickAdd(text, new Date(shared.now), shared.lists)
+  expect(read).toEqual({
+    title: given.title,
+    tags: given.tags ?? [],
+    priority: given.priority,
+    dueDate: given.date,
+    matchedDate: given.date !== undefined,
+    time: given.time,
+    minutes: given.minutes,
+    repeat: given.repeat,
+    interval: given.interval,
+    byWeekday: given.byWeekday,
+    list: given.list,
+  })
+  if (!given.date) expect(hasDateHint(read.title)).toBe(given.ask ?? false)
+})
 
 describe("parseQuickAdd", () => {
   it("extracts #tags, dedupes them, and strips them from the title", () => {
@@ -73,15 +94,6 @@ describe("parseQuickAdd", () => {
     expect(diff).toBeGreaterThanOrEqual(0)
     expect(diff).toBeLessThan(7)
   })
-
-  it.each(["Call mom every monday", "Water the plants each Monday", "Take out paper every other monday"])(
-    "keeps the day in the title when there is more to it: %s",
-    (line) => {
-      const r = parseQuickAdd(line, NOW)
-      expect(r.title).toBe(line)
-      expect(r.dueDate).toBe(parseQuickAdd("Call mom monday", NOW).dueDate)
-    },
-  )
 
   it("treats a weekday that IS today as today", () => {
     // NOW is a Monday.

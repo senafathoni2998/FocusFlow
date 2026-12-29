@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import Card from "@/components/ui/Card"
+import { useT } from "@/lib/i18n/client"
 
 /**
  * Download-your-data control.
@@ -12,6 +13,7 @@ import Card from "@/components/ui/Card"
  * user walks away believing they have a copy.
  */
 export default function DataExportCard() {
+  const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lastSaved, setLastSaved] = useState<string | null>(null)
@@ -50,12 +52,9 @@ export default function DataExportCard() {
 
   return (
     <Card className="mt-6 p-6">
-      <h2 className="text-lg font-semibold text-gray-900">Your data</h2>
+      <h2 className="text-lg font-semibold text-gray-900">{t("Your data")}</h2>
       <p className="mt-1 text-sm text-gray-500">
-        Download everything in this account as a single JSON file: tasks (with their
-        tags, subtasks, reminders and recurrence), lists, tags, habits and their
-        check-ins, goals, focus sessions and saved views. Archived items are
-        included. Your password and API keys are not.
+        {t("Download everything in this account as a single JSON file: tasks (with their tags, subtasks, reminders and recurrence), lists, tags, habits and their check-ins, goals, focus sessions and saved views. Archived items are included. Your password and API keys are not.")}
       </p>
 
       <button
@@ -64,16 +63,16 @@ export default function DataExportCard() {
         disabled={busy}
         className="mt-4 inline-flex items-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
       >
-        {busy ? "Preparing…" : "Download my data"}
+        {t(busy ? "Preparing…" : "Download my data")}
       </button>
 
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {error}
+        <p role="alert" className="mt-3 text-sm text-danger-600">
+          {t.said(error)}
         </p>
       )}
       {lastSaved && !error && (
-        <p className="mt-3 text-sm text-green-700">Saved {lastSaved}</p>
+        <p className="mt-3 text-sm text-success-700">{t("Saved {file}", { file: lastSaved })}</p>
       )}
     </Card>
   )

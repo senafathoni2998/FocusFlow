@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { computeFocusStats } from "@/lib/focusStats"
 import { useToday } from "@/hooks/useToday"
+import { useT } from "@/lib/i18n/client"
 
 interface FocusStreakProps {
   /** Completed-pomodoro start times (ISO). If omitted, the component fetches
@@ -15,6 +16,7 @@ export default function FocusStreak({ starts, variant = "card" }: FocusStreakPro
   // The streak buckets by LOCAL day, so it must be computed after mount — the
   // server render would use a different timezone and mismatch on hydration. And again
   // at midnight, when "today" is another day.
+  const t = useT()
   const mounted = useToday() !== null
   const hasStarts = !!starts
   const [fetched, setFetched] = useState<string[] | null>(null)
@@ -40,15 +42,15 @@ export default function FocusStreak({ starts, variant = "card" }: FocusStreakPro
   const today = stats?.todayCount ?? 0
 
   if (variant === "compact") {
+    // None is nothing to cheer about, and may only mean that it could not be asked for.
+    if (!current) return null
     return (
       <div
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-warning-700"
-        aria-label={mounted ? `Focus streak: ${current} days` : undefined}
+        aria-label={t("Focus streak: {n} days", { n: current })}
       >
         <span aria-hidden="true">🔥</span>
-        <span suppressHydrationWarning>
-          {mounted ? `${current}-day focus streak` : "…"}
-        </span>
+        <span>{t("{n}-day focus streak", { n: current })}</span>
       </div>
     )
   }
@@ -60,11 +62,11 @@ export default function FocusStreak({ starts, variant = "card" }: FocusStreakPro
       </span>
       <div>
         <div className="text-2xl font-bold text-gray-900" suppressHydrationWarning>
-          {mounted ? `${current}-day focus streak` : "—"}
+          {mounted ? t("{n}-day focus streak", { n: current }) : "—"}
         </div>
         <div className="text-sm text-gray-600" suppressHydrationWarning>
           {mounted
-            ? `Best: ${best} day${best === 1 ? "" : "s"} · ${today} pomodoro${today === 1 ? "" : "s"} today`
+            ? `${t.count(best, "Best: 1 day", "Best: {n} days")} · ${t.count(today, "1 pomodoro today", "{n} pomodoros today")}`
             : " "}
         </div>
       </div>

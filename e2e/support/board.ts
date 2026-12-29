@@ -6,7 +6,7 @@ export async function signIn(page: Page) {
   await page.locator("input[type=email], input[name=email]").fill(E2E_EMAIL)
   await page.locator("input[type=password]").fill(E2E_PASSWORD)
   await page.locator("button[type=submit]").click()
-  await page.waitForURL("**/dashboard")
+  await page.waitForURL("**/today")
 }
 
 /** The shortcut does nothing until the page has come to life: press until it does. */
@@ -15,6 +15,13 @@ export async function openSearch(page: Page) {
     await page.keyboard.press("Control+k")
     await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible({ timeout: 1000 })
   }).toPass()
+}
+
+/** Open a task from its card or line, and wait for all there is to it. */
+export async function openTask(page: Page, title: string) {
+  await page.getByRole("button", { name: title, exact: true }).click()
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title)
+  return page.getByRole("complementary", { name: "Task details" })
 }
 
 /** Signs in as the phone does, and returns the header its requests carry. */

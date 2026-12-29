@@ -1,6 +1,7 @@
 import { eachDayOfInterval } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
 import { prisma } from "@/lib/prisma"
+import { minutesOf } from "@/lib/sessionTiming"
 import { userClock } from "@/lib/userClock"
 
 /**
@@ -60,16 +61,13 @@ export async function getDashboard(userId: string) {
     where: { userId, status: "completed", type: "pomodoro", startTime: { gte: clock.momentOf(weekAgo) } },
     select: { startTime: true, endTime: true },
   })
-  let focusMinutesThisWeek = 0
-  for (const s of sessions) {
-    if (!s.endTime) continue
-    const m = Math.floor((new Date(s.endTime).getTime() - new Date(s.startTime).getTime()) / 60000)
-    if (m > 0) focusMinutesThisWeek += m
-  }
+  const focusSince = (start: Date) =>
+    sessions.filter((s) => clock.at(s.startTime) >= start).reduce((sum, s) => sum + minutesOf(s), 0)
 
-  const [activeGoals, habitCount] = await Promise.all([
+  const [activeGoals, habitCount, user] = await Promise.all([
     prisma.goal.count({ where: { userId, status: "active" } }),
     prisma.habit.count({ where: { userId, archived: false } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { focusGoalMin: true } }),
   ])
 
   return {
@@ -81,7 +79,9 @@ export async function getDashboard(userId: string) {
       completedToday,
       completedThisWeek,
     },
-    focusMinutesThisWeek,
+    focusMinutesThisWeek: focusSince(weekAgo),
+    focusMinutesToday: focusSince(todayStart),
+    focusGoalMin: user?.focusGoalMin ?? null,
     activeGoals,
     habitCount,
   }
@@ -132,8 +132,6 @@ export async function getAnalytics(userId: string, days: number) {
   // session is one the user took back: both used to be added up here as focus.
   const focusSessions = sessions.filter((s) => s.type === "pomodoro")
   const finished = focusSessions.filter((s) => s.status === "completed")
-  const minutesOf = (s: (typeof sessions)[number]) =>
-    s.endTime ? Math.floor((new Date(s.endTime).getTime() - s.startTime.getTime()) / 60000) : 0
 
   const clock = await userClock()
 

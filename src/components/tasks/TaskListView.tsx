@@ -4,12 +4,12 @@ import { useMemo } from "react"
 import TaskCard from "./TaskCard"
 import { bucketByHorizon } from "@/lib/dateHorizon"
 import type { Task } from "@/types/task"
+import { useT } from "@/lib/i18n/client"
 
 interface TaskListViewProps {
   tasks: Task[]
   /** Client-side "now"; null until mounted (keeps SSR deterministic). */
   now: Date | null
-  onUpdate?: () => void
   /** parentTaskId -> its subtasks, for the per-card progress badge / checklist. */
   subtasksByParent?: Record<string, Task[]>
 }
@@ -19,7 +19,8 @@ interface TaskListViewProps {
  * Before mount (`now === null`) it renders a flat list so server and client
  * markup agree; after mount it groups by due-date band.
  */
-export default function TaskListView({ tasks, now, onUpdate, subtasksByParent }: TaskListViewProps) {
+export default function TaskListView({ tasks, now, subtasksByParent }: TaskListViewProps) {
+  const t = useT()
   const buckets = useMemo(
     () => (now ? bucketByHorizon(tasks, now) : null),
     [tasks, now]
@@ -28,7 +29,7 @@ export default function TaskListView({ tasks, now, onUpdate, subtasksByParent }:
   if (tasks.length === 0) {
     return (
       <p className="text-gray-500 text-sm text-center py-12">
-        No tasks match these filters.
+        {t("No tasks match these filters.")}
       </p>
     )
   }
@@ -37,7 +38,7 @@ export default function TaskListView({ tasks, now, onUpdate, subtasksByParent }:
     return (
       <div className="space-y-3">
         {tasks.map((task) => (
-          <TaskCard key={task.id} task={task} subtasks={subtasksByParent?.[task.id]} onUpdate={onUpdate} />
+          <TaskCard key={task.id} task={task} subtasks={subtasksByParent?.[task.id]} />
         ))}
       </div>
     )
@@ -49,7 +50,7 @@ export default function TaskListView({ tasks, now, onUpdate, subtasksByParent }:
         <section key={bucket.key}>
           <div className="flex items-center gap-2 mb-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-              {bucket.label}
+              {t(bucket.label)}
             </h2>
             <span className="text-xs text-gray-400 tabular-nums">
               {bucket.tasks.length}
@@ -58,7 +59,7 @@ export default function TaskListView({ tasks, now, onUpdate, subtasksByParent }:
           </div>
           <div className="space-y-3">
             {bucket.tasks.map((task) => (
-              <TaskCard key={task.id} task={task} subtasks={subtasksByParent?.[task.id]} onUpdate={onUpdate} />
+              <TaskCard key={task.id} task={task} subtasks={subtasksByParent?.[task.id]} />
             ))}
           </div>
         </section>

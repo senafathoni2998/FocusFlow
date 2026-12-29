@@ -1,5 +1,8 @@
 import { getAIClient } from "@/lib/aiProviders"
 import OpenAI from "openai"
+import { formatMinutes } from "@/lib/duration"
+import { translator, type Translator } from "@/lib/i18n"
+import { chosenLanguage } from "@/lib/i18n/server"
 
 /**
  * Weekly review generator. Given the user's completed work over a rolling 7-day
@@ -47,14 +50,6 @@ function computeStats(data: WeeklyReviewData): WeeklyReviewStats {
   }
 }
 
-function humanFocus(mins: number): string {
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  if (h && m) return `${h}h ${m}m`
-  if (h) return `${h}h`
-  return `${m}m`
-}
-
 const tool: OpenAI.Chat.Completions.ChatCompletionTool = {
   type: "function",
   function: {
@@ -95,17 +90,19 @@ export async function generateWeeklyReview(
   providerPref?: string | null,
 ): Promise<WeeklyReviewResult> {
   const stats = computeStats(data)
+  const t = translator(await chosenLanguage())
   const ai = getAIClient(providerPref)
   if (!ai) {
-    return { stats, ...getDefaultWeeklyReview(stats, data), error: "AI provider not configured" }
+    return { stats, ...getDefaultWeeklyReview(stats, data, t), error: "AI provider not configured" }
   }
 
   try {
-    const systemPrompt = `You are a supportive productivity coach writing a user's WEEKLY REVIEW covering the past 7 days. Call composeWeeklyReview with a recap of what they completed (celebrate real progress, reference actual items) and a concrete plan for next week (draw from their pending high-priority tasks, active goals, and habits). Be specific and encouraging; keep every bullet to one sentence.`
+    const systemPrompt = `You are a supportive productivity coach writing a user's WEEKLY REVIEW covering the past 7 days. Call composeWeeklyReview with a recap of what they completed (celebrate real progress, reference actual items) and a concrete plan for next week (draw from their pending high-priority tasks, active goals, and habits). Be specific and encouraging; keep every bullet to one sentence.` +
+      (t.language === "id" ? " Write the recap and the plan in Indonesian (Bahasa Indonesia)." : "")
 
     const userPrompt = `This week's numbers:
 - Tasks completed: ${stats.tasksCompleted}
-- Focus time: ${humanFocus(stats.focusMinutes)}
+- Focus time: ${formatMinutes(stats.focusMinutes)}
 - Habit check-ins: ${stats.habitCheckins}
 
 Completed this week: ${JSON.stringify(data.completedTasks.slice(0, 12).map((t) => t.title))}
@@ -142,7 +139,7 @@ Active goals: ${JSON.stringify(data.goals.slice(0, 8).map((g) => g.title))}`
     const plan = clean(args.plan)
 
     // If the model returned nothing usable, fall back so the card is never empty.
-    const fallback = getDefaultWeeklyReview(stats, data)
+    const fallback = getDefaultWeeklyReview(stats, data, t)
     return {
       stats,
       recap: recap.length ? recap : fallback.recap,
@@ -150,51 +147,53 @@ Active goals: ${JSON.stringify(data.goals.slice(0, 8).map((g) => g.title))}`
     }
   } catch (error) {
     console.error("Weekly review AI error:", error)
-    return { stats, ...getDefaultWeeklyReview(stats, data), error: "Failed to generate the review" }
+    return { stats, ...getDefaultWeeklyReview(stats, data, t), error: "Failed to generate the review" }
   }
 }
 
 export function getDefaultWeeklyReview(
   stats: WeeklyReviewStats,
   data: WeeklyReviewData,
+  t: Translator = translator("en"),
 ): { recap: string[]; plan: string[] } {
   const recap: string[] = []
   if (stats.tasksCompleted > 0) {
     const titles = data.completedTasks
       .slice(0, 3)
-      .map((t) => `"${t.title}"`)
+      .map((task) => `"${task.title}"`)
       .join(", ")
+    const count = { titles }
     recap.push(
-      `✅ Completed ${stats.tasksCompleted} task${stats.tasksCompleted > 1 ? "s" : ""} this week${
-        titles ? `, including ${titles}` : ""
-      }.`,
+      `✅ ${
+        titles
+          ? t.count(stats.tasksCompleted, "Completed 1 task this week, including {titles}.", "Completed {n} tasks this week, including {titles}.", count)
+          : t.count(stats.tasksCompleted, "Completed 1 task this week.", "Completed {n} tasks this week.")
+      }`,
     )
   }
   if (stats.focusMinutes > 0) {
-    recap.push(`⏱ Logged ${humanFocus(stats.focusMinutes)} of focus time.`)
+    recap.push(`⏱ ${t("Logged {time} of focus time.", { time: t.minutes(stats.focusMinutes) })}`)
   }
   if (stats.habitCheckins > 0) {
-    recap.push(
-      `🔁 Checked in on your habits ${stats.habitCheckins} time${stats.habitCheckins > 1 ? "s" : ""}.`,
-    )
+    recap.push(`🔁 ${t.count(stats.habitCheckins, "Checked in on your habits 1 time.", "Checked in on your habits {n} times.")}`)
   }
   if (recap.length === 0) {
-    recap.push("🌱 A quiet week — nothing completed was logged. Next week is a fresh start.")
+    recap.push(`🌱 ${t("A quiet week — nothing completed was logged. Next week is a fresh start.")}`)
   }
 
   const plan: string[] = []
-  for (const t of data.pendingTasks.slice(0, 3)) {
+  for (const task of data.pendingTasks.slice(0, 3)) {
     plan.push(
-      t.priority === "high"
-        ? `🎯 Prioritize "${t.title}" (high priority).`
-        : `📌 Make progress on "${t.title}".`,
+      task.priority === "high"
+        ? `🎯 ${t('Prioritize "{title}" (high priority).', { title: task.title })}`
+        : `📌 ${t('Make progress on "{title}".', { title: task.title })}`,
     )
   }
   if (data.goals.length > 0) {
-    plan.push(`📈 Advance your goal "${data.goals[0].title}" with a concrete next step.`)
+    plan.push(`📈 ${t('Advance your goal "{title}" with a concrete next step.', { title: data.goals[0].title })}`)
   }
   if (plan.length === 0) {
-    plan.push("🚀 Line up one meaningful task to start next week with momentum.")
+    plan.push(`🚀 ${t("Line up one meaningful task to start next week with momentum.")}`)
   }
 
   return { recap, plan: plan.slice(0, 5) }

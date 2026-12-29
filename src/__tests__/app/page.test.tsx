@@ -37,7 +37,7 @@ describe("Home Page", () => {
       expect(authMock).toHaveBeenCalled()
     })
 
-    it("should redirect to dashboard when user is logged in", async () => {
+    it("should redirect to the Today page when user is logged in", async () => {
       const authMock = jest.mocked(auth)
       const redirectMock = jest.mocked(redirect)
 
@@ -56,7 +56,7 @@ describe("Home Page", () => {
         expect(e.message).toBe("NEXT_REDIRECT")
       }
 
-      expect(redirectMock).toHaveBeenCalledWith("/dashboard")
+      expect(redirectMock).toHaveBeenCalledWith("/today")
     })
 
     it("should not redirect when user is not logged in", async () => {
@@ -138,7 +138,7 @@ describe("Home Page", () => {
         // Expected
       }
 
-      expect(redirectMock).toHaveBeenCalledWith("/dashboard")
+      expect(redirectMock).toHaveBeenCalledWith("/today")
     })
 
     it("should handle session with null user", async () => {
@@ -191,7 +191,7 @@ describe("Home Page", () => {
         // Expected
       }
 
-      expect(redirectMock).toHaveBeenCalledWith("/dashboard")
+      expect(redirectMock).toHaveBeenCalledWith("/today")
     })
 
     it("should only redirect once when user is logged in", async () => {
@@ -240,7 +240,7 @@ describe("Home Page", () => {
       }
 
       // Empty object is truthy, so redirect happens
-      expect(redirectMock).toHaveBeenCalledWith("/dashboard")
+      expect(redirectMock).toHaveBeenCalledWith("/today")
     })
 
     it("should handle auth throwing an error", async () => {

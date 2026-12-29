@@ -1,36 +1,44 @@
 import { auth } from "@/lib/auth"
+import { HOME } from "@/lib/home"
+import { isSignupOpen } from "@/lib/signupPolicy"
 import { redirect } from "next/navigation"
+import { getT } from "@/lib/i18n/server"
+import Mark from "@/components/ui/Mark"
 
 export default async function Home() {
   const session = await auth()
 
-  // Redirect to dashboard if already logged in
+  // Nothing to say to who is signed in already
   if (session?.user) {
-    redirect("/dashboard")
+    redirect(HOME)
   }
+  const t = await getT()
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-24">
-      <div className="z-10 max-w-5xl w-full items-center justify-center font-mono text-sm">
-        <h1 className="text-6xl font-bold text-center mb-8 text-primary-600">
+    <main className="flex min-h-screen flex-col items-center justify-center p-6">
+      <div className="w-full max-w-xl text-center">
+        <Mark className="mx-auto mb-6 h-20 w-20" />
+        <h1 className="text-4xl sm:text-5xl font-bold mb-4 text-gray-900">
           FocusFlow
         </h1>
-        <p className="text-center text-xl text-gray-600 mb-12">
-          Your productivity companion for task management and focused work
+        <p className="text-xl text-gray-600 mb-10 text-balance">
+          {t("Your productivity companion for task management and focused work")}
         </p>
         <div className="flex gap-4 justify-center">
           <a
             href="/auth/signin"
             className="px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
           >
-            Sign In
+            {t("Sign In")}
           </a>
-          <a
-            href="/auth/signup"
-            className="px-6 py-3 border border-primary-600 text-primary-600 rounded-lg hover:bg-primary-50 transition-colors"
-          >
-            Sign Up
-          </a>
+          {isSignupOpen() && (
+            <a
+              href="/auth/signup"
+              className="px-6 py-3 border border-primary-600 text-primary-600 rounded-lg hover:bg-primary-50 transition-colors"
+            >
+              {t("Sign Up")}
+            </a>
+          )}
         </div>
       </div>
     </main>

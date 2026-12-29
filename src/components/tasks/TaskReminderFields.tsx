@@ -1,5 +1,10 @@
 "use client"
 
+import { format } from "date-fns"
+import { localDayKey } from "@/lib/habitStats"
+import type { Translator } from "@/lib/i18n"
+import { useT } from "@/lib/i18n/client"
+
 interface TaskReminderFieldsProps {
   reminders: string[] // ISO instants ("…Z")
   onChange: (reminders: string[]) => void
@@ -22,11 +27,11 @@ export function withDraft(reminders: string[], draft: string): string[] {
   return Array.from(new Set([...reminders, at.toISOString()]))
 }
 
-/** An instant on the user's own clock: "2026-12-30 09:00". */
-function onUsersClock(iso: string): string {
-  const d = new Date(iso)
-  const p = (n: number) => String(n).padStart(2, "0")
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+/** An instant on the user's own clock: "Wed, Dec 30, 09:00", and with the year if it is another. */
+function onUsersClock(iso: string, t: Translator): string {
+  const at = new Date(iso)
+  const year = at.getFullYear() === new Date().getFullYear() ? "" : ` ${at.getFullYear()}`
+  return `${t.day(localDayKey(at))}${year}, ${format(at, "HH:mm")}`
 }
 
 /** Add/remove absolute reminder times for a task (shared by the create/edit forms). */
@@ -36,6 +41,7 @@ export default function TaskReminderFields({
   draft,
   onDraftChange,
 }: TaskReminderFieldsProps) {
+  const t = useT()
   const add = () => {
     onChange(withDraft(reminders, draft))
     onDraftChange("")
@@ -44,18 +50,18 @@ export default function TaskReminderFields({
   return (
     <div>
       <label htmlFor="reminder-time" className="block text-sm font-medium text-gray-700 mb-2">
-        Reminders
+        {t("Reminders")}
       </label>
 
       {reminders.length > 0 && (
         <ul className="space-y-1 mb-2">
           {reminders.map((r, i) => (
             <li key={r} className="flex items-center gap-2 text-sm text-gray-700">
-              <span className="flex-1">🔔 {onUsersClock(r)}</span>
+              <span className="flex-1">🔔 {onUsersClock(r, t)}</span>
               <button
                 type="button"
                 onClick={() => onChange(reminders.filter((_, j) => j !== i))}
-                aria-label={`Remove reminder ${onUsersClock(r)}`}
+                aria-label={t("Remove reminder {when}", { when: onUsersClock(r, t) })}
                 className="text-gray-400 hover:text-danger-600 text-xs"
               >
                 ✕
@@ -73,17 +79,17 @@ export default function TaskReminderFields({
           max="9999-12-31T23:59"
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
-          aria-label="Reminder time"
+          aria-label={t("Reminder time")}
           className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700"
         />
         <button
           type="button"
           onClick={add}
           disabled={!draft}
-          aria-label="Add reminder"
+          aria-label={t("Add reminder")}
           className="px-3 py-1.5 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
-          Add
+          {t("Add")}
         </button>
       </div>
     </div>

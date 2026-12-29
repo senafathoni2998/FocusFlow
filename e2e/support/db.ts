@@ -57,6 +57,12 @@ export async function readSeries(title: string) {
   return rows[0] as { status: string; due: string; done: number }
 }
 
+/** The day a task is on, or null. */
+export async function readDue(title: string): Promise<string | null> {
+  const { rows } = await db().query(`SELECT to_char("dueDate", 'YYYY-MM-DD') AS due FROM "Task" WHERE title = $1`, [title])
+  return rows[0].due
+}
+
 /** A reminder that is due now, for a task that is already there. */
 export async function remindNow(title: string) {
   await db().query(
@@ -84,6 +90,21 @@ export async function ageFocusSessions(interval: string) {
   )
 }
 
+/** A task and its steps with every column but `updatedAt`, and all that hangs on them. */
+export async function everythingOf(title: string) {
+  const { rows } = await db().query(
+    `SELECT to_jsonb(t) - 'updatedAt' AS task,
+            (SELECT to_jsonb(r) - 'updatedAt' FROM "RecurrenceRule" r WHERE r.id = t."recurrenceId") AS rule,
+            (SELECT jsonb_agg(to_jsonb(m) - 'updatedAt') FROM "Reminder" m WHERE m."taskId" = t.id) AS reminders,
+            (SELECT jsonb_agg(g."tagId") FROM "TaskTag" g WHERE g."taskId" = t.id) AS tags,
+            (SELECT jsonb_agg(f.id) FROM "FocusSession" f WHERE f."taskId" = t.id) AS sessions
+       FROM "Task" t LEFT JOIN "Task" p ON p.id = t."parentTaskId"
+      WHERE t.title = $1 OR p.title = $1 ORDER BY t."order"`,
+    [title],
+  )
+  return rows
+}
+
 export interface SeedTask {
   title: string
   order: number
@@ -100,6 +121,8 @@ export interface SeedTask {
   estimateMin?: number
   /** The title of a task seeded before it. */
   stepOf?: string
+  /** One finished session of it. */
+  focused?: boolean
 }
 
 /**
@@ -165,11 +188,28 @@ export async function seed(tasks: SeedTask[], also: { habit?: string; savedView?
     if (t.tag) {
       await c.query(`INSERT INTO "TaskTag" ("taskId", "tagId") VALUES ($1, $2)`, [id, await named("Tag", t.tag)])
     }
+    if (t.focused) {
+      await c.query(
+        `INSERT INTO "FocusSession" (id, "userId", "taskId", duration, "startTime", "endTime")
+         VALUES ($1, $2, $3, 1500, now() - interval '1 day', now() - interval '1 day' + interval '25 minutes')`,
+        [`${id}-session`, E2E_USER_ID, id],
+      )
+    }
     if (t.reminder) {
       await c.query(
         `INSERT INTO "Reminder" (id, "userId", "taskId", "triggerAt") VALUES ($1, $2, $3, $4)`,
         [`${id}-reminder`, E2E_USER_ID, id, t.reminder],
       )
     }
+  }
+}
+
+/** Have the database fail on every task, as after half a migration, for as long as `run` takes. */
+export async function withoutTasks(run: () => Promise<void>) {
+  await db().query('ALTER TABLE "Task" RENAME TO "TaskAway"')
+  try {
+    await run()
+  } finally {
+    await db().query('ALTER TABLE "TaskAway" RENAME TO "Task"')
   }
 }

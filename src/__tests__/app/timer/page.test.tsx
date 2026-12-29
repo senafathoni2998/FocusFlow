@@ -26,6 +26,9 @@ jest.mock("@/lib/auth", () => ({
   auth: jest.fn(),
 }))
 
+jest.mock("@/lib/services/profileService", () => ({ getSettings: jest.fn().mockResolvedValue({ focusGoalMin: 120 }) }))
+jest.mock("@/lib/services/sessionService", () => ({ focusToday: jest.fn().mockResolvedValue(50) }))
+
 // Mock PomodoroTimer component
 jest.mock("@/components/timer/PomodoroTimer", () => {
   return function MockPomodoroTimer() {
@@ -102,6 +105,7 @@ describe("Timer Page", () => {
       const { container } = render(await TimerPage())
 
       expect(container.querySelector('[data-testid="pomodoro-timer"]')).toBeInTheDocument()
+      expect(container).toHaveTextContent("50m of 2h focus today")
     })
 
     it("should render main element with correct styling", async () => {

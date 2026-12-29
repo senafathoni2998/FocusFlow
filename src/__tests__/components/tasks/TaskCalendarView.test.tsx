@@ -2,17 +2,6 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Task } from "@/types/task"
 
-jest.mock("@/components/tasks/EditTaskForm", () => {
-  return function MockEdit({ task, onClose }: any) {
-    return (
-      <div data-testid="edit-form">
-        Editing {task.title}
-        <button onClick={onClose}>close</button>
-      </div>
-    )
-  }
-})
-
 import TaskCalendarView from "@/components/tasks/TaskCalendarView"
 
 const NOW = new Date(2026, 6, 15, 12) // Wed 15 Jul 2026 (July: starts Wed, 5 rows)
@@ -116,10 +105,15 @@ describe("TaskCalendarView", () => {
     expect(cells[0].getAttribute("data-date")).toBe("2026-11-01") // no leading previous-month days
   })
 
-  it("opens the edit form when a task chip is clicked", async () => {
-    const tasks = [mk({ id: "a", title: "Meeting", dueDate: new Date(2026, 6, 20) })]
-    render(<TaskCalendarView tasks={tasks} now={NOW} />)
-    await userEvent.click(await screen.findByText("Meeting"))
-    expect(screen.getByTestId("edit-form")).toHaveTextContent("Editing Meeting")
+  it("opens a task from its day, and from all there is on it", async () => {
+    window.history.replaceState(null, "", "/tasks?view=calendar")
+    const day = new Date(2026, 6, 20)
+    render(<TaskCalendarView tasks={["A", "B", "C", "D"].map((t) => mk({ id: t, title: `Task ${t}`, dueDate: day }))} now={NOW} />)
+    await userEvent.click(await screen.findByText("Task A"))
+    expect(window.location.search).toBe("?view=calendar&task=A")
+    await userEvent.click(screen.getByText(/\+1 more/))
+    await userEvent.click(screen.getByText("Task D"))
+    expect(window.location.search).toBe("?view=calendar&task=D")
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 })

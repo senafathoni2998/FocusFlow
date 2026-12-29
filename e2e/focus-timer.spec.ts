@@ -16,7 +16,7 @@ test.afterAll(async () => {
 
 /** Through the menu, as people do: the page changes without being loaded anew. */
 async function open(page: Page, name: "Tasks" | "Goals") {
-  await page.getByRole("button", { name: new RegExp(`${name}$`) }).click()
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name }).click()
   await page.waitForURL(`**/${name.toLowerCase()}`)
 }
 
@@ -65,6 +65,30 @@ test("a session goes on across pages, a reload and a closed lid, and counts once
   await page.goto("/dashboard")
   await expect(page.getByText("Total Focus Time").locator("../..")).toContainText("25m")
   await expect(page.getByText("2 total sessions")).toBeVisible()
+})
+
+test("a session is as long as was set, and counts towards the goal of the day", async ({ page }) => {
+  await seed([])
+  await page.clock.install()
+  await signIn(page)
+  await page.goto("/timer")
+  await page.getByRole("button", { name: "Lengths and goal" }).click()
+  await page.getByLabel("Focus", { exact: true }).fill("2")
+  await page.getByLabel("Focus in a day").fill("4")
+  await expect(page.getByText("0m of 4m focus today, 4m to go")).toBeVisible() // so it is saved
+  await page.getByRole("button", { name: "Start" }).click()
+  await expect(page.getByText(/^01:\d\d$/)).toBeVisible()
+
+  await ageFocusSessions("3 minutes")
+  await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 3 * 60_000)
+  await page.clock.runFor(1000)
+  await expect(page.getByText("2m of 4m focus today, 2m to go")).toBeVisible()
+  expect(await readFocusSessions()).toEqual(["pomodoro completed 2 min"])
+
+  await page.goto("/today")
+  await expect(page.getByText("2m of 4m focus today, 2m to go")).toBeVisible()
+  await page.goto("/settings")
+  await expect(page.getByLabel("Focus", { exact: true })).toHaveValue("2")
 })
 
 test("two tabs show the same session", async ({ page, context }) => {
@@ -122,17 +146,3 @@ for (const [device, viewport] of [["wide screen", { width: 1440, height: 900 }],
     await expect.poll(() => bottomOf(page.getByRole("button", { name: "Open chat assistant" }))).toBeLessThan(top)
   })
 }
-
-test("the task can be read on a computer in dark mode", async ({ page }) => {
-  // The app is light only. Its text went white there, on a list that stayed light.
-  await page.emulateMedia({ colorScheme: "dark" })
-  await seed([])
-  await signIn(page)
-  await page.goto("/timer")
-  const brightness = await page.getByRole("combobox").evaluate((list) => {
-    const sum = (rgb: string) => rgb.match(/\d+/g)!.slice(0, 3).reduce((all, c) => all + Number(c), 0) / 3
-    const { color, backgroundColor } = getComputedStyle(list)
-    return { text: sum(color), behind: sum(backgroundColor) }
-  })
-  expect(brightness.behind - brightness.text).toBeGreaterThan(150)
-})

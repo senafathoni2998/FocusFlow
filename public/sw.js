@@ -19,6 +19,15 @@
 self.addEventListener("install", () => self.skipWaiting())
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()))
 
+// What this file says itself. It has no page to ask, and goes by the language of the browser.
+const INDONESIAN = {
+  Task: "Tugas",
+  "FocusFlow reminder": "Pengingat FocusFlow",
+  "In 10 minutes": "10 menit lagi",
+  "Background reminders are working.": "Pengingat di latar belakang berfungsi.",
+}
+const say = (text) => (/^(id|in)\b/i.test(self.navigator?.language ?? "") && INDONESIAN[text]) || text
+
 self.addEventListener("push", (event) => {
   // A push with no body, or a body that is not the JSON we send, still deserves
   // a notification: on most browsers a push event that shows nothing at all
@@ -31,11 +40,12 @@ self.addEventListener("push", (event) => {
     data = {}
   }
 
-  const title = data.title || "Task"
+  const title = data.type === "test" ? say(data.title || "Task") : data.title || say("Task")
   const taskId = data.taskId || null
+  const reminderId = data.reminderId || null
   // A test push is not a reminder, and heading it "FocusFlow reminder" would
   // teach the user to expect a task that is not there.
-  const heading = data.type === "test" ? "FocusFlow" : "FocusFlow reminder"
+  const heading = data.type === "test" ? "FocusFlow" : say("FocusFlow reminder")
 
   event.waitUntil(
     self.registration.showNotification(heading, {
@@ -50,7 +60,8 @@ self.addEventListener("push", (event) => {
       // leaves one notification rather than a pile.
       tag: taskId ? `task-${taskId}` : undefined,
       renotify: Boolean(taskId),
-      data: { taskId },
+      data: { taskId, reminderId },
+      actions: reminderId ? [{ action: "snooze", title: say("In 10 minutes") }] : [],
       // Not `requireInteraction`: a reminder that will not go away until clicked
       // is an alarm, and nobody asked for an alarm.
     }),
@@ -59,12 +70,10 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()
-  // Lands on the task list, not on the task. The workspace opens a task for
-  // editing from per-view local state and reads no id from the URL, so a
-  // `?task=` here would be a parameter nothing consumes — a deep link that
-  // looks like it works. `taskId` stays in the notification's data so a real
-  // one can be wired later without touching this worker.
-  const url = "/tasks"
+  if (event.action === "snooze") return event.waitUntil(snooze(event.notification))
+  // `?task=` opens it on whatever page there is: see src/lib/openTask.ts.
+  const { taskId } = event.notification.data ?? {}
+  const url = taskId ? `/today?task=${encodeURIComponent(taskId)}` : "/today"
 
   event.waitUntil(
     // Focus an existing tab rather than opening a new one every time. Someone
@@ -81,3 +90,16 @@ self.addEventListener("notificationclick", (event) => {
     }),
   )
 })
+
+/** Have the reminder ring again in ten minutes, without opening anything. */
+async function snooze({ body, data }) {
+  const done = await fetch("/api/reminders/snooze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: data.reminderId, at: new Date(Date.now() + 10 * 60_000).toISOString() }),
+  }).then((res) => res.ok, () => false)
+  // It would never ring, and nobody would know.
+  if (!done) {
+    await self.registration.showNotification("Couldn't put this off", { body, data: { taskId: data.taskId } })
+  }
+}

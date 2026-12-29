@@ -1,6 +1,8 @@
 import { format } from 'date-fns'
 import { habitStatsAt } from '@/lib/habitStats'
 import { getAIClient } from '@/lib/aiProviders'
+import { translator, type Translator } from '@/lib/i18n'
+import { chosenLanguage } from '@/lib/i18n/server'
 import { userClock, type UserClock } from '@/lib/userClock'
 import type { Habit } from '@/types/habit'
 
@@ -32,11 +34,12 @@ export async function generateInsights(
   providerPref?: string | null,
 ) {
   const clock = await userClock()
+  const t = translator(await chosenLanguage())
   const ai = getAIClient(providerPref)
   if (!ai) {
     return {
       error: "AI provider not configured",
-      insights: getDefaultInsights(clock, userSessions, userTasks, userGoals, userHabits)
+      insights: getDefaultInsights(t, clock, userSessions, userTasks, userGoals, userHabits)
     }
   }
 
@@ -51,7 +54,8 @@ export async function generateInsights(
 
     const activeGoals = userGoals.filter((g) => g.status === "active")
 
-    const systemPrompt = `You are a productivity coach. Analyze the user's work patterns across their tasks, goals, and habits, and provide 3-5 specific, actionable recommendations to improve productivity. Keep each recommendation concise (1-2 sentences) and practical.`
+    const systemPrompt = `You are a productivity coach. Analyze the user's work patterns across their tasks, goals, and habits, and provide 3-5 specific, actionable recommendations to improve productivity. Keep each recommendation concise (1-2 sentences) and practical.` +
+      (t.language === "id" ? " Write the recommendations in Indonesian (Bahasa Indonesia)." : "")
 
     const userPrompt = `Based on the following data:
 - Total focus sessions: ${userSessions.length}
@@ -111,18 +115,19 @@ Provide 3-5 specific, actionable recommendations to improve productivity.`
     return {
       insights: bulletPoints.length > 0
         ? bulletPoints
-        : getDefaultInsights(clock, userSessions, userTasks, userGoals, userHabits)
+        : getDefaultInsights(t, clock, userSessions, userTasks, userGoals, userHabits)
     }
   } catch (error) {
     console.error("Groq API error:", error)
     return {
       error: "Failed to generate AI insights",
-      insights: getDefaultInsights(clock, userSessions, userTasks, userGoals, userHabits)
+      insights: getDefaultInsights(t, clock, userSessions, userTasks, userGoals, userHabits)
     }
   }
 }
 
 function getDefaultInsights(
+  t: Translator,
   clock: UserClock,
   userSessions: any[],
   userTasks: any[],
@@ -135,27 +140,27 @@ function getDefaultInsights(
   const pendingTasks = userTasks.filter((t) => t.status !== "completed").length
 
   if (pendingTasks > 10) {
-    insights.push("💡 Consider breaking down large tasks into smaller, manageable chunks to reduce overwhelm.")
+    insights.push(`💡 ${t("Consider breaking down large tasks into smaller, manageable chunks to reduce overwhelm.")}`)
   }
 
   const highPriorityTasks = userTasks.filter((t) => t.priority === "high" && t.status !== "completed")
   if (highPriorityTasks.length > 3) {
-    insights.push("🎯 Focus on completing high-priority tasks first. Consider using the Eisenhower Matrix.")
+    insights.push(`🎯 ${t("Focus on completing high-priority tasks first. Consider using the Eisenhower Matrix.")}`)
   }
 
   const completedSessions = userSessions.filter((s) => s.status === "completed")
   if (completedSessions.length > 0) {
-    insights.push("✅ Great job staying consistent! Try to maintain your current work schedule.")
+    insights.push(`✅ ${t("Great job staying consistent! Try to maintain your current work schedule.")}`)
   } else {
-    insights.push("🚀 Start with short 25-minute Pomodoro sessions to build momentum.")
+    insights.push(`🚀 ${t("Start with short 25-minute Pomodoro sessions to build momentum.")}`)
   }
 
   // Goal-derived nudges.
   const overdueGoals = overdueGoalCount(userGoals, clock.now)
   if (overdueGoals > 0) {
-    insights.push(`⏰ You have ${overdueGoals} goal${overdueGoals > 1 ? "s" : ""} past their target date — review and reschedule or push them forward.`)
+    insights.push(`⏰ ${t.count(overdueGoals, "You have 1 goal past their target date — review and reschedule or push them forward.", "You have {n} goals past their target date — review and reschedule or push them forward.")}`)
   } else if (userGoals.some((g) => g.status === "active")) {
-    insights.push("🎯 Break each active goal into concrete next-step tasks to keep momentum going.")
+    insights.push(`🎯 ${t("Break each active goal into concrete next-step tasks to keep momentum going.")}`)
   }
 
   // Habit-derived nudges: celebrate a streak, or flag habits still open today.
@@ -172,17 +177,17 @@ function getDefaultInsights(
   }
   const pendingHabitsToday = habitStats.filter((s) => !s.todayDone).length
   if (bestStreak >= 3) {
-    insights.push(`🔥 You're on a ${bestStreak}-${bestStreakUnit} habit streak — keep it alive today!`)
+    insights.push(`🔥 ${t(bestStreakUnit === "week" ? "You're on a {n}-week habit streak — keep it alive today!" : "You're on a {n}-day habit streak — keep it alive today!", { n: bestStreak })}`)
   } else if (pendingHabitsToday > 0) {
-    insights.push(`📅 ${pendingHabitsToday} habit${pendingHabitsToday > 1 ? "s" : ""} still need a check-in today.`)
+    insights.push(`📅 ${t.count(pendingHabitsToday, "1 habit still need a check-in today.", "{n} habits still need a check-in today.")}`)
   }
 
   if (userTasks.length === 0) {
-    insights.push("📝 Create your first task to get started with tracking your productivity!")
+    insights.push(`📝 ${t("Create your first task to get started with tracking your productivity!")}`)
   }
 
   if (insights.length === 0) {
-    insights.push("💪 Keep up the good work! Regular task management helps maintain productivity.")
+    insights.push(`💪 ${t("Keep up the good work! Regular task management helps maintain productivity.")}`)
   }
 
   return insights.slice(0, 5)

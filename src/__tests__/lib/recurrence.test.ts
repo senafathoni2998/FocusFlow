@@ -1,28 +1,38 @@
-import { computeNextOccurrence, isRecurrenceFreq, shiftedReminders } from "@/lib/recurrence"
+import {
+  computeNextOccurrence,
+  firstDayOf,
+  isRecurrenceFreq,
+  laterOccurrences,
+  MOST_TIMES,
+  recurrenceLabel,
+  repeatOf,
+  shiftedReminders,
+} from "@/lib/recurrence"
 
 const D = (y: number, m: number, d: number) => new Date(y, m, d)
+const nextDate = (...asked: Parameters<typeof computeNextOccurrence>) => computeNextOccurrence(...asked)?.date ?? null
 
 describe("computeNextOccurrence", () => {
   it("daily adds interval days", () => {
-    expect(computeNextOccurrence({ freq: "daily", interval: 1 }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
-    expect(computeNextOccurrence({ freq: "daily", interval: 3 }, D(2026, 6, 15))).toEqual(D(2026, 6, 18))
+    expect(nextDate({ freq: "daily", interval: 1 }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
+    expect(nextDate({ freq: "daily", interval: 3 }, D(2026, 6, 15))).toEqual(D(2026, 6, 18))
   })
 
   it("weekly adds interval weeks when no byWeekday", () => {
-    expect(computeNextOccurrence({ freq: "weekly", interval: 1 }, D(2026, 6, 15))).toEqual(D(2026, 6, 22))
+    expect(nextDate({ freq: "weekly", interval: 1 }, D(2026, 6, 15))).toEqual(D(2026, 6, 22))
   })
 
   it("weekly with byWeekday finds the next matching weekday", () => {
     // Jul 15 2026 is a Wednesday; next Monday (1) is Jul 20.
-    expect(computeNextOccurrence({ freq: "weekly", byWeekday: [1] }, D(2026, 6, 15))).toEqual(D(2026, 6, 20))
+    expect(nextDate({ freq: "weekly", byWeekday: [1] }, D(2026, 6, 15))).toEqual(D(2026, 6, 20))
   })
 
   it("monthly adds interval months", () => {
-    expect(computeNextOccurrence({ freq: "monthly", interval: 1 }, D(2026, 6, 15))).toEqual(D(2026, 7, 15))
+    expect(nextDate({ freq: "monthly", interval: 1 }, D(2026, 6, 15))).toEqual(D(2026, 7, 15))
   })
 
   it("yearly adds interval years", () => {
-    expect(computeNextOccurrence({ freq: "yearly", interval: 1 }, D(2026, 6, 15))).toEqual(D(2027, 6, 15))
+    expect(nextDate({ freq: "yearly", interval: 1 }, D(2026, 6, 15))).toEqual(D(2027, 6, 15))
   })
 
   it("monthly-on-the-31st does not drift: clamps in short months but recovers", () => {
@@ -35,11 +45,11 @@ describe("computeNextOccurrence", () => {
       completedCount,
     })
     // completing the Jan 31 occurrence (n=1) -> Feb 28 (clamped)
-    expect(computeNextOccurrence(rule(0), D(2026, 0, 31))).toEqual(D(2026, 1, 28))
+    expect(nextDate(rule(0), D(2026, 0, 31))).toEqual(D(2026, 1, 28))
     // completing the Feb 28 occurrence (n=2) -> Mar 31 (RECOVERS, not Mar 28)
-    expect(computeNextOccurrence(rule(1), D(2026, 1, 28))).toEqual(D(2026, 2, 31))
+    expect(nextDate(rule(1), D(2026, 1, 28))).toEqual(D(2026, 2, 31))
     // (n=3) -> Apr 30 (clamped again)
-    expect(computeNextOccurrence(rule(2), D(2026, 2, 31))).toEqual(D(2026, 3, 30))
+    expect(nextDate(rule(2), D(2026, 2, 31))).toEqual(D(2026, 3, 30))
   })
 
   it("yearly-on-Feb-29 recovers on the next leap year", () => {
@@ -50,39 +60,183 @@ describe("computeNextOccurrence", () => {
       anchorDate: D(2024, 1, 29), // leap day
       completedCount,
     })
-    expect(computeNextOccurrence(rule(0), D(2024, 1, 29))).toEqual(D(2025, 1, 28)) // clamp
-    expect(computeNextOccurrence(rule(3), D(2027, 1, 28))).toEqual(D(2028, 1, 29)) // recover (2028 leap)
+    expect(nextDate(rule(0), D(2024, 1, 29))).toEqual(D(2025, 1, 28)) // clamp
+    expect(nextDate(rule(3), D(2027, 1, 28))).toEqual(D(2028, 1, 29)) // recover (2028 leap)
   })
 
   it("ignores the anchor in completion mode (rolls from the completion date)", () => {
-    const next = computeNextOccurrence(
+    const next = nextDate(
       { freq: "monthly", interval: 1, anchorMode: "completion", anchorDate: D(2026, 0, 31), completedCount: 5 },
       D(2026, 2, 10), // completed on Mar 10
     )
     expect(next).toEqual(D(2026, 3, 10)) // Apr 10, from the completion date
   })
 
+  describe("of a task that was put on another day for once, stays with the series", () => {
+    // The fourth Monday since December 7th, and the second 25th since November.
+    const mondays = { freq: "weekly", interval: 1, anchorDate: D(2026, 11, 7), completedCount: 3 }
+    const the25th = { freq: "monthly", interval: 1, anchorDate: D(2026, 10, 25), completedCount: 1 }
+    const every2nd = { ...mondays, interval: 2, completedCount: 1 } // December 21st
+
+    it.each([
+      ["a Monday where it was", mondays, D(2026, 11, 28), D(2027, 0, 4)],
+      ["a Monday done on Wednesday", mondays, D(2026, 11, 30), D(2027, 0, 4)],
+      ["a Monday done the Saturday before", mondays, D(2026, 11, 26), D(2027, 0, 4)],
+      ["a Monday done after the next one", mondays, D(2027, 0, 5), D(2027, 0, 11)],
+      ["a Monday done on the next one", mondays, D(2027, 0, 4), D(2027, 0, 11)],
+      ["every second Monday done on Tuesday", every2nd, D(2026, 11, 22), D(2027, 0, 4)],
+      ["the 25th done on the 28th", the25th, D(2026, 11, 28), D(2027, 0, 25)],
+      ["the 25th done on the 20th", the25th, D(2026, 11, 20), D(2027, 0, 25)],
+      ["the 25th done a month late", the25th, D(2027, 0, 27), D(2027, 1, 25)],
+      // Yesterday's is not to be caught up on when it was put on today.
+      ["a daily one", { ...mondays, freq: "daily" }, D(2026, 11, 28), D(2026, 11, 29)],
+    ])("%s", (_, rule, from, next) => {
+      expect(nextDate(rule, from)).toEqual(next)
+    })
+  })
+
+  describe("on days of the week", () => {
+    const TUE_THU = { freq: "weekly", byWeekday: [4, 2], anchorDate: D(2026, 11, 29) } // a Tuesday
+    const everyOther = { ...TUE_THU, interval: 2 }
+
+    it.each([
+      ["the next one of the same week", TUE_THU, D(2026, 11, 29), D(2026, 11, 31)],
+      ["then the first of the next", TUE_THU, D(2026, 11, 31), D(2027, 0, 5)],
+      ["after one that was put off, too", TUE_THU, D(2026, 11, 30), D(2026, 11, 31)],
+      ["every other week: both days of the same one", everyOther, D(2026, 11, 29), D(2026, 11, 31)],
+      ["and none of the week after it", everyOther, D(2026, 11, 31), D(2027, 0, 12)],
+      ["also when it was put off into that week", everyOther, D(2027, 0, 6), D(2027, 0, 12)],
+      ["Sunday is the first day of a week", { ...everyOther, byWeekday: [0, 2] }, D(2026, 11, 29), D(2027, 0, 10)],
+      ["without a first date, from the last", { ...everyOther, anchorDate: null }, D(2026, 11, 31), D(2027, 0, 12)],
+    ])("%s", (_, rule, from, next) => expect(nextDate(rule, from)).toEqual(next))
+  })
+
+  describe("every few days", () => {
+    const third = { freq: "daily", interval: 3, anchorDate: D(2026, 11, 1), completedCount: 2 } // the 7th
+    it("stays with the series after one that was put off", () => {
+      expect(nextDate(third, D(2026, 11, 7))).toEqual(D(2026, 11, 10))
+      expect(nextDate(third, D(2026, 11, 8))).toEqual(D(2026, 11, 10))
+    })
+  })
+
+  describe("of a daily one that is late", () => {
+    const daily = { freq: "daily", anchorDate: D(2026, 11, 1), completedCount: 19 }
+    const TODAY = D(2026, 11, 28)
+
+    it("is after today: the days that were missed are over", () => {
+      expect(computeNextOccurrence(daily, D(2026, 11, 20), TODAY)).toEqual({ date: D(2026, 11, 29), number: 20 })
+      expect(nextDate({ ...daily, interval: 3, completedCount: 6 }, D(2026, 11, 19), TODAY)).toEqual(D(2026, 11, 31))
+    })
+    it("is the day after its own when it was done before its time", () => {
+      expect(nextDate(daily, D(2026, 11, 30), TODAY)).toEqual(D(2026, 11, 31))
+    })
+    it("does not go for the others: a rent that was missed is still to be paid", () => {
+      expect(nextDate({ freq: "monthly", anchorDate: D(2026, 9, 1) }, D(2026, 9, 1), TODAY)).toEqual(D(2026, 10, 1))
+    })
+  })
+
   it("falls back to from-based rolls when no anchor is stored (legacy rules)", () => {
-    expect(computeNextOccurrence({ freq: "monthly", interval: 1 }, D(2026, 0, 31))).toEqual(D(2026, 1, 28))
+    expect(nextDate({ freq: "monthly", interval: 1 }, D(2026, 0, 31))).toEqual(D(2026, 1, 28))
   })
 
   it("defaults interval to 1 when missing/invalid", () => {
-    expect(computeNextOccurrence({ freq: "daily" }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
-    expect(computeNextOccurrence({ freq: "daily", interval: 0 }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
+    expect(nextDate({ freq: "daily" }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
+    expect(nextDate({ freq: "daily", interval: 0 }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
   })
 
   it("returns null past 'until'", () => {
-    expect(computeNextOccurrence({ freq: "daily", until: D(2026, 6, 15) }, D(2026, 6, 15))).toBeNull()
-    expect(computeNextOccurrence({ freq: "daily", until: D(2026, 6, 20) }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
+    expect(nextDate({ freq: "daily", until: D(2026, 6, 15) }, D(2026, 6, 15))).toBeNull()
+    expect(nextDate({ freq: "daily", until: D(2026, 6, 20) }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
   })
 
   it("returns null when the count limit is reached", () => {
-    expect(computeNextOccurrence({ freq: "daily", count: 3, completedCount: 2 }, D(2026, 6, 15))).toBeNull()
-    expect(computeNextOccurrence({ freq: "daily", count: 3, completedCount: 1 }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
+    expect(nextDate({ freq: "daily", count: 3, completedCount: 2 }, D(2026, 6, 15))).toBeNull()
+    expect(nextDate({ freq: "daily", count: 3, completedCount: 1 }, D(2026, 6, 15))).toEqual(D(2026, 6, 16))
   })
 
   it("unknown freq returns null", () => {
-    expect(computeNextOccurrence({ freq: "bogus" }, D(2026, 6, 15))).toBeNull()
+    expect(nextDate({ freq: "bogus" }, D(2026, 6, 15))).toBeNull()
+  })
+})
+
+it("keeps to its weeks when it was moved to before the first of them", () => {
+  const rule = { freq: "weekly", interval: 2, byWeekday: [2], anchorDate: D(2026, 11, 29) }
+  expect(nextDate(rule, D(2026, 11, 21))).toEqual(D(2026, 11, 29))
+  expect(nextDate(rule, D(2026, 11, 14))).toEqual(D(2026, 11, 15)) // counted backwards
+})
+
+describe("a date that is centuries away", () => {
+  it.each([
+    ["daily", 2, new Date(9999, 0, 2)],
+    ["weekly", 1, new Date(9999, 0, 4)],
+    ["monthly", 1, new Date(9999, 1, 1)],
+    ["yearly", 1, new Date(10000, 0, 1)],
+  ])("takes no longer than tomorrow: %s", (freq, interval, next) => {
+    // Everybody else waits while one request counts through the days.
+    const rule = { freq, interval, anchorDate: new Date(1900, 0, 1), completedCount: 0 }
+    const from = performance.now()
+    expect(computeNextOccurrence(rule, new Date(9999, 0, 1))).toMatchObject({ date: next })
+    expect(performance.now() - from).toBeLessThan(300)
+  })
+
+  it("is not followed through every day until now", () => {
+    const rule = { freq: "daily", interval: 1, anchorDate: null }
+    expect(laterOccurrences(rule, new Date(100, 0, 1), new Date(2027, 0, 1))).toHaveLength(MOST_TIMES)
+  })
+})
+
+describe("laterOccurrences", () => {
+  const days = (rule: object, from: Date, until: Date) =>
+    laterOccurrences({ freq: "weekly", ...rule }, from, until).map((d) => `${d.getMonth() + 1}/${d.getDate()}`)
+  const [mon, end] = [new Date(2026, 11, 28), new Date(2027, 0, 25)]
+
+  it("has every date after this one, the last day included", () => {
+    expect(days({ anchorDate: mon }, mon, end)).toEqual(["1/4", "1/11", "1/18", "1/25"])
+    expect(days({ freq: "daily" }, mon, new Date(2026, 11, 31))).toEqual(["12/29", "12/30", "12/31"])
+  })
+
+  it("goes on with the series after one that was put off", () => {
+    expect(days({ anchorDate: mon }, new Date(2026, 11, 30), end)).toEqual(["1/4", "1/11", "1/18", "1/25"])
+  })
+
+  it("ends with the series", () => {
+    expect(days({ anchorDate: mon, count: 3 }, mon, end)).toEqual(["1/4", "1/11"])
+    expect(days({ anchorDate: mon, until: new Date(2027, 0, 11) }, mon, end)).toEqual(["1/4", "1/11"])
+    expect(days({ freq: "nonsense" }, mon, end)).toEqual([])
+  })
+})
+
+describe("recurrenceLabel", () => {
+  it.each([
+    [{ freq: "daily" }, "Daily"],
+    [{ freq: "weekly", interval: 1, byWeekday: [] }, "Weekly"],
+    [{ freq: "weekly", interval: 2 }, "Every 2 weeks"],
+    [{ freq: "monthly", interval: 3 }, "Every 3 months"],
+    [{ freq: "weekly", byWeekday: [4, 2] }, "Tue, Thu"],
+    [{ freq: "weekly", byWeekday: [5, 1, 2, 3, 4] }, "Weekdays"],
+    [{ freq: "weekly", interval: 2, byWeekday: [1] }, "Every 2 weeks: Mon"],
+    [{ freq: "nonsense" }, "Repeats"],
+  ])("%j", (rule, label) => expect(recurrenceLabel(rule)).toBe(label))
+})
+
+describe("firstDayOf", () => {
+  it("is the day itself if it is one of them, or the next that is", () => {
+    expect(firstDayOf([2, 4], "2026-12-29")).toBe("2026-12-29")
+    expect(firstDayOf([2, 4], "2026-12-28")).toBe("2026-12-29")
+    expect(firstDayOf([1], "2026-12-29")).toBe("2027-01-04")
+    expect(firstDayOf([], "2026-12-28")).toBe("2026-12-28")
+  })
+})
+
+describe("repeatOf", () => {
+  it("is what can be set about a rule, with how many more times it comes", () => {
+    expect(repeatOf({ freq: "weekly", interval: 2, byWeekday: [2], until: "2027-03-01T00:00", count: 10, completedCount: 4 })).toEqual({
+      freq: "weekly", interval: 2, byWeekday: [2], anchorMode: "due", until: "2027-03-01", times: 6,
+    })
+    expect(repeatOf({ freq: "daily" })).toEqual({
+      freq: "daily", interval: 1, byWeekday: [], anchorMode: "due", until: null, times: null,
+    })
+    expect(repeatOf(null)).toBeNull()
   })
 })
 
@@ -96,6 +250,13 @@ describe("isRecurrenceFreq", () => {
 })
 
 describe("shiftedReminders", () => {
+  it("goes by when a reminder was to ring before it was put off", () => {
+    const at = (day: number, hour: number, minute = 0) => new Date(2026, 6, day, hour, minute)
+    expect(shiftedReminders([{ id: "r", triggerAt: at(15, 9, 10), snoozedFrom: at(15, 9) }], D(2026, 6, 15), D(2026, 6, 16))).toEqual([
+      { id: "r", triggerAt: at(16, 9) },
+    ])
+  })
+
   it("moves each reminder by the same delta the task's date moved", () => {
     // Due 15 Jun, reminder 20 minutes before it. Rolling to 16 Jun must keep the
     // reminder 20 minutes before the NEW due date, not leave it on the 15th.

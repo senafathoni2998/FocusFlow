@@ -1,189 +1,172 @@
 "use client"
 
+import { useEffect, useState, type ReactNode } from "react"
+import Link, { useLinkStatus } from "next/link"
 import { usePathname } from "next/navigation"
-import { useState, useEffect, useRef, startTransition, useCallback } from "react"
-import { signOut, useSession } from "next-auth/react"
+import { signOut } from "next-auth/react"
+import { openSearch } from "@/components/search/CommandPalette"
+import Mark from "@/components/ui/Mark"
 import { UNREACHABLE } from "@/lib/answered"
-import { useRouter } from "next/navigation"
+import { HOME } from "@/lib/home"
+import { useT } from "@/lib/i18n/client"
 
+const PAGES: { href: string; label: string; icon: ReactNode }[] = [
+  {
+    href: HOME,
+    label: "Today",
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18" />
+      </>
+    ),
+  },
+  {
+    href: "/upcoming",
+    label: "Upcoming",
+    icon: (
+      <>
+        <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" />
+        <path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4" />
+      </>
+    ),
+  },
+  { href: "/tasks", label: "Tasks", icon: <path d="M9 6.5h11M9 12h11M9 17.5h11M4.6 6.5h.01M4.6 12h.01M4.6 17.5h.01" /> },
+  {
+    href: "/habits",
+    label: "Habits",
+    icon: (
+      <path d="M4.5 11.5A7.6 7.6 0 0 1 18 7.2l2 1.9M20 4.8v4.3h-4.3M19.5 12.5A7.6 7.6 0 0 1 6 16.8l-2-1.9M4 19.2v-4.3h4.3" />
+    ),
+  },
+  { href: "/goals", label: "Goals", icon: <path d="M6 21V4.5M6 5.5c4-2.4 7.5 2 12.5 0v8.5c-5 2-8.5-2.4-12.5 0" /> },
+  {
+    href: "/timer",
+    label: "Timer",
+    icon: (
+      <>
+        <circle cx="12" cy="13.5" r="7" />
+        <path d="M12 9.5v4l2.5 2M9.5 3.5h5" />
+      </>
+    ),
+  },
+  { href: "/dashboard", label: "Dashboard", icon: <path d="M5.5 20v-8.5M12 20V4.5M18.5 20v-5.5" /> },
+  {
+    href: "/settings",
+    label: "Settings",
+    icon: (
+      <>
+        <path d="M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20" />
+        <circle cx="15" cy="7.5" r="2.3" />
+        <circle cx="9" cy="16.5" r="2.3" />
+      </>
+    ),
+  },
+]
+
+const Icon = ({ children }: { children: ReactNode }) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    className="h-6 w-6 flex-none"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    {children}
+  </svg>
+)
+
+/** A page can take a moment to come. This says that it is on its way, and gets in nobody's. */
+function OnItsWay() {
+  const { pending } = useLinkStatus()
+  return pending ? (
+    <span aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-1 bg-primary-600 animate-pulse" />
+  ) : null
+}
+
+const ITEM =
+  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-gray-700 hover:bg-gray-100 lg:flex-col lg:gap-1 lg:px-1 lg:py-1.5 lg:text-xs"
+const BUTTON = "rounded-lg p-2 text-gray-700 hover:bg-gray-100 lg:hidden"
+
+/** The pages of the app: at the side where there is room, and behind a button on a phone. */
 export default function Navigation() {
+  const t = useT()
   const pathname = usePathname()
-  const router = useRouter()
-  const { data: session, status } = useSession()
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [mounted, setMounted] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [previousPathname, setPreviousPathname] = useState("")
-  const loadingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  // Detect navigation changes
-  useEffect(() => {
-    if (previousPathname && previousPathname !== pathname) {
-      setIsLoading(false)
-    }
-    setPreviousPathname(pathname)
-  }, [pathname, previousPathname])
-
-  // Custom navigation handler with loading state
-  const navigate = useCallback((href: string) => {
-    // Navigating to the route you are already on never changes `pathname`, so the
-    // effect above — the only fast dismissal path — never fires and the full-screen
-    // overlay swallowed every click for the whole 5s fallback. Clicking "Tasks"
-    // while on /tasks, or the logo while on /dashboard, hit this every time.
-    if (href === pathname) return
-
-    setIsLoading(true)
-    startTransition(() => {
-      router.push(href)
-    })
-    // Hide loading after a timeout (fallback). Cleared on unmount and superseded
-    // by any later navigation so overlapping clicks can't strand the overlay.
-    if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current)
-    loadingTimerRef.current = setTimeout(() => setIsLoading(false), 1500)
-  }, [router, pathname])
-
-  useEffect(() => {
-    return () => {
-      if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current)
-    }
-  }, [])
-
-  // Prevent hydration mismatch
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  // Don't render anything until mounted
-  if (!mounted || status === "loading") {
-    return null
-  }
-
-  // Don't render if not authenticated
-  if (status !== "authenticated" || !session?.user) {
-    return null
-  }
-
-  const navLinks = [
-    { href: "/dashboard", label: "Dashboard", icon: "📊" },
-    { href: "/tasks", label: "Tasks", icon: "📋" },
-    { href: "/habits", label: "Habits", icon: "🔁" },
-    { href: "/goals", label: "Goals", icon: "🎯" },
-    { href: "/timer", label: "Timer", icon: "⏱️" },
-    { href: "/settings", label: "Settings", icon: "⚙️" }
-  ]
-
-  const isActive = (href: string) => pathname === href
-
-  const handleSignOut = () =>
-    signOut({ callbackUrl: "/auth/signin" }).catch(() => alert(UNREACHABLE))
+  const [open, setOpen] = useState(false)
+  // Not before the next page is there: until then the menu shows that it is on its way.
+  useEffect(() => setOpen(false), [pathname])
 
   return (
-    <nav className="bg-white border-b border-gray-200 sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          {/* Logo */}
-          <div className="flex items-center">
-            <button onClick={() => navigate("/dashboard")} className="flex items-center gap-2">
-              <span className="text-2xl">🎯</span>
-              <span className="text-xl font-bold text-primary-600">FocusFlow</span>
-            </button>
-          </div>
-
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center space-x-1">
-            {navLinks.map((link) => (
-              <button
-                key={link.href}
-                onClick={() => navigate(link.href)}
-                className={`px-4 py-2 rounded-lg transition flex items-center gap-2 ${
-                  isActive(link.href)
-                    ? "bg-primary-50 text-primary-700 font-medium"
-                    : "text-gray-700 hover:bg-gray-100"
-                }`}
-              >
-                <span>{link.icon}</span>
-                <span>{link.label}</span>
-              </button>
-            ))}
-
-            <div className="ml-4 pl-4 border-l border-gray-200">
-              <button
-                onClick={handleSignOut}
-                className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition"
-              >
-                Sign Out
-              </button>
-            </div>
-          </div>
-
-          {/* Mobile menu button */}
-          <div className="md:hidden flex items-center">
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="text-gray-700 hover:bg-gray-100 p-2 rounded-lg"
-            >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                {mobileMenuOpen ? (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                ) : (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                )}
-              </svg>
-            </button>
-          </div>
-        </div>
+    // The id makes room: see --menu in globals.css.
+    <header
+      id="menu"
+      className="sticky top-0 z-40 border-b border-gray-200 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-[var(--menu)] lg:flex-col lg:border-b-0 lg:border-r"
+    >
+      <div className="flex h-14 items-center gap-1 px-3 lg:h-auto lg:justify-center lg:px-0 lg:py-3">
+        <Link href={HOME} prefetch={false} aria-label="FocusFlow" className="flex items-center gap-2.5 rounded-lg p-1 font-bold text-gray-900">
+          <Mark className="h-8 w-8 lg:h-9 lg:w-9" />
+          <span className="text-lg lg:hidden">FocusFlow</span>
+        </Link>
+        <span className="flex-1 lg:hidden" />
+        <button type="button" onClick={openSearch} aria-label={t("Search")} className={BUTTON}>
+          <Icon>{SEARCH}</Icon>
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-label={t("Menu")}
+          aria-expanded={open}
+          className={BUTTON}
+        >
+          <Icon>{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 6.5h16M4 12h16M4 17.5h16" />}</Icon>
+        </button>
       </div>
 
-      {/* Mobile menu */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-gray-200 bg-white">
-          <div className="px-4 py-3 space-y-1">
-            {navLinks.map((link) => (
-              <button
-                key={link.href}
-                onClick={() => {
-                  navigate(link.href)
-                  setMobileMenuOpen(false)
-                }}
-                className={`w-full text-left px-4 py-2 rounded-lg transition flex items-center gap-2 ${
-                  isActive(link.href)
-                    ? "bg-primary-50 text-primary-700 font-medium"
-                    : "text-gray-700 hover:bg-gray-100"
-                }`}
-              >
-                <span>{link.icon}</span>
-                <span>{link.label}</span>
-              </button>
-            ))}
-            <div className="pt-2 border-t border-gray-200">
-              <button
-                onClick={() => {
-                  handleSignOut()
-                  setMobileMenuOpen(false)
-                }}
-                className="w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition"
-              >
-                Sign Out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Loading Overlay */}
-      {isLoading && (
-        <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin"></div>
-            <p className="text-gray-600 font-medium">Loading...</p>
-          </div>
-        </div>
-      )}
-    </nav>
+      <nav
+        aria-label={t("Pages")}
+        className={`${open ? "flex" : "hidden"} flex-col gap-0.5 border-t border-gray-200 p-3 lg:flex lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:border-t-0 lg:px-1.5 lg:pb-3 lg:pt-0`}
+      >
+        <button type="button" onClick={openSearch} title="Ctrl K" className={`${ITEM} hidden lg:flex`}>
+          <Icon>{SEARCH}</Icon>
+          {t("Search")}
+        </button>
+        {PAGES.map(({ href, label, icon }) => (
+          <Link
+            key={href}
+            href={href}
+            prefetch={false} // or every page that is opened asks the server for all the others
+            aria-current={pathname === href ? "page" : undefined}
+            onClick={() => pathname === href && setOpen(false)}
+            className={`${ITEM} ${href === "/settings" ? "lg:mt-auto" : ""} ${
+              pathname === href ? "bg-primary-100 font-medium text-primary-700 hover:bg-primary-100" : ""
+            }`}
+          >
+            <Icon>{icon}</Icon>
+            {t(label)}
+            <OnItsWay />
+          </Link>
+        ))}
+        <button
+          type="button"
+          onClick={() => signOut({ callbackUrl: "/auth/signin" }).catch(() => alert(t(UNREACHABLE)))}
+          className={ITEM}
+        >
+          <Icon>
+            <path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10M15.5 8l4 4-4 4M19 12H9.5" />
+          </Icon>
+          {t("Sign Out")}
+        </button>
+      </nav>
+    </header>
   )
 }
+
+const SEARCH = (
+  <>
+    <circle cx="11" cy="11" r="6.2" />
+    <path d="M15.7 15.7L20 20" />
+  </>
+)

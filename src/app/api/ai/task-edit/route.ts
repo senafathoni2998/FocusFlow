@@ -5,7 +5,7 @@ import { getUserAIProviderPref } from "@/app/actions/settings"
 import { getAIClient } from "@/lib/aiProviders"
 import { userClock } from "@/lib/userClock"
 import { TASK_PRIORITIES } from "@/lib/taskConstants"
-import { isRecurrenceFreq } from "@/lib/recurrence"
+import { isRecurrenceFreq, recurrenceLabel, repeatOf, simply, WEEKDAYS } from "@/lib/recurrence"
 import OpenAI from "openai"
 
 // Format a Date as YYYY-MM-DD in the server's local time — the same basis the
@@ -33,7 +33,7 @@ function isValidYmd(s: string): boolean {
 // cost through the shared provider key.
 const MAX_INSTRUCTION_LEN = 2000
 
-// A single tool the model must call. It mirrors the fields EditTaskForm can edit,
+// A single tool the model must call. It mirrors the fields TaskDetails can edit,
 // and — like the chat assistant's updateTask — it is a PARTIAL edit: the model
 // includes only the fields the user asked to change. We do NOT apply these to the
 // database; the endpoint returns them for the edit form to pre-fill and the user
@@ -85,6 +85,17 @@ const editTool: OpenAI.Chat.Completions.ChatCompletionTool = {
           type: "string",
           enum: ["daily", "weekly", "monthly", "yearly", "none"],
           description: "Repeat frequency, or 'none' to stop repeating.",
+        },
+        repeatEvery: {
+          type: "integer",
+          minimum: 1,
+          maximum: 99,
+          description: "Every how many of those, e.g. 2 with recurrence 'weekly' for every other week.",
+        },
+        repeatOn: {
+          type: "array",
+          items: { type: "string", enum: WEEKDAYS },
+          description: "With recurrence 'weekly': the COMPLETE set of days it repeats on, if they are named.",
         },
       },
     },
@@ -178,7 +189,7 @@ CURRENT TASK:
 - List: ${lists.find((l) => l.id === task.listId)?.name ?? "Inbox"}
 - Goal: ${goals.find((g) => g.id === task.goalId)?.title ?? "(none)"}
 - Tags: ${currentTags.length ? currentTags.join(", ") : "(none)"}
-- Repeat: ${task.recurrence?.freq ?? "(does not repeat)"}
+- Repeat: ${task.recurrence ? recurrenceLabel(task.recurrence) : "(does not repeat)"}
 
 AVAILABLE LISTS: ${lists.length ? lists.map((l) => l.name).join(", ") : "(none — only Inbox)"}
 AVAILABLE GOALS: ${goals.length ? goals.map((g) => g.title).join(", ") : "(none)"}
@@ -214,7 +225,7 @@ If the instruction changes tags, return the COMPLETE resulting tag list (keep th
 
     // Whitelist + validate every field. Anything invalid is SKIPPED (not guessed),
     // so a bad suggestion can never silently corrupt a field. The returned shape
-    // matches EditTaskForm's own field state so the client can apply it directly.
+    // matches TaskDetails's own field state so the client can apply it directly.
     const changes: Record<string, unknown> = {}
 
     if (typeof args.title === "string" && args.title.trim()) {
@@ -275,10 +286,21 @@ If the instruction changes tags, return the COMPLETE resulting tag list (keep th
       )
     }
 
-    if (typeof args.recurrence === "string") {
-      const v = args.recurrence.trim().toLowerCase()
-      if (v === "none" || v === "") changes.recurrence = null
-      else if (isRecurrenceFreq(v)) changes.recurrence = v
+    const often = typeof args.recurrence === "string" ? args.recurrence.trim().toLowerCase() : undefined
+    if (often === "none" || often === "") changes.recurrence = null
+    else if (isRecurrenceFreq(often) || args.repeatEvery || args.repeatOn) {
+      // On top of the rule that there is: it was not asked about the rest of it.
+      const now = repeatOf(task.recurrence)
+      const freq = isRecurrenceFreq(often) ? often : now?.freq ?? "weekly"
+      const same = now?.freq === freq ? now : { ...simply(freq), until: now?.until ?? null, times: now?.times ?? null }
+      const days = Array.isArray(args.repeatOn)
+        ? WEEKDAYS.flatMap((name, day) => (args.repeatOn.includes(name) ? [day] : []))
+        : []
+      changes.recurrence = {
+        ...same,
+        interval: Number.isInteger(args.repeatEvery) && args.repeatEvery > 0 ? Math.min(99, args.repeatEvery) : same.interval,
+        byWeekday: freq === "weekly" && days.length ? days : same.byWeekday,
+      }
     }
 
     return NextResponse.json({ changes })

@@ -62,6 +62,17 @@ describe("tagService.updateTag", () => {
     })
   })
 
+  it("tells the phones about the tasks that have it: they send the names back, and would make the old one anew", async () => {
+    prisma.tag.findFirst.mockResolvedValue({ id: "g1", name: "work" })
+    prisma.tag.update.mockResolvedValue({ id: "g1" })
+    await updateTag("u1", "g1", { color: "red" })
+    expect(prisma.task.updateMany).not.toHaveBeenCalled()
+    await updateTag("u1", "g1", { name: "office" })
+    expect(prisma.task.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", tags: { some: { tagId: "g1" } } }, data: { updatedAt: expect.any(Date) },
+    })
+  })
+
   it("strips commas from the name — they are the wire delimiter, not part of a tag", async () => {
     prisma.tag.findFirst.mockResolvedValue({ id: "g1" })
     prisma.tag.update.mockResolvedValue({ id: "g1", name: "deep work" })

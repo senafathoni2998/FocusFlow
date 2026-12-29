@@ -127,27 +127,13 @@ describe("TaskBoard (controlled)", () => {
       expect(screen.getAllByText("1")).toHaveLength(3)
     })
 
-    it("omits tasks whose status is outside the three columns", () => {
-      render(
-        <TaskBoard
-          tasks={[{ id: "w", title: "Wont", status: "wont-do", priority: "none", order: 0 } as any]}
-          onReorder={jest.fn()}
-        />
-      )
-      expect(screen.queryByTestId("task-card-w")).not.toBeInTheDocument()
-    })
-  })
-
-  describe("Callbacks", () => {
-    it("calls onUpdate when a task card reports an update", async () => {
-      const onUpdate = jest.fn()
-      renderBoard({ onUpdate })
-      await userEvent.click(within(screen.getByTestId("task-card-task-1")).getByText("Update"))
-      expect(onUpdate).toHaveBeenCalled()
-    })
-
-    it("renders without an onUpdate callback", () => {
-      expect(() => render(<TaskBoard tasks={mockTasks} onReorder={jest.fn()} />)).not.toThrow()
+    it("has a column for what will not be done, but only while there is any", () => {
+      const wont = { id: "w", title: "Wont", status: "wont-do", priority: "none", order: 0 } as any
+      const { rerender } = render(<TaskBoard tasks={[wont]} onReorder={jest.fn()} onRenumber={jest.fn()} />)
+      expect(screen.getByRole("heading", { name: "Won't Do" })).toBeInTheDocument()
+      expect(screen.getByTestId("task-card-w")).toBeInTheDocument()
+      rerender(<TaskBoard tasks={[{ ...wont, status: "todo" }]} onReorder={jest.fn()} onRenumber={jest.fn()} />)
+      expect(screen.queryByRole("heading", { name: "Won't Do" })).not.toBeInTheDocument()
     })
   })
 
@@ -172,6 +158,16 @@ describe("TaskBoard (controlled)", () => {
       expect(screen.getByTestId("task-card-task-1")).toHaveAttribute("data-status", "todo")
       expect(screen.getByTestId("task-card-task-3")).toHaveAttribute("data-status", "completed")
     })
+  })
+
+  it("says so when more than three tasks are under way at once, and only then", () => {
+    const some = (n: number, status: string) =>
+      Array.from({ length: n }, (_, i) => ({ id: `${status}${i}`, title: `${i}`, status, priority: "low", dueDate: null, order: i }))
+    const hint = "More than three at once. Finish one first."
+    const { rerender } = renderBoard({ tasks: [...some(3, "in-progress"), ...some(9, "todo")] })
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    rerender(<TaskBoard tasks={some(4, "in-progress") as never} onReorder={jest.fn()} />)
+    expect(screen.getByText(hint)).toBeInTheDocument()
   })
 
   it("names the dropped card when it asks for a column to be respaced", () => {

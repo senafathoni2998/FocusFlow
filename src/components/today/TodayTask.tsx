@@ -1,0 +1,66 @@
+"use client"
+
+import FinishButton from "@/components/tasks/FinishButton"
+import { localDayKey } from "@/lib/habitStats"
+import { subtaskProgress } from "@/lib/subtasks"
+import { PRIORITY_SAID } from "@/lib/taskConstants"
+import { once } from "@/lib/once"
+import { openTask } from "@/lib/openTask"
+import type { Task } from "@/types/task"
+import MoveMenu from "./MoveMenu"
+import { useT } from "@/lib/i18n/client"
+
+/** Of the button that finishes a task, to go on from one to the next. */
+export const finishId = (taskId: string) => `finish-${taskId}`
+
+interface TodayTaskProps {
+  task: Task
+  steps?: Task[]
+  /** The name of the list it is on. */
+  list?: string
+  /** The day it is. */
+  today: string
+  onFinish: () => void
+  onMove: (to: string | null) => void
+}
+
+/** One line of the Today page: finish it, move it, or open it from the title. */
+export default function TodayTask({ task, steps, list, today, onFinish, onMove }: TodayTaskProps) {
+  const t = useT()
+  const { done, total } = subtaskProgress(steps)
+  const day = localDayKey(new Date(task.dueDate!))
+
+  return (
+    <li className="flex items-start gap-1 pl-1 pr-2 py-1">
+      <FinishButton id={finishId(task.id)} title={task.title} priority={task.priority} {...once(onFinish)} />
+
+      <div className="flex-1 min-w-0 py-2">
+        <button
+          type="button"
+          onClick={() => openTask(task.id)}
+          className="max-w-full text-left font-medium text-gray-900 break-words hover:underline"
+        >
+          {task.title}
+        </button>
+        <p className="flex flex-wrap gap-x-3 text-sm text-gray-600">
+          {day !== today && <span className="text-danger-700">{t.day(day)}</span>}
+          {task.status === "in-progress" && <span className="text-primary-700">{t("In progress")}</span>}
+          {task.priority !== "none" && (
+            // The ring is enough for whoever sees its colour.
+            <span className={task.priority === "high" ? undefined : "sr-only"}>
+              {t(PRIORITY_SAID[task.priority])}
+            </span>
+          )}
+          {task.timeEstimateMin != null && <span>{t.minutes(task.timeEstimateMin)}</span>}
+          {total > 0 && (
+            <span>{t("{done}/{total} steps", { done, total })}</span>
+          )}
+          {task.recurrence && <span>{t.repeat(task.recurrence)}</span>}
+          {list && <span className="truncate">{list}</span>}
+        </p>
+      </div>
+
+      <MoveMenu title={task.title} day={day} today={today} repeats={!!task.recurrence} onMove={onMove} />
+    </li>
+  )
+}

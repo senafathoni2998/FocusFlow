@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
-import { badRequest } from "@/lib/apiResponse"
+import { badRequest, notFound } from "@/lib/apiResponse"
 import { dueReminderWhere, DUE_REMINDER_TAKE } from "@/lib/reminderWindow"
 
 /** Reminder dispatch queries for the mobile API — mirrors `src/app/actions/reminders.ts`. */
@@ -31,4 +31,21 @@ export async function markRemindersDispatched(userId: string, input: unknown) {
     data: { dispatchedAt: new Date() },
   })
   return { success: true, count: res.count }
+}
+
+const snoozeSchema = z.object({
+  id: z.string().min(1),
+  at: z.coerce.date().refine((at) => at.getTime() > Date.now() - 60_000 && at.getTime() < Date.now() + 366 * 86_400_000),
+})
+
+/** Have it ring again at `at`. For the next time of a repeating task it stays when it was. */
+export async function snoozeReminder(userId: string, input: unknown) {
+  const { id, at } = snoozeSchema.parse(input)
+  const reminder = await prisma.reminder.findFirst({ where: { id, userId } })
+  if (!reminder) throw notFound("This reminder is gone.")
+  await prisma.reminder.update({
+    where: { id },
+    data: { triggerAt: at, dispatchedAt: null, snoozedFrom: reminder.snoozedFrom ?? reminder.triggerAt },
+  })
+  return { success: true }
 }

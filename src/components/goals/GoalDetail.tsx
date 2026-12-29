@@ -7,6 +7,7 @@ import { completeTask, updateTask } from "@/app/actions/tasks"
 import { goalPercent } from "@/lib/goalStats"
 import { answered } from "@/lib/answered"
 import Modal from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 const FILL: Record<string, string> = {
   primary: "bg-primary-500",
@@ -29,6 +30,7 @@ interface GoalDetailProps {
 }
 
 export default function GoalDetail({ goal, onClose, onChanged }: GoalDetailProps) {
+  const t = useT()
   const [tasks, setTasks] = useState<GoalTask[]>([])
   /** What is said in place of the tasks, while they are not there. */
   const [note, setNote] = useState("Loading…")
@@ -36,10 +38,10 @@ export default function GoalDetail({ goal, onClose, onChanged }: GoalDetailProps
 
   useEffect(() => {
     let cancelled = false
-    answered(getGoalTasks(goal.id)).then((t) => {
+    answered(getGoalTasks(goal.id)).then((got) => {
       if (cancelled) return
-      if (Array.isArray(t)) setTasks(t as GoalTask[])
-      setNote("error" in t ? t.error : "")
+      if (Array.isArray(got)) setTasks(got as GoalTask[])
+      setNote("error" in got ? got.error : "")
     })
     return () => {
       cancelled = true
@@ -49,16 +51,16 @@ export default function GoalDetail({ goal, onClose, onChanged }: GoalDetailProps
   const percent = goalPercent(goal)
   const fill = FILL[goal.color] ?? FILL.primary
 
-  const toggle = async (t: GoalTask) => {
-    setBusyId(t.id)
+  const toggle = async (task: GoalTask) => {
+    setBusyId(task.id)
     // Complete via completeTask (rolls a recurring task forward); reopen via updateTask.
     const res = await answered<{ error?: string }>(
-      t.status === "completed" ? updateTask(t.id, { status: "todo" }) : completeTask(t.id),
+      task.status === "completed" ? updateTask(task.id, { status: "todo" }) : completeTask(task.id),
     )
     const fresh = await answered(getGoalTasks(goal.id))
     if (Array.isArray(fresh)) setTasks(fresh as GoalTask[])
     setBusyId(null)
-    if (res.error) alert(res.error)
+    if (res.error) alert(t.said(res.error))
     if (!("unreachable" in res)) onChanged()
   }
 
@@ -72,7 +74,7 @@ export default function GoalDetail({ goal, onClose, onChanged }: GoalDetailProps
           <h2 className="text-xl font-bold text-gray-900 break-words">{goal.title}</h2>
           {goal.description && <p className="text-sm text-gray-500 mt-0.5">{goal.description}</p>}
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600">
+        <button type="button" onClick={onClose} aria-label={t("Close")} className="text-gray-400 hover:text-gray-600">
           ✕
         </button>
       </div>
@@ -85,33 +87,33 @@ export default function GoalDetail({ goal, onClose, onChanged }: GoalDetailProps
       </div>
 
       <div className="mt-5">
-        <h3 className="text-sm font-medium text-gray-700 mb-2">Linked tasks</h3>
+        <h3 className="text-sm font-medium text-gray-700 mb-2">{t("Linked tasks")}</h3>
         {note ? (
-          <p className="text-sm text-gray-400">{note}</p>
+          <p className="text-sm text-gray-400">{t.said(note)}</p>
         ) : tasks.length === 0 ? (
           <p className="text-sm text-gray-400">
-            No tasks linked yet. Assign a task to this goal from the task&apos;s Goal field.
+            {t("No tasks linked yet. Assign a task to this goal from the task's Goal field.")}
           </p>
         ) : (
           <ul className="space-y-1">
-            {tasks.map((t) => (
-              <li key={t.id} className="flex items-center gap-2">
+            {tasks.map((task) => (
+              <li key={task.id} className="flex items-center gap-2">
                 <input
                   type="checkbox"
-                  checked={t.status === "completed"}
+                  checked={task.status === "completed"}
                   // Disable every row while any toggle is in flight, so overlapping
                   // completions can't refetch out of order and desync the list.
                   disabled={busyId !== null}
-                  onChange={() => toggle(t)}
-                  aria-label={`Complete ${t.title}`}
+                  onChange={() => toggle(task)}
+                  aria-label={t("Complete {title}", { title: task.title })}
                   className="w-4 h-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                 />
                 <span
-                  className={`flex-1 text-sm ${t.status === "completed" ? "line-through text-gray-400" : "text-gray-700"}`}
+                  className={`flex-1 text-sm ${task.status === "completed" ? "line-through text-gray-400" : "text-gray-700"}`}
                 >
-                  {t.title}
+                  {task.title}
                 </span>
-                {t.dueDate && <span className="text-xs text-gray-400 tabular-nums">{toYMD(t.dueDate)}</span>}
+                {task.dueDate && <span className="text-xs text-gray-400 tabular-nums">{toYMD(task.dueDate)}</span>}
               </li>
             ))}
           </ul>

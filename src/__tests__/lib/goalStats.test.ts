@@ -79,3 +79,40 @@ describe("computeGoalProgress", () => {
     expect(p.isOverdue).toBe(false)
   })
 })
+
+describe("the pace of a goal", () => {
+  // Set on December 1st, for the 31st: thirty days.
+  const books = (done: number, given: Partial<Goal> = {}): Goal => ({
+    id: "g", title: "Read", icon: "📚", color: "primary", progressType: "numeric", targetValue: 12, currentValue: done,
+    manualProgress: 0, status: "active", createdAt: new Date(2026, 11, 1, 18), targetDate: "2026-12-31T00:00:00.000Z", ...given,
+  })
+  const on = (day: number, goal: Goal) => computeGoalProgress(goal, new Date(2026, 11, day, 9)).pace
+
+  it("is where it would be today, going evenly to its date", () => {
+    expect(on(16, books(6))).toEqual({ expected: 50, behind: 0, doneBy: "2026-12-31" })
+    expect(on(16, books(3))).toEqual({ expected: 50, behind: 3, doneBy: "2027-01-30" })
+    expect(on(31, books(11))).toMatchObject({ expected: 100, behind: 1 })
+  })
+
+  it("counts whole books, and more than a few percent of a guess", () => {
+    expect(on(6, books(1.5))).toMatchObject({ expected: 17, behind: 0 }) // two by now
+    expect(on(19, books(3))).toMatchObject({ expected: 60, behind: 4 }) // of 7.2
+    expect(on(16, books(0, { progressType: "manual", manualProgress: 46 }))).toMatchObject({ behind: 0 })
+    expect(on(16, books(0, { progressType: "manual", manualProgress: 40 }))).toMatchObject({ behind: 10 })
+    expect(on(16, books(0, { progressType: "tasks", taskTotal: 4, taskCompleted: 1 }))).toMatchObject({ behind: 1 })
+  })
+
+  it("does not say when it is done before there is anything to go by", () => {
+    expect(on(3, books(1))!.doneBy).toBeNull()
+    expect(on(16, books(0))).toMatchObject({ behind: 6, doneBy: null })
+  })
+
+  it.each([
+    ["on its first day", 1, books(0)],
+    ["without a date", 16, books(3, { targetDate: null })],
+    ["when it is late", 16, books(3, { targetDate: "2026-12-10T00:00:00.000Z" })],
+    ["when it is achieved", 16, books(12)],
+    ["when it was put away", 16, books(3, { status: "archived" })],
+    ["without anything to reach", 16, books(0, { targetValue: null })],
+  ])("has nothing to say %s", (_, day, goal) => expect(on(day, goal)).toBeNull())
+})

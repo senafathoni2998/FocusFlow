@@ -2,10 +2,12 @@ import NextAuth from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import { compare } from "bcryptjs"
 import { findUserByEmail, normalizeEmail } from "./email"
+import { verifyAccessToken } from "./apiAuth"
 import { clearRateLimit, clientKey, rateLimit, refundRateLimit, LOGIN_LIMIT } from "./rateLimit"
+import { isSignedIn } from "./signedIn"
 import { z } from "zod"
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
   providers: [
     Credentials({
       credentials: {
@@ -13,6 +15,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         password: { label: "Password", type: "password" }
       },
       authorize: async (credentials, request) => {
+        // From before the password is looked at: it may be changed while that is done.
+        const since = Date.now()
         const parsedCredentials = z
           .object({ email: z.string().trim().email(), password: z.string().min(6) })
           .safeParse(credentials)
@@ -46,7 +50,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         refundRateLimit(ipKey)
         clearRateLimit(acctKey)
 
-        return { id: user.id, email: user.email, name: user.name }
+        return { id: user.id, email: user.email, name: user.name, since }
       }
     })
   ],
@@ -57,15 +61,34 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     strategy: "jwt"
   },
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, session }) {
       if (user) {
         token.id = user.id
+        token.signedInAt = user.since ?? Date.now()
+        return token
       }
-      return token
+      // One from before that was kept goes by when it was made. However often it is asked,
+      // it has to be the same: the tries at the password are counted by it.
+      let at = (token.signedInAt as number | undefined) ?? (token.iat ?? 0) * 1000
+      // A browser that has signed out all the others goes on with a new cookie (the route
+      // sign-out-others). Whoever has a cookie can ask for one, also with one that is over:
+      // what counts is a token of the same user, which only the server can make.
+      const given = session?.renewed && (await verifyAccessToken(session.renewed).catch(() => null))
+      if (given && given.userId === token.id) at = given.since
+      try {
+        const account = await isSignedIn(token.id as string, at)
+        return account && { ...token, name: account.name, signedInAt: at }
+      } catch (error) {
+        // The database is down. That signs nobody out. Nor does it sign anybody in: the
+        // token is made again after this, and would be from today.
+        console.error("Session error:", error)
+        return { ...token, signedInAt: at }
+      }
     },
     async session({ session, token }) {
       if (token && session.user) {
         session.user.id = token.id as string
+        session.signedInAt = token.signedInAt as number
       }
       return session
     }

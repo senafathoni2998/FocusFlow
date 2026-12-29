@@ -2,7 +2,9 @@
 
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { ApiError } from "@/lib/apiResponse"
 import { dueReminderWhere, DUE_REMINDER_TAKE } from "@/lib/reminderWindow"
+import * as reminderService from "@/lib/services/reminderService"
 
 /**
  * Reminder dispatch queries. The in-app ReminderDispatcher (a client component
@@ -55,5 +57,18 @@ export async function markRemindersDispatched(ids: string[]) {
     return { success: true, count: res.count }
   } catch {
     return { error: "Failed to mark reminders" }
+  }
+}
+
+/** Have a reminder ring again at another time. */
+export async function snoozeReminder(id: string, at: string) {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+
+  try {
+    await reminderService.snoozeReminder(session.user.id, { id, at })
+    return { success: true }
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Couldn't put it off." }
   }
 }

@@ -12,6 +12,6 @@ export const POST = handleRoute(async (req) => {
   // A repeating task rolls forward each time it arrives in Completed, as with
   // /tasks/:id/complete.
   return withIdempotency(req, userId, "tasks/reorder", body, async () =>
-    ok({ task: await reorderTask(userId, body) }),
+    ok({ task: (await reorderTask(userId, body)).task }),
   )
 })

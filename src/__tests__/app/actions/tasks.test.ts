@@ -48,7 +48,9 @@ jest.mock("next/cache", () => ({
   revalidatePath: jest.fn(),
 }))
 
-import { createTask, updateTask, deleteTask, getTasks, reorderTask, renumberTasks, completeTask } from "@/app/actions/tasks"
+import {
+  createTask, updateTask, deleteTask, getTasks, reorderTask, renumberTasks, completeTask, undoCompleteTask, moveTasks,
+} from "@/app/actions/tasks"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 
@@ -117,6 +119,7 @@ describe("Task Actions", () => {
       })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: {
           title: "New Task",
           description: "Task description",
@@ -133,7 +136,7 @@ describe("Task Actions", () => {
           userId: "user-123"
         }
       })
-      expect(result).toEqual({ success: true, task: newTask })
+      expect(result).toMatchObject({ success: true, task: { id: "task-1", dueDate: "2024-12-31" } })
     })
 
     it("should create task with default medium priority", async () => {
@@ -149,6 +152,7 @@ describe("Task Actions", () => {
       await createTask({ title: "New Task" })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({
           priority: "medium"
         })
@@ -169,6 +173,7 @@ describe("Task Actions", () => {
       await createTask({ title: "New Task", dueDate: undefined })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({
           dueDate: null
         })
@@ -236,6 +241,7 @@ describe("Task Actions", () => {
       await createTask({ title: "Task without description" })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({
           title: "Task without description",
           description: undefined
@@ -250,6 +256,7 @@ describe("Task Actions", () => {
       await createTask({ title: "T", priority: "low" })
 
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({ priority: "low", priorityRank: 1 }),
       })
     })
@@ -276,6 +283,7 @@ describe("Task Actions", () => {
         select: { id: true },
       })
       expect(mockPrisma.task.create).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         data: expect.objectContaining({ goalId: "g1" }),
       })
       // Task mutations revalidate /goals so derived goal progress stays fresh.
@@ -464,10 +472,11 @@ describe("Task Actions", () => {
       const result = await updateTask("task-1", { title: "New Title" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { title: "New Title" }
       })
-      expect(result).toEqual({ success: true, task: updatedTask })
+      expect(result).toMatchObject({ success: true, task: { id: "task-1", title: "New Title" } })
     })
 
     it("should update task description", async () => {
@@ -484,6 +493,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { description: "New description" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { description: "New description" }
       })
@@ -503,6 +513,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { status: "in-progress" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { status: "in-progress", completedAt: null }
       })
@@ -522,6 +533,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { priority: "high" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { priority: "high", priorityRank: 3 }
       })
@@ -557,6 +569,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { dueDate: "2024-12-31" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { dueDate: newDueDate }
       })
@@ -575,6 +588,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", { dueDate: "" })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: { dueDate: null }
       })
@@ -622,7 +636,7 @@ describe("Task Actions", () => {
         userId: "user-123",
         dueDate: new Date(2026, 0, 31),
         recurrenceId: "r1",
-        recurrence: { freq: "daily" },
+        recurrence: { id: "r1", freq: "daily" },
       })
       mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
 
@@ -630,7 +644,7 @@ describe("Task Actions", () => {
 
       expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
-        data: { freq: "monthly", anchorDate: new Date(2026, 0, 31), completedCount: 0 },
+        data: expect.objectContaining({ freq: "monthly", anchorDate: new Date(2026, 0, 31), completedCount: 0 }),
       })
     })
 
@@ -641,7 +655,7 @@ describe("Task Actions", () => {
         userId: "user-123",
         dueDate: new Date(2026, 0, 15),
         recurrenceId: "r1",
-        recurrence: { freq: "monthly" },
+        recurrence: { id: "r1", freq: "monthly" },
       })
       mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
 
@@ -649,7 +663,7 @@ describe("Task Actions", () => {
 
       expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
-        data: { freq: "monthly", anchorDate: new Date(2026, 0, 25), completedCount: 0 },
+        data: expect.objectContaining({ freq: "monthly", anchorDate: new Date(2026, 0, 25), completedCount: 0 }),
       })
     })
 
@@ -661,7 +675,7 @@ describe("Task Actions", () => {
           userId: "user-123",
           dueDate: new Date(2026, 3, 30),
           recurrenceId: "r1",
-          recurrence: { freq: "monthly" }, // since January 31st, says its anchor
+          recurrence: { id: "r1", freq: "monthly" }, // since January 31st, says its anchor
         })
         mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as any)
       })
@@ -671,7 +685,7 @@ describe("Task Actions", () => {
         await updateTask("task-1", { dueDate: "2026-04-15" })
         expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
           where: { id: "r1" },
-          data: { freq: "monthly", anchorDate: new Date(2026, 3, 15), completedCount: 0 },
+          data: expect.objectContaining({ freq: "monthly", anchorDate: new Date(2026, 3, 15), completedCount: 0 }),
         })
       })
 
@@ -692,7 +706,7 @@ describe("Task Actions", () => {
         await updateTask("task-1", { title: "Pay the rent" })
         expect(mockPrisma.recurrenceRule.delete).not.toHaveBeenCalled()
 
-        await updateTask("task-1", { recurrence: "none" })
+        await updateTask("task-1", { recurrence: null })
         expect(mockPrisma.recurrenceRule.delete).toHaveBeenCalledWith({ where: { id: "r1" } })
       })
     })
@@ -755,6 +769,31 @@ describe("Task Actions", () => {
       expect(result).toEqual({ error: "Failed to update task" })
     })
 
+    it("leaves what says nothing as it was, and says what can't be", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.task.findFirst.mockResolvedValue({ id: "task-1", userId: "user-123" } as never)
+      mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as never)
+
+      const nothing = { title: "", status: "", priority: "", timeEstimateMin: 0, estimatedPomos: 1.5 }
+      expect(await updateTask("task-1", nothing)).toMatchObject({ success: true })
+      expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({})
+
+      expect(await updateTask("task-1", { status: "finished" })).toEqual({ error: "Invalid status" })
+      expect(await updateTask("task-1", { priority: "highest" })).toEqual({ error: "Invalid priority" })
+      expect(mockPrisma.task.update).toHaveBeenCalledTimes(1)
+    })
+
+    it("saves the rest when the assistant sends null for a date that it has no word on", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      mockPrisma.task.findFirst.mockResolvedValue({ id: "task-1", userId: "user-123", dueDate: new Date(2026, 11, 28) } as never)
+      mockPrisma.task.update.mockResolvedValue({ id: "task-1" } as never)
+
+      const result = await updateTask("task-1", { title: "New name", dueDate: null, startDate: null } as never)
+
+      expect(result).toMatchObject({ success: true })
+      expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ title: "New name" })
+    })
+
     it("should not include undefined values in update data", async () => {
       mockAuth.mockResolvedValue(mockSession)
       const existingTask = {
@@ -768,6 +807,7 @@ describe("Task Actions", () => {
       await updateTask("task-1", {})
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: {}
       })
@@ -775,83 +815,39 @@ describe("Task Actions", () => {
   })
 
   describe("deleteTask", () => {
+    const theirs = (tasks: unknown[]) =>
+      (mockPrisma.task.findMany as jest.Mock).mockImplementation(async ({ where }: any) => (where.id ? tasks : []))
     beforeEach(() => {
-      mockPrisma.task.findMany.mockResolvedValue([]) // no subtasks
+      mockAuth.mockResolvedValue(mockSession)
+      theirs([{ id: "task-1", userId: "user-123" }])
+      ;(mockPrisma as any).trash = { create: jest.fn().mockResolvedValue({ id: "k1" }), deleteMany: jest.fn(), findFirst: jest.fn() }
+      ;(mockPrisma.recurrenceRule as any).deleteMany = jest.fn()
+      ;(mockPrisma.$transaction as jest.Mock).mockImplementation((ops: unknown[]) => Promise.all(ops))
+      ;(mockPrisma.task.delete as jest.Mock).mockResolvedValue({})
     })
 
-    it("should return unauthorized when no session exists", async () => {
+    it("is refused without a session", async () => {
       mockAuth.mockResolvedValue(null)
-
-      const result = await deleteTask("task-1")
-
-      expect(result).toEqual({ error: "Unauthorized" })
-    })
-
-    it("should return error when task not found", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.task.findFirst.mockResolvedValue(null)
-
-      const result = await deleteTask("task-1")
-
-      expect(result).toEqual({ error: "Task not found" })
-    })
-
-    it("should delete task when ownership verified", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      const existingTask = {
-        id: "task-1",
-        userId: "user-123",
-        title: "Task to delete"
-      }
-      mockPrisma.task.findFirst.mockResolvedValue(existingTask)
-      mockPrisma.task.delete.mockResolvedValue(existingTask)
-
-      const result = await deleteTask("task-1")
-
-      expect(mockPrisma.task.findFirst).toHaveBeenCalledWith({
-        where: { id: "task-1", userId: "user-123" }
-      })
-      expect(mockPrisma.task.delete).toHaveBeenCalledWith({
-        where: { id: "task-1" }
-      })
-      expect(result).toEqual({ success: true })
-    })
-
-    it("should revalidate paths after deleting task", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.task.findFirst.mockResolvedValue({
-        id: "task-1",
-        userId: "user-123"
-      })
-      mockPrisma.task.delete.mockResolvedValue({})
-
-      await deleteTask("task-1")
-
-      expect(mockRevalidatePath).toHaveBeenCalledWith("/tasks")
-      expect(mockRevalidatePath).toHaveBeenCalledWith("/dashboard")
-    })
-
-    it("should return error on delete failure", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.task.findFirst.mockResolvedValue({
-        id: "task-1",
-        userId: "user-123"
-      })
-      mockPrisma.task.delete.mockRejectedValue(new Error("Database error"))
-
-      const result = await deleteTask("task-1")
-
-      expect(result).toEqual({ error: "Failed to delete task" })
-    })
-
-    it("should verify task ownership before delete", async () => {
-      mockAuth.mockResolvedValue(mockSession)
-      mockPrisma.task.findFirst.mockResolvedValue(null)
-
-      const result = await deleteTask("task-1")
-
+      expect(await deleteTask("task-1")).toEqual({ error: "Unauthorized" })
       expect(mockPrisma.task.delete).not.toHaveBeenCalled()
-      expect(result).toEqual({ error: "Task not found" })
+    })
+
+    it("deletes nothing that is not the user's", async () => {
+      theirs([])
+      expect(await deleteTask("task-1")).toEqual({ error: "Task not found" })
+      expect((mockPrisma.task.findMany as jest.Mock).mock.calls[0][0].where).toEqual({ id: "task-1", userId: "user-123" })
+      expect(mockPrisma.task.delete).not.toHaveBeenCalled()
+    })
+
+    it("says how to take it back", async () => {
+      expect(await deleteTask("task-1")).toEqual({ success: true, trashId: "k1" })
+      expect(mockPrisma.task.delete).toHaveBeenCalledWith({ where: { id: "task-1" } })
+      for (const page of ["/today", "/tasks", "/dashboard"]) expect(mockRevalidatePath).toHaveBeenCalledWith(page)
+    })
+
+    it("says so when it fails", async () => {
+      ;(mockPrisma.task.delete as jest.Mock).mockRejectedValue(new Error("Database error"))
+      expect(await deleteTask("task-1")).toEqual({ error: "Failed to delete task" })
     })
   })
 
@@ -888,7 +884,7 @@ describe("Task Actions", () => {
         include: {
           tags: { include: { tag: true } },
           recurrence: true,
-          reminders: { select: { id: true, triggerAt: true }, orderBy: { triggerAt: "asc" } },
+          reminders: { select: { id: true, triggerAt: true, snoozedFrom: true }, orderBy: { triggerAt: "asc" } },
         }
       })
       expect(result).toEqual(tasks.map((t) => ({ ...t, actualMin: 0 })))
@@ -942,7 +938,7 @@ describe("Task Actions", () => {
         include: {
           tags: { include: { tag: true } },
           recurrence: true,
-          reminders: { select: { id: true, triggerAt: true }, orderBy: { triggerAt: "asc" } },
+          reminders: { select: { id: true, triggerAt: true, snoozedFrom: true }, orderBy: { triggerAt: "asc" } },
         }
       })
       expect(result).toEqual(tasks.map((t) => ({ ...t, actualMin: 0 })))
@@ -1029,6 +1025,7 @@ describe("Task Actions", () => {
       })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: {
           status: "in-progress",
@@ -1036,7 +1033,7 @@ describe("Task Actions", () => {
           completedAt: null
         }
       })
-      expect(result).toEqual({ success: true, task: updatedTask })
+      expect(result).toMatchObject({ success: true, recurred: false, task: { id: "task-1" } })
     })
 
     it("should verify task ownership before reorder", async () => {
@@ -1112,6 +1109,7 @@ describe("Task Actions", () => {
       })
 
       expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        include: expect.anything(), // what the answer holds
         where: { id: "task-1" },
         data: {
           status: "in-progress",
@@ -1145,7 +1143,7 @@ describe("Task Actions", () => {
     describe("in the Completed column", () => {
       const doneAt = new Date(2026, 6, 1)
       const recurrence = {
-        id: "r1", freq: "daily", interval: 1, anchorMode: "due",
+        id: "r1", freq: "weekly", interval: 1, anchorMode: "due",
         completedCount: 0, count: null, until: null, byWeekday: [],
       }
       const drop = async (task: object) => {
@@ -1179,16 +1177,19 @@ describe("Task Actions", () => {
         const { result, written } = await drop({
           status: "todo", completedAt: null, dueDate: new Date(2026, 6, 15), startDate: null, recurrence,
         })
-        expect(result).toEqual({ success: true, recurred: true })
+        // With what it takes to take it back.
+        expect(result).toMatchObject({
+          success: true, recurred: true, next: "2026-07-22", before: { dueDate: new Date(2026, 6, 15), completedCount: 0 },
+        })
         expect(written).toEqual([
-          { dueDate: new Date(2026, 6, 16), startDate: null, status: "todo", completedAt: null },
+          { dueDate: new Date(2026, 6, 22), startDate: null, status: "todo", completedAt: null },
         ])
       })
 
       it("says so when finishing it fails", async () => {
         ;(mockPrisma.task.update as jest.Mock).mockRejectedValueOnce(new Error("db down"))
         const { result, written } = await drop({ status: "todo", completedAt: null, recurrence: null })
-        expect(result).toEqual({ error: "Failed to complete task" })
+        expect(result).toEqual({ error: "Failed to reorder task" })
         expect(written).toHaveLength(1)
       })
     })
@@ -1258,7 +1259,7 @@ describe("Task Actions", () => {
           startDate: null,
           reminders: [],
           recurrence: {
-            id: "r1", freq: "daily", interval: 1, anchorMode: "due",
+            id: "r1", freq: "weekly", interval: 1, anchorMode: "due",
             completedCount: 0, count: null, until: null, byWeekday: [],
           },
         })
@@ -1267,7 +1268,7 @@ describe("Task Actions", () => {
 
         // One write: the roll. No position in a column it is no longer in.
         expect(writesTo("b")).toEqual([
-          { dueDate: new Date(2026, 6, 16), startDate: null, status: "todo", completedAt: null },
+          { dueDate: new Date(2026, 6, 22), startDate: null, status: "todo", completedAt: null },
         ])
         expect(writesTo("a")).toEqual([{ order: 0 }])
         expect(writesTo("c")).toEqual([{ order: 20 }])
@@ -1421,7 +1422,7 @@ describe("Task Actions", () => {
         startDate: null,
         recurrence: {
           id: "r1",
-          freq: "daily",
+          freq: "weekly",
           interval: 1,
           anchorMode: "due",
           completedCount: 0,
@@ -1441,20 +1442,31 @@ describe("Task Actions", () => {
           data: expect.objectContaining({
             status: "todo",
             completedAt: null,
-            dueDate: new Date(2026, 6, 16),
+            dueDate: new Date(2026, 6, 22),
           }),
         })
       )
       expect(mockPrisma.recurrenceRule.update).toHaveBeenCalledWith({
         where: { id: "r1" },
-        data: { completedCount: { increment: 1 } },
+        data: { completedCount: 1 },
       })
       // Its steps are to be done again, too.
       expect(mockPrisma.task.updateMany).toHaveBeenCalledWith({
         where: { parentTaskId: "task-1", status: "completed" },
         data: { status: "todo", completedAt: null },
       })
-      expect(res).toEqual({ success: true, recurred: true })
+      // With what the page needs to take it back.
+      expect(res).toMatchObject({
+        success: true,
+        recurred: true,
+        before: {
+          dueDate: new Date(2026, 6, 15),
+          completedCount: 0,
+          rolledTo: { dueDate: new Date(2026, 6, 22), completedCount: 1 },
+        },
+        next: "2026-07-22",
+      })
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/today")
     })
 
     it("rolls a monthly recurring task forward using the stored anchor (no drift)", async () => {
@@ -1487,6 +1499,45 @@ describe("Task Actions", () => {
           data: expect.objectContaining({ dueDate: new Date(2026, 2, 31) }),
         })
       )
+    })
+  })
+
+  describe("what the Today page asks for", () => {
+    const before = {
+      dueDate: new Date(2026, 11, 28), startDate: null, status: "todo" as const, completedCount: 3,
+      rolledTo: { dueDate: new Date(2027, 0, 4), completedCount: 4 }, steps: [], reminders: [],
+    }
+    const actions = [
+      ["undoCompleteTask", () => undoCompleteTask("task-1", before)],
+      ["moveTasks", () => moveTasks([{ id: "task-1", to: "2026-12-29" }])],
+    ] as const
+
+    it.each(actions)("%s is refused without a session", async (_, ask) => {
+      mockAuth.mockResolvedValue(null)
+      expect(await ask()).toEqual({ error: "Unauthorized" })
+      expect(mockPrisma.task.findFirst).not.toHaveBeenCalled()
+      expect(mockPrisma.task.findMany).not.toHaveBeenCalled()
+    })
+
+    it.each(actions)("%s says why it was refused", async (_, ask) => {
+      mockAuth.mockResolvedValue(mockSession)
+      ;(mockPrisma.task.findFirst as jest.Mock).mockResolvedValue(null)
+      ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([])
+      expect(await ask()).toEqual({ error: "Task not found" })
+      expect(mockRevalidatePath).not.toHaveBeenCalled()
+    })
+
+    it("moves a task of the user", async () => {
+      mockAuth.mockResolvedValue(mockSession)
+      ;(mockPrisma.task.findMany as jest.Mock).mockResolvedValue([
+        { id: "task-1", dueDate: new Date(2026, 11, 28), startDate: null, reminders: [] },
+      ])
+      expect(await moveTasks([{ id: "task-1", to: "2026-12-29" }])).toEqual({ success: true })
+      expect(mockPrisma.task.update).toHaveBeenCalledWith({
+        where: { id: "task-1" },
+        data: { dueDate: new Date(2026, 11, 29), startDate: null, postponed: { increment: 1 } },
+      })
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/today")
     })
   })
 })

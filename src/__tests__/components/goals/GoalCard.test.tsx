@@ -86,3 +86,17 @@ describe("GoalCard", () => {
     expect(screen.getByRole("button", { name: "Mark achieved" })).toBeInTheDocument()
   })
 })
+
+it("says whether it is on pace, and marks on the bar where it would be", () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 16, 9) })
+  const reading = (done: number) => ({
+    ...mk({ progressType: "numeric", targetValue: 12, currentValue: done, unit: "books", targetDate: "2026-12-31T00:00:00.000Z" }),
+    createdAt: new Date(2026, 11, 1),
+  })
+  const { rerender } = render(<GoalCard goal={reading(3)} {...handlers} />)
+  expect(screen.getByText("3 books behind, done by Sat, Jan 30 at this pace")).toBeInTheDocument()
+  expect(screen.getByTitle("Where it would be today to be in time")).toHaveStyle({ left: "50%" })
+  rerender(<GoalCard goal={reading(6)} {...handlers} />)
+  expect(screen.getByText("on pace")).toBeInTheDocument()
+  jest.useRealTimers()
+})

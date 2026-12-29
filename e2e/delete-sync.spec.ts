@@ -30,8 +30,9 @@ async function browserAndPhone(page: Page, request: APIRequestContext) {
     (await request.get("/api/v1/sync", { params: { since: serverTime }, headers })).json()
 
   /** Presses a delete button in the browser, until the phone is told what is gone. */
-  const remove = async (button: string, gone: string) => {
-    page.once("dialog", (d) => d.accept())
+  const remove = async (button: string, gone: string, { first = "", asks = true } = {}) => {
+    if (first) await page.getByRole("button", { name: first, exact: true }).click()
+    if (asks) page.once("dialog", (d) => d.accept())
     await page.getByRole("button", { name: button, exact: true }).click()
     await expect
       .poll(async () => (await changes()).deleted.map((d) => `${d.entityType} ${d.entityId}`))
@@ -49,9 +50,10 @@ test("the phone is told about everything deleted in the browser", async ({ page,
 
   await page.goto("/tasks")
   await remove("Delete saved view Urgent", "savedFilter e2e-view")
-  await remove("Delete tag errand", "tag e2e-tag-errand")
-  await remove("Delete list Work", "list e2e-list-work")
-  await remove("Delete", "task e2e-alpha")
+  await page.getByRole("button", { name: "Filter" }).click()
+  await remove("Delete tag", "tag e2e-tag-errand", { first: "Edit tag errand" })
+  await remove("Delete list", "list e2e-list-work", { first: "Edit list Work" })
+  await remove("Delete this task", "task e2e-alpha", { first: "ALPHA", asks: false })
   await page.goto("/goals")
   await remove("Delete", "goal e2e-goal-run")
   await page.goto("/habits")
@@ -70,8 +72,9 @@ test("and about the tasks left behind when their list, goal or tag is deleted", 
   const { changes, remove } = await browserAndPhone(page, request)
 
   await page.goto("/tasks")
-  await remove("Delete list Work", "list e2e-list-work")
-  await remove("Delete tag errand", "tag e2e-tag-errand")
+  await remove("Delete list", "list e2e-list-work", { first: "Edit list Work" })
+  await page.getByRole("button", { name: "Filter" }).click()
+  await remove("Delete tag", "tag e2e-tag-errand", { first: "Edit tag errand" })
   await page.goto("/goals")
   await remove("Delete", "goal e2e-goal-run")
 

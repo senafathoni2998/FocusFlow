@@ -11,6 +11,7 @@ import GoalCard from "./GoalCard"
 import GoalForm from "./GoalForm"
 import GoalDetail from "./GoalDetail"
 import Modal from "@/components/ui/Modal"
+import { useT } from "@/lib/i18n/client"
 
 const clampAdjust = (goal: Goal, delta: number): Partial<Goal> => {
   if (goal.progressType === "numeric") {
@@ -21,6 +22,7 @@ const clampAdjust = (goal: Goal, delta: number): Partial<Goal> => {
 
 export default function GoalBoard({ goals }: { goals: Goal[] }) {
   const router = useRouter()
+  const t = useT()
   const [localGoals, setLocalGoals, settle] = useAheadOfServer(goals)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Goal | null>(null)
@@ -80,11 +82,11 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
 
   const handleDelete = useCallback(
     (id: string) => {
-      if (!window.confirm("Delete this goal?")) return
+      if (!window.confirm(t("Delete this goal?"))) return
       setLocalGoals((prev) => prev.filter((g) => g.id !== id))
       settle(deleteGoal(id))
     },
-    [setLocalGoals, settle]
+    [setLocalGoals, settle, t]
   )
 
   /** Take a goal off the archived list, as soon as the server has. */
@@ -104,9 +106,9 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
 
   const handleDeleteArchived = useCallback(
     (id: string) => {
-      if (window.confirm("Delete this goal?")) leaveArchive(id, deleteGoal(id))
+      if (window.confirm(t("Delete this goal?"))) leaveArchive(id, deleteGoal(id))
     },
-    [leaveArchive]
+    [leaveArchive, t]
   )
 
   const active = localGoals.filter((g) => g.status !== "achieved")
@@ -132,8 +134,8 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Goals</h1>
-          <p className="text-gray-600 mt-1">Set an outcome, track progress toward it</p>
+          <h1 className="text-3xl font-bold text-gray-900">{t("Goals")}</h1>
+          <p className="text-gray-600 mt-1">{t("Set an outcome, track progress toward it")}</p>
         </div>
         <button
           onClick={() => {
@@ -142,18 +144,18 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
           }}
           className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-medium"
         >
-          + New Goal
+          {t("+ New Goal")}
         </button>
       </div>
 
       {localGoals.length === 0 ? (
-        <div className="text-center py-16 text-gray-500">No active goals. Set one to aim at.</div>
+        <div className="text-center py-16 text-gray-500">{t("No active goals. Set one to aim at.")}</div>
       ) : (
         <div className="space-y-6">
           {active.length > 0 && <div className="space-y-2">{active.map(renderCard)}</div>}
           {achieved.length > 0 && (
             <div className="space-y-2">
-              <h2 className="text-sm font-medium text-gray-500 uppercase tracking-wide">Achieved</h2>
+              <h2 className="text-sm font-medium text-gray-500 uppercase tracking-wide">{t("Achieved")}</h2>
               {achieved.map(renderCard)}
             </div>
           )}
@@ -166,12 +168,12 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
           onClick={() => setShowArchived((s) => !s)}
           className="text-sm text-gray-500 hover:text-gray-700"
         >
-          {showArchived ? "Hide archived" : "Show archived"}
+          {t(showArchived ? "Hide archived" : "Show archived")}
         </button>
 
         {showArchived &&
           (archivedGoals.length === 0 ? (
-            <p className="text-sm text-gray-400 mt-2">{archiveNote}</p>
+            <p className="text-sm text-gray-400 mt-2">{t.said(archiveNote)}</p>
           ) : (
             <div className="mt-2 space-y-2">
               {archivedGoals.map((g) => (
@@ -192,7 +194,7 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
                     disabled={busyId === g.id}
                     className="text-sm text-primary-600 hover:text-primary-800 disabled:opacity-50"
                   >
-                    Restore
+                    {t("Restore")}
                   </button>
                   <button
                     type="button"
@@ -200,7 +202,7 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
                     disabled={busyId === g.id}
                     className="text-sm text-danger-600 hover:text-danger-800 disabled:opacity-50"
                   >
-                    Delete
+                    {t("Delete")}
                   </button>
                 </div>
               ))}
@@ -210,11 +212,11 @@ export default function GoalBoard({ goals }: { goals: Goal[] }) {
 
       {showForm && (
         <Modal
-          label={editing ? "Edit goal" : "New goal"}
+          label={t(editing ? "Edit goal" : "New goal")}
           onClose={() => setShowForm(false)}
           className="max-w-md p-6"
         >
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">{editing ? "Edit Goal" : "New Goal"}</h2>
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">{t(editing ? "Edit Goal" : "New Goal")}</h2>
           <GoalForm
             goal={editing ?? undefined}
             onClose={() => setShowForm(false)}

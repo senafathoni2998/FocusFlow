@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { closeDb, readColumn, readSeries, seed } from "./support/db"
-import { openSearch, signIn, signInAsPhone } from "./support/board"
+import { openSearch, openTask, signIn, signInAsPhone } from "./support/board"
 
 /** Tasks with steps, from what the database keeps to what the page shows of it. */
 
@@ -24,10 +24,10 @@ test("a repeating task comes back on its new day, with its steps to do again", a
 
   await signIn(page)
   await page.goto("/tasks")
-  await expect(page.getByTitle("Subtasks completed")).toHaveText("☑ 1/1")
-  await page.locator("select", { has: page.locator("option[value=in-progress]") }).selectOption("completed")
+  await expect(page.getByText("1/1 steps")).toBeVisible()
+  await page.getByRole("button", { name: "Finish RENT" }).click()
 
-  await expect(page.getByTitle("Subtasks completed")).toHaveText("☑ 0/1")
+  await expect(page.getByText("0/1 steps")).toBeVisible()
   expect(await readSeries("RENT")).toEqual({ status: "todo", due: "2026-02-15", done: 1 })
   expect((await readColumn("todo")).map(([title]) => title).sort()).toEqual(["RENT", "TRANSFER"])
 })
@@ -39,31 +39,28 @@ test("on a slow connection, what is being saved is not saved twice, nor lost", a
   ])
   await signIn(page)
   await page.goto("/tasks")
-  await page.route("**/tasks", async (route) => {
+  await page.route(/\/tasks(\?|$)/, async (route) => {
     if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1000))
     await route.continue()
   })
 
-  await page.getByRole("button", { name: "Edit", exact: true }).click()
-  await page.getByLabel("Complete subtask TRANSFER").click()
-  await page.getByLabel("Add a subtask").fill("RECEIPT")
-  await page.getByLabel("Add a subtask").press("Enter")
-  await page.getByLabel("Add a subtask").fill("BUDGET")
-  await page.getByRole("button", { name: "Save Changes" }).click()
-  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 15000 })
+  await openTask(page, "RENT")
+  await page.getByRole("checkbox", { name: "TRANSFER" }).click()
+  await page.getByLabel("Add a step").fill("RECEIPT")
+  await page.getByLabel("Add a step").press("Enter")
+  await page.getByLabel("Add a step").fill("BUDGET")
+  await page.getByRole("button", { name: "Close" }).click()
+  await expect(page.getByRole("complementary", { name: "Task details" })).toBeHidden({ timeout: 15000 })
   expect((await readColumn("todo")).map(([title]) => title).sort()).toEqual(["BUDGET", "RECEIPT", "RENT"])
   expect((await readColumn("completed")).map(([title]) => title)).toEqual(["TRANSFER"])
 
   // Finishing it twice would skip February.
-  const status = page.locator("select", { has: page.locator("option[value=in-progress]") })
-  await status.selectOption("completed")
-  await expect(status).toBeDisabled()
-  await expect(status).toHaveValue("completed")
+  await page.getByRole("button", { name: "Finish RENT" }).click()
+  await expect(page.getByRole("button", { name: "Reopen RENT" })).toBeDisabled()
   // Nor in another view, where the card is a new one.
   await page.getByRole("button", { name: "list", exact: true }).click()
-  await expect(status).toHaveValue("todo")
-  await status.selectOption("completed")
-  await expect(page.getByText("Due: Feb 1")).toBeVisible({ timeout: 15000 })
+  await page.getByRole("button", { name: "Finish RENT" }).click()
+  await expect(page.getByText("Sun, Feb 1", { exact: true })).toBeVisible({ timeout: 15000 })
   await page.waitForTimeout(1500) // time enough for a second one
   expect(await readSeries("RENT")).toEqual({ status: "todo", due: "2026-02-01", done: 1 })
 })
@@ -80,10 +77,7 @@ test("a step found by searching leads to its task", async ({ page }) => {
   await expect(page.getByRole("option", { name: /TRANSFER/ })).toContainText("Step of RENT")
   await page.keyboard.press("Enter")
 
-  await expect(page).toHaveURL(/\/tasks\?view=list&q=RENT$/)
-  await expect(page.getByRole("heading", { name: "RENT" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "ALPHA" })).toBeHidden()
-  // Late, but done.
-  await expect(page.getByRole("heading", { name: "Completed" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Overdue" })).toBeHidden()
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("RENT")
+  await expect(page.locator("li[aria-current=true]")).toContainText("TRANSFER")
+  await expect(page).toHaveURL(/\/today\?task=e2e-transfer$/) // still where the user was
 })

@@ -63,6 +63,7 @@ export async function createList(data: { name: string; color?: string }) {
       },
     })
 
+    revalidatePath("/today")
     revalidatePath("/tasks")
 
     return { success: true, list }
@@ -100,6 +101,7 @@ export async function updateList(id: string, data: { name?: string; color?: stri
 
     const list = await prisma.list.update({ where: { id }, data: updateData })
 
+    revalidatePath("/today")
     revalidatePath("/tasks")
 
     return { success: true, list }
@@ -118,6 +120,7 @@ export async function deleteList(id: string) {
   try {
     await listService.deleteList(session.user.id, id)
 
+    revalidatePath("/today")
     revalidatePath("/tasks")
     revalidatePath("/dashboard")
 
@@ -145,6 +148,7 @@ export async function reorderList(id: string, newOrder: number) {
 
     const list = await prisma.list.update({ where: { id }, data: { order: newOrder } })
 
+    revalidatePath("/today")
     revalidatePath("/tasks")
 
     return { success: true, list }

@@ -3,13 +3,18 @@ import { redirect } from "next/navigation"
 import StatsCards from "@/components/dashboard/StatsCards"
 import Charts from "@/components/dashboard/Charts"
 import AIInsights from "@/components/dashboard/AIInsights"
+import DecideCard from "@/components/dashboard/DecideCard"
 import WeeklyReview from "@/components/dashboard/WeeklyReview"
 import FocusStreak from "@/components/dashboard/FocusStreak"
 import GoalsWidget from "@/components/dashboard/GoalsWidget"
 import HabitsWidget from "@/components/dashboard/HabitsWidget"
 import { getGoals } from "@/app/actions/goals"
 import { getHabits } from "@/app/actions/habits"
+import { localDayKey } from "@/lib/habitStats"
 import { getAnalytics } from "@/lib/services/analyticsService"
+import { undecided } from "@/lib/services/reviewService"
+import { userClock } from "@/lib/userClock"
+import { getT } from "@/lib/i18n/server"
 
 export default async function DashboardPage() {
   const session = await auth()
@@ -18,13 +23,16 @@ export default async function DashboardPage() {
     redirect("/auth/signin")
   }
 
-  const [analytics, goals, habits] = await Promise.all([
+  const clock = await userClock()
+  const t = await getT()
+  const [analytics, goals, habits, toDecide] = await Promise.all([
     getAnalytics(session.user.id, 30).catch((error) => {
       console.error("Analytics error:", error)
       return null
     }),
     getGoals(),
     getHabits(),
+    undecided(session.user.id, clock),
   ])
 
   return (
@@ -32,10 +40,10 @@ export default async function DashboardPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">
-            Welcome back, {session.user.name || session.user.email}!
+            {t("Welcome back, {name}!", { name: session.user.name || session.user.email || "" })}
           </h1>
           <p className="text-gray-600 mt-1">
-            Here's your productivity overview
+            {t("Here's your productivity overview")}
           </p>
         </div>
 
@@ -50,9 +58,13 @@ export default async function DashboardPage() {
         ) : (
           // Not zeros. They would say that nothing was ever done.
           <p role="alert" className="p-3 bg-danger-50 border border-danger-200 rounded-lg text-sm text-danger-700">
-            Couldn&apos;t load your figures. Reload the page to try again.
+            {t("Couldn't load your figures. Reload the page to try again.")}
           </p>
         )}
+
+        <div className="mt-6">
+          <DecideCard tasks={toDecide} today={localDayKey(clock.now)} />
+        </div>
 
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">

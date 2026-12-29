@@ -52,10 +52,10 @@ jest.mock("@/app/actions/savedFilters", () => ({
 
 // Mock TasksWorkspace (the page's child component)
 jest.mock("@/components/tasks/TasksWorkspace", () => {
-  return function MockTasksWorkspace({ tasks }: { tasks: any[] }) {
+  return function MockTasksWorkspace({ tasks, serverDay }: { tasks: any[]; serverDay: string }) {
     return (
       <div data-testid="tasks-workspace" data-tasks-count={tasks?.length || 0}>
-        TasksWorkspace {tasks?.map((t) => String(t.dueDate)).join(" ")}
+        TasksWorkspace {tasks?.map((t) => String(t.dueDate)).join(" ")} on {serverDay}
       </div>
     )
   }
@@ -137,7 +137,7 @@ describe("Tasks Page", () => {
 
       const { container } = render(await TasksPage())
 
-      expect(container).toHaveTextContent("TasksWorkspace 2026-12-30T00:00 null")
+      expect(container).toHaveTextContent(/TasksWorkspace 2026-12-30T00:00 null on \d{4}-\d{2}-\d{2}$/)
     })
 
     it("should call getTasks when user is authenticated", async () => {
@@ -241,7 +241,7 @@ describe("Tasks Page", () => {
 
       const { container } = render(await TasksPage())
 
-      const containerDiv = container.querySelector(".px-4.sm\\:px-6.lg\\:px-8.py-8")
+      const containerDiv = container.querySelector(".px-4.sm\\:px-6.lg\\:px-8")
       expect(containerDiv).toBeInTheDocument()
     })
   })
@@ -451,18 +451,6 @@ describe("Tasks Page", () => {
       const { container } = render(await TasksPage())
 
       const contentDiv = container.querySelector(".max-w-7xl")
-      expect(contentDiv).toBeInTheDocument()
-    })
-
-    it("should apply py-8 to container", async () => {
-      mockAuth.mockResolvedValue({
-        user: { id: "1", name: "Test", email: "test@test.com" }
-      } as any)
-      mockGetTasks.mockResolvedValue([])
-
-      const { container } = render(await TasksPage())
-
-      const contentDiv = container.querySelector(".py-8")
       expect(contentDiv).toBeInTheDocument()
     })
   })

@@ -49,6 +49,7 @@ jest.mock("@/app/actions/settings", () => ({
 }))
 
 import { POST } from "@/app/api/ai/task-edit/route"
+import { simply } from "@/lib/recurrence"
 
 const createRequest = (body: any): any => ({ json: async () => body })
 
@@ -182,11 +183,27 @@ describe("AI task-edit route", () => {
   it("maps recurrence, including 'none' -> null", async () => {
     mockEdit({ recurrence: "weekly" })
     let data = await (await POST(createRequest({ taskId: "task-1", instruction: "repeat weekly" }))).json()
-    expect(data.changes.recurrence).toBe("weekly")
+    expect(data.changes.recurrence).toEqual(simply("weekly"))
 
     mockEdit({ recurrence: "none" })
     data = await (await POST(createRequest({ taskId: "task-1", instruction: "stop repeating" }))).json()
     expect(data.changes.recurrence).toBeNull()
+  })
+
+  it("changes a rule in what was asked, and keeps the rest of it", async () => {
+    const rule = { freq: "weekly", interval: 1, byWeekday: [1, 4], anchorMode: "due", until: null, count: 10, completedCount: 4 }
+    mockTaskFindFirst.mockResolvedValue({ ...(await mockTaskFindFirst()), recurrence: rule })
+    const ask = async (args: object) => {
+      mockEdit(args)
+      return (await (await POST(createRequest({ taskId: "task-1", instruction: "x" }))).json()).changes.recurrence
+    }
+    const now = { ...simply("weekly"), byWeekday: [1, 4], times: 6 }
+    // It is asked for how often, and says "weekly" without a thought for the days.
+    expect(await ask({ recurrence: "weekly" })).toEqual(now)
+    expect(await ask({ repeatEvery: 2 })).toEqual({ ...now, interval: 2 })
+    expect(await ask({ recurrence: "weekly", repeatOn: ["Tuesday"] })).toEqual({ ...now, byWeekday: [2] })
+    expect(await ask({ recurrence: "monthly" })).toEqual({ ...simply("monthly"), times: 6 })
+    expect(await ask({ repeatEvery: 0, repeatOn: ["Someday"] })).toEqual(now)
   })
 
   it("skips invalid priority and unparseable dueDate, keeps empty-string dueDate", async () => {

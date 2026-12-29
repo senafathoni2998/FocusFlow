@@ -23,9 +23,10 @@ export interface Task {
   dueDate?: Date | string | null
   order?: number | null
   // Phase 1 additions
-  startDate?: Date | null
+  /** Not to be thought of before that day. In a browser a string, too. */
+  startDate?: Date | string | null
   isAllDay?: boolean
-  completedAt?: Date | null
+  completedAt?: Date | string | null
   timeEstimateMin?: number | null
   estimatedPomos?: number | null
   /** Derived: summed wall-clock minutes of this task's completed pomodoros. */
@@ -43,12 +44,19 @@ export interface Task {
 export interface ReminderSummary {
   id: string
   triggerAt: Date | string
+  /** When it was to ring before it was put off. */
+  snoozedFrom?: Date | string | null
 }
 
-/** Minimal recurrence shape the client UI needs (card badge, form dropdown). */
+/** What the client UI needs of a rule: see RecurrenceRule in schema.prisma. */
 export interface RecurrenceSummary {
   freq: string
   interval?: number
+  byWeekday?: number[]
+  anchorMode?: string
+  until?: Date | string | null
+  count?: number | null
+  completedCount?: number
 }
 
 /** Minimal list shape the client UI needs (sidebar, form dropdowns). */

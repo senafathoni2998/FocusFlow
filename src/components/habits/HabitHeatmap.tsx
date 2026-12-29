@@ -2,6 +2,7 @@
 
 import type { Habit } from "@/types/habit"
 import { amountsByDay, localDayKey, isSatisfied } from "@/lib/habitStats"
+import { useT } from "@/lib/i18n/client"
 
 const FULL: Record<string, string> = {
   primary: "bg-primary-500",
@@ -31,6 +32,7 @@ interface HabitHeatmapProps {
  * lives in the detail modal, which is never SSR'd).
  */
 export default function HabitHeatmap({ habit, weeks = 16, now = new Date() }: HabitHeatmapProps) {
+  const t = useT()
   const amounts = amountsByDay(habit.checkIns)
   const full = FULL[habit.color] ?? FULL.primary
   const partial = PARTIAL[habit.color] ?? PARTIAL.primary
@@ -54,7 +56,7 @@ export default function HabitHeatmap({ habit, weeks = 16, now = new Date() }: Ha
   )
 
   return (
-    <div className="flex gap-1 overflow-x-auto" role="img" aria-label={`${habit.name} check-in history`}>
+    <div className="flex gap-1 overflow-x-auto" role="img" aria-label={t("{name} check-in history", { name: habit.name })}>
       {columns.map((col, i) => (
         <div key={i} className="flex flex-col gap-1">
           {col.map((cell) => (

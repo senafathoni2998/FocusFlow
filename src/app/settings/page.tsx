@@ -1,10 +1,26 @@
 import { auth } from "@/lib/auth"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { getAISettings } from "@/app/actions/settings"
+import AccountCard from "@/components/settings/AccountCard"
 import AISettingsForm from "@/components/settings/AISettingsForm"
+import AppearanceCard from "@/components/settings/AppearanceCard"
+import CalendarCard from "@/components/settings/CalendarCard"
 import DataExportCard from "@/components/settings/DataExportCard"
 import DeleteAccountCard from "@/components/settings/DeleteAccountCard"
+import DeletedTasksCard from "@/components/settings/DeletedTasksCard"
+import ImportCard from "@/components/settings/ImportCard"
 import PushNotificationsCard from "@/components/settings/PushNotificationsCard"
+import FocusSettingsForm from "@/components/timer/FocusSettingsForm"
+import Card from "@/components/ui/Card"
+import { appOrigin } from "@/lib/appOrigin"
+import { localDayKey } from "@/lib/habitStats"
+import { getCalendarLink } from "@/lib/services/calendarService"
+import { getMe } from "@/lib/services/profileService"
+import { listTrash } from "@/lib/services/trashService"
+import { getT, toldLanguage } from "@/lib/i18n/server"
+import { chosenTheme } from "@/lib/theme"
+import { userClock } from "@/lib/userClock"
 
 export default async function SettingsPage() {
   const session = await auth()
@@ -13,18 +29,35 @@ export default async function SettingsPage() {
     redirect("/auth/signin")
   }
 
-  const settings = await getAISettings()
+  const clock = await userClock()
+  const t = await getT()
+  const [theme, language, settings, { user }, deleted, calendarLink] = await Promise.all([
+    chosenTheme(),
+    toldLanguage(),
+    getAISettings(),
+    getMe(session.user.id),
+    listTrash(session.user.id),
+    headers().then((h) => getCalendarLink(session.user.id, appOrigin(h))),
+  ])
 
   return (
     <main className="min-h-screen bg-gray-50">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <h1 className="text-2xl font-bold text-gray-900 mb-1">Settings</h1>
-        <p className="text-gray-500 mb-6">
-          Choose which AI provider powers your assistant and insights.
-        </p>
-        <AISettingsForm settings={settings} />
+        <h1 className="text-2xl font-bold text-gray-900">{t("Settings")}</h1>
+        <AccountCard name={user.name ?? ""} email={user.email} />
+        <AppearanceCard theme={theme} language={language} />
+        <Card className="mt-6 p-6">
+          <h2 className="text-lg font-semibold text-gray-900 mb-4">{t("Focus timer")}</h2>
+          <FocusSettingsForm settings={user} />
+        </Card>
         <PushNotificationsCard />
+        <CalendarCard key={calendarLink} link={calendarLink} />
+        <AISettingsForm settings={settings} />
+        <DeletedTasksCard
+          tasks={deleted.map(({ deletedAt, ...task }) => ({ ...task, day: localDayKey(clock.at(deletedAt)) }))}
+        />
         <DataExportCard />
+        <ImportCard />
         <DeleteAccountCard email={session.user.email} />
       </div>
     </main>

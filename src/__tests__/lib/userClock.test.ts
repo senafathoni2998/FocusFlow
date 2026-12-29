@@ -221,6 +221,8 @@ it.each([
   ["the app", () => taskService.completeTask("u1", "t1")],
   ["the web", () => completeOnWeb("t1")],
 ])("a task that repeats a day after it was done, done from %s", async (_, complete) => {
+  // At five in the morning. Before four it would be the end of the day before.
+  jest.setSystemTime(at(27, 22))
   prisma.task.findFirst.mockResolvedValue({
     id: "t1",
     dueDate: at(20),
