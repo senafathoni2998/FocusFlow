@@ -49,6 +49,16 @@ it.each([
   expect(id.repeat(rule)).toBe(indonesian)
 })
 
+it.each([
+  [8, "8", "8"],
+  [42.25, "42.3", "42,3"],
+  [0.1 + 0.2, "0.3", "0,3"],
+  [2500, "2500", "2500"],
+])("writes the number %s", (n, english, indonesian) => {
+  expect(en.number(n)).toBe(english)
+  expect(id.number(n)).toBe(indonesian)
+})
+
 it("reaches every component, and what is none", () => {
   const Word = () => <p>{useT()("Settings")}</p>
   const { unmount } = render(<Word />)

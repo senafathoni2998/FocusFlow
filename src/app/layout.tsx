@@ -3,7 +3,7 @@ import "./globals.css";
 import Navigation from "@/components/Navigation";
 import { auth } from "@/lib/auth";
 import { LanguageProvider } from "@/lib/i18n/client";
-import { chosenLanguage } from "@/lib/i18n/server";
+import { chosenLanguage, getT } from "@/lib/i18n/server";
 import { chosenTheme } from "@/lib/theme";
 import Providers from "@/components/Providers";
 import ChatWidget from "@/components/chat/ChatWidget";
@@ -15,10 +15,13 @@ import TaskPanel from "@/components/tasks/TaskPanel";
 import NoteBar from "@/components/ui/NoteBar";
 import { Suspense } from "react";
 
-export const metadata: Metadata = {
-  title: "FocusFlow - Productivity Dashboard",
-  description: "Manage tasks, track focus sessions, and boost productivity",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT()
+  return {
+    title: { template: "%s · FocusFlow", default: "FocusFlow" },
+    description: t("Manage tasks, track focus sessions, and boost productivity"),
+  }
+}
 
 export default async function RootLayout({
   children,

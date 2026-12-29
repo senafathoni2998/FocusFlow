@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { LanguageProvider } from "@/lib/i18n/client"
 import type { Habit } from "@/types/habit"
 
 jest.mock("@/components/habits/HabitHeatmap", () => {
@@ -32,6 +33,12 @@ describe("HabitDetail", () => {
     expect(screen.getByText("Streak")).toBeInTheDocument()
     expect(screen.getByText("This month")).toBeInTheDocument()
     expect(screen.getByTestId("heatmap")).toBeInTheDocument()
+  })
+
+  it("writes decimals as the language does", () => {
+    const habit = mk({ goalType: "amount", targetAmount: 2.5, unit: "liter" })
+    render(<LanguageProvider language="id"><HabitDetail habit={habit} onClose={() => {}} /></LanguageProvider>)
+    expect(screen.getByText(/2,5 liter/)).toBeInTheDocument()
   })
 
   it("closes on Escape", async () => {

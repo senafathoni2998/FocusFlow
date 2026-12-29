@@ -33,7 +33,7 @@ for (const path of files("src")) {
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) {
       const by = node.expression.getText()
-      const texts = by === "t" || by === "clientT()" ? node.arguments.slice(0, 1) : by === "t.count" || by === "clientT().count" ? node.arguments.slice(1, 3) : []
+      const texts = by === "t" || by === "clientT()" || by === "titled" ? node.arguments.slice(0, 1) : by === "t.count" || by === "clientT().count" ? node.arguments.slice(1, 3) : []
       // Both sides of `t(open ? "Hide" : "Show")`.
       const literals = (arg: ts.Node): string[] =>
         ts.isStringLiteralLike(arg)

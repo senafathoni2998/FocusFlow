@@ -191,8 +191,8 @@ it("the phone's home screen", async () => {
     { status: "todo", dueDate: at(28) },
     { status: "completed", completedAt: at(27, 17, 10) },
     { status: "completed", completedAt: at(27, 16, 50) }, // ten to midnight, yesterday
-    { status: "completed", completedAt: at(20, 17) }, // the first moment of the week shown
-    { status: "completed", completedAt: at(20, 16, 59) },
+    { status: "completed", completedAt: at(21, 17) }, // the first moment of the seven days shown
+    { status: "completed", completedAt: at(21, 16, 59) },
   ])
 
   expect((await getDashboard("u1")).tasks).toMatchObject({
@@ -201,7 +201,7 @@ it("the phone's home screen", async () => {
     completedToday: 1,
     completedThisWeek: 3,
   })
-  expect(prisma.focusSession.findMany.mock.calls[0][0].where.startTime).toEqual({ gte: at(20, 17) })
+  expect(prisma.focusSession.findMany.mock.calls[0][0].where.startTime).toEqual({ gte: at(21, 17) })
 })
 
 it("a goal's days left", async () => {

@@ -7,6 +7,9 @@ import { getSettings } from "@/lib/services/profileService"
 import { doneToday, tasksToPlan } from "@/lib/services/taskService"
 import { datesForBrowser, userClock } from "@/lib/userClock"
 import { leftToday } from "@/lib/week"
+import { titled } from "@/lib/i18n/server"
+
+export const generateMetadata = titled("Upcoming")
 
 export default async function UpcomingPage() {
   const session = await auth()

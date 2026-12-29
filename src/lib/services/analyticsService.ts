@@ -20,8 +20,9 @@ export async function getDashboard(userId: string) {
   const todayStart = startOfLocalDay(clock.now)
   const tomorrowStart = new Date(todayStart)
   tomorrowStart.setDate(tomorrowStart.getDate() + 1)
-  const weekAgo = new Date(todayStart)
-  weekAgo.setDate(weekAgo.getDate() - 7)
+  // Seven days with today, as the phone calls it.
+  const weekStart = new Date(todayStart)
+  weekStart.setDate(weekStart.getDate() - 6)
 
   // Only top-level tasks count toward the headline board numbers (subtasks roll up).
   const tasks = await prisma.task.findMany({
@@ -53,12 +54,12 @@ export async function getDashboard(userId: string) {
       // Upper-bounded like completedToday. No write path can produce a future
       // completedAt today (every one is server-stamped), but an unbounded
       // comparison would count one the moment an import or backfill could.
-      if (c >= weekAgo && c < tomorrowStart) completedThisWeek++
+      if (c >= weekStart && c < tomorrowStart) completedThisWeek++
     }
   }
 
   const sessions = await prisma.focusSession.findMany({
-    where: { userId, status: "completed", type: "pomodoro", startTime: { gte: clock.momentOf(weekAgo) } },
+    where: { userId, status: "completed", type: "pomodoro", startTime: { gte: clock.momentOf(weekStart) } },
     select: { startTime: true, endTime: true },
   })
   const focusSince = (start: Date) =>
@@ -79,7 +80,7 @@ export async function getDashboard(userId: string) {
       completedToday,
       completedThisWeek,
     },
-    focusMinutesThisWeek: focusSince(weekAgo),
+    focusMinutesThisWeek: focusSince(weekStart),
     focusMinutesToday: focusSince(todayStart),
     focusGoalMin: user?.focusGoalMin ?? null,
     activeGoals,

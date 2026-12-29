@@ -18,9 +18,11 @@ import { localDayKey } from "@/lib/habitStats"
 import { getCalendarLink } from "@/lib/services/calendarService"
 import { getMe } from "@/lib/services/profileService"
 import { listTrash } from "@/lib/services/trashService"
-import { getT, toldLanguage } from "@/lib/i18n/server"
+import { getT, titled, toldLanguage } from "@/lib/i18n/server"
 import { chosenTheme } from "@/lib/theme"
 import { userClock } from "@/lib/userClock"
+
+export const generateMetadata = titled("Settings")
 
 export default async function SettingsPage() {
   const session = await auth()

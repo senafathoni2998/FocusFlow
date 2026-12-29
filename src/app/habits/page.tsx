@@ -2,6 +2,9 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { getHabits } from "@/app/actions/habits"
 import HabitBoard from "@/components/habits/HabitBoard"
+import { titled } from "@/lib/i18n/server"
+
+export const generateMetadata = titled("Habits")
 
 export default async function HabitsPage() {
   const session = await auth()

@@ -40,7 +40,7 @@ export default function TodayHabits({ habits: fromServer, today, say }: TodayHab
                 <p className="flex flex-wrap gap-x-3 text-sm text-gray-600">
                   {habit.goalType === "amount" && (
                     <span>
-                      {todayAmount}/{habit.targetAmount ?? 1} {habit.unit}
+                      {t.number(todayAmount)}/{t.number(habit.targetAmount ?? 1)} {habit.unit}
                     </span>
                   )}
                   {habit.frequencyType === "weekly" && (

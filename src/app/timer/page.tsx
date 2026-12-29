@@ -6,6 +6,9 @@ import FocusStreak from "@/components/dashboard/FocusStreak"
 import { getSettings } from "@/lib/services/profileService"
 import { focusToday } from "@/lib/services/sessionService"
 import { userClock } from "@/lib/userClock"
+import { titled } from "@/lib/i18n/server"
+
+export const generateMetadata = titled("Focus timer")
 
 export default async function TimerPage() {
   const session = await auth()

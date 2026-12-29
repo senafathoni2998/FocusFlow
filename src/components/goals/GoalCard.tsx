@@ -12,7 +12,6 @@ const FILL: Record<string, string> = {
   danger: "bg-danger-500",
 }
 
-const formatNum = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10))
 
 interface GoalCardProps {
   goal: Goal
@@ -41,7 +40,7 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
   const metaLabel = isTasks
     ? t("{done}/{total} tasks", { done: goal.taskCompleted ?? 0, total: goal.taskTotal ?? 0 })
     : isNumeric
-      ? `${formatNum(goal.currentValue)}/${formatNum(goal.targetValue ?? 0)} ${goal.unit ?? ""}`
+      ? `${t.number(goal.currentValue)}/${t.number(goal.targetValue ?? 0)} ${goal.unit ?? ""}`
       : `${progress.percent}%`
 
   const pace = mounted ? progress.pace : null

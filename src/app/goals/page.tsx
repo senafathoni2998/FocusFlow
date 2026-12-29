@@ -2,6 +2,9 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { getGoals } from "@/app/actions/goals"
 import GoalBoard from "@/components/goals/GoalBoard"
+import { titled } from "@/lib/i18n/server"
+
+export const generateMetadata = titled("Goals")
 
 export default async function GoalsPage() {
   const session = await auth()

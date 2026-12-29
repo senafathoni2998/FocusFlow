@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import { cookies, headers } from "next/headers"
 import { translator, type Language } from "."
 
@@ -32,3 +33,6 @@ async function asked(): Promise<Language> {
 
 /** For a page or its parts that are made on the server. */
 export const getT = async () => translator(await chosenLanguage())
+
+/** What a page is called in its tab: `export const generateMetadata = titled("Tasks")`. */
+export const titled = (name: string) => async (): Promise<Metadata> => ({ title: (await getT())(name) })

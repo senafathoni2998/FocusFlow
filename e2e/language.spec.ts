@@ -202,3 +202,12 @@ test("an Indonesian browser is spoken to in Indonesian, until English is chosen"
   await expect(page.getByRole("link", { name: "Upcoming" })).toBeVisible()
   await expect(button("Move TODAY")).toBeVisible()
 })
+
+test("the tab says which page it is, also after a click in the menu", async ({ page }) => {
+  await signIn(page)
+  await expect(page).toHaveTitle("Hari ini · FocusFlow")
+  for (const name of ["Tugas", "Kebiasaan", "Tujuan"]) {
+    await page.getByRole("navigation").getByRole("link", { name, exact: true }).click()
+    await expect(page).toHaveTitle(`${name} · FocusFlow`)
+  }
+})

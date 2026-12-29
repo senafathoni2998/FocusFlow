@@ -55,7 +55,7 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
           )}
           {isAmount && (
             <span className="tabular-nums">
-              {todayAmount}/{target} {habit.unit ?? ""}
+              {t.number(todayAmount)}/{t.number(target)} {habit.unit ?? ""}
             </span>
           )}
           <span className="text-gray-400 tabular-nums">{t("{n}% this month", { n: monthlyRate })}</span>
