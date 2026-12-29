@@ -11,6 +11,7 @@ jest.mock("next-auth", () => ({
   __esModule: true,
   default: jest.fn(() => ({ handlers: {}, signIn: jest.fn(), signOut: jest.fn(), auth: jest.fn() })),
 }))
+jest.mock("@/lib/apiAuth", () => ({}))
 jest.mock("next-auth/providers/credentials", () => ({
   __esModule: true,
   default: (options: unknown) => options,

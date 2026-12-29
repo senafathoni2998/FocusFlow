@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { signOutOthers } from "@/app/actions/account"
+import { useRouter } from "next/navigation"
 import { saveSettings } from "@/app/actions/settings"
 import Card from "@/components/ui/Card"
 import SaveState from "@/components/ui/SaveState"
@@ -13,9 +13,20 @@ import { useT } from "@/lib/i18n/client"
 const FIELD = "block w-full max-w-sm mt-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800"
 const LABEL = "block text-sm font-medium text-gray-700"
 
+const signOutOthers = async (given: { password: string; newPassword?: string; keep?: string }): Promise<{ error?: string }> => {
+  const res = await fetch("/api/sign-out-others", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(given),
+  })
+  // A proxy that turns it away answers with a page of its own.
+  return res.json().catch(() => ({ error: "Could not change that. Try again." }))
+}
+
 /** Who it is, and what to do when somebody else may know the password or have the phone. */
 export default function AccountCard({ name: fromServer, email }: { name: string; email: string }) {
   const t = useT()
+  const router = useRouter()
   const [name, setName] = useState(fromServer)
   const saving = useAutosave<{ name: string }>({ name: name.trim() }, saveSettings)
   const [password, setPassword] = useState("")
@@ -33,6 +44,7 @@ export default function AccountCard({ name: fromServer, email }: { name: string;
     setPassword("")
     setNewPassword("")
     setSaid({ text: t(changed ? "Your password is changed. Every other device is signed out." : "Every other device is signed out.") })
+    router.refresh() // the calendar link is gone
   }
 
   return (

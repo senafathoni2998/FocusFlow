@@ -140,15 +140,13 @@ const elsewhereSchema = z.object({
 })
 
 /**
- * Sign out every device but the one that asks, which has been signed in since `since`,
- * with another password from now on if one is given.
- *
- * A browser stays as it is (`stays`). A phone goes on with the new tokens in the answer, and
- * the ones it had are over too: they may be what was stolen.
+ * Sign out every device, with another password from now on if one is given. The one that
+ * asks, and has been signed in since `since`, goes on with the new tokens in the answer. What
+ * it had is over too: that may be what was stolen.
  *
  * Tokens can't be taken back. What can be said is from when on they count.
  */
-export async function signOutElsewhere(userId: string, input: unknown, since: number | undefined, stays = false) {
+export async function signOutElsewhere(userId: string, input: unknown, since: number | undefined) {
   const { password, newPassword, keep } = elsewhereSchema.parse(input)
   const user = await provenBy(userId, password, since)
   const hashed = newPassword && (await hash(newPassword, 10)) // takes a while, so before the clock is read
@@ -158,7 +156,6 @@ export async function signOutElsewhere(userId: string, input: unknown, since: nu
       where: { id: userId },
       data: {
         sessionsFrom: from,
-        sessionKept: stays && since ? new Date(since) : null,
         // A way in as well, and one that whoever is to be kept out may have copied.
         calendarToken: null,
         ...(hashed && { password: hashed }),

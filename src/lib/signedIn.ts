@@ -2,13 +2,12 @@ import { prisma } from "@/lib/prisma"
 
 /**
  * The account of somebody who signed in at `at` (epoch ms), or null when that is over: it
- * was deleted, or another device signed out all the others after that (signOutElsewhere).
+ * was deleted, or every device was signed out after that (signOutElsewhere).
  */
 export async function isSignedIn(userId: string, at: number) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { name: true, sessionsFrom: true, sessionKept: true },
+    select: { name: true, sessionsFrom: true },
   })
-  if (!user?.sessionsFrom) return user
-  return at >= user.sessionsFrom.getTime() || at === user.sessionKept?.getTime() ? user : null
+  return user && at >= (user.sessionsFrom?.getTime() ?? 0) ? user : null
 }

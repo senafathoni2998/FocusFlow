@@ -103,6 +103,11 @@ async function verify(token: string, audience: string, wrong: string): Promise<A
   return { userId: sub, since }
 }
 
+/** Verify an access token. Throws 401 otherwise. */
+export function verifyAccessToken(token: string): Promise<ApiSession> {
+  return verify(token, ACCESS_AUD, "Invalid or expired token")
+}
+
 /** Verify a refresh token. Throws 401 otherwise. */
 export function verifyRefreshToken(token: string): Promise<ApiSession> {
   return verify(token, REFRESH_AUD, "Invalid or expired refresh token")
@@ -128,5 +133,5 @@ export async function requireApiSession(req: Request): Promise<ApiSession> {
   if (!token) {
     throw unauthorized("Missing bearer token")
   }
-  return verify(token, ACCESS_AUD, "Invalid or expired token")
+  return verifyAccessToken(token)
 }

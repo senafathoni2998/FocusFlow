@@ -1,8 +1,15 @@
-import { test, expect } from "@playwright/test"
+import { test, expect, type Page } from "@playwright/test"
 import { closeDb, E2E_EMAIL, E2E_PASSWORD, seed } from "./support/db"
 import { signIn, signInAsPhone } from "./support/board"
 
 /** Signing the others out, with two browsers and a phone that are really signed in. */
+
+/**
+ * With nothing under way any more. Every answer brings the cookie along that its request
+ * came with, and one from before would take the new one away: this browser has to sign in
+ * again then. Nobody types a password that fast.
+ */
+const openSettings = (page: Page) => page.goto("/settings", { waitUntil: "networkidle" })
 
 test.afterAll(async () => {
   await closeDb()
@@ -18,7 +25,7 @@ test("another password signs out every other device, and not this one", async ({
   expect((await request.get("/api/v1/tasks", { headers: phone })).status()).toBe(200)
   await page.waitForTimeout(1100) // the token of a phone has whole seconds
 
-  await page.goto("/settings")
+  await openSettings(page)
   await page.getByLabel("Current password").fill(E2E_PASSWORD)
   await page.getByLabel("New password").fill("another-password-9")
   await page.getByRole("button", { name: "Change password" }).click()
@@ -41,6 +48,35 @@ test("another password signs out every other device, and not this one", async ({
   await page.reload()
   await expect(page.getByRole("button", { name: "ALPHA", exact: true })).toBeVisible()
   await elsewhere.close()
+})
+
+test("a copy of this browser's own cookie is over as well", async ({ page, context, browser }) => {
+  await seed([{ title: "ALPHA", order: 1 }])
+  await signIn(page)
+  const copied = await browser.newContext({ storageState: await context.storageState() })
+  const thief = await copied.newPage()
+  await thief.goto("/tasks")
+  await expect(thief.getByRole("button", { name: "ALPHA", exact: true })).toBeVisible()
+
+  await openSettings(page)
+  await page.getByRole("button", { name: "Make a link" }).click()
+  await expect(page.getByRole("textbox", { name: "Calendar link" })).toBeVisible()
+  await page.getByLabel("Current password").fill(E2E_PASSWORD)
+  await page.getByRole("button", { name: "Only sign out other devices" }).click()
+  await expect(page.getByText("Every other device is signed out.", { exact: true })).toBeVisible()
+  // The page is drawn again with the new cookie, and stays where it is.
+  await expect(page.getByRole("button", { name: "Make a link" })).toBeVisible()
+  await expect(page.getByText("Every other device is signed out.", { exact: true })).toBeVisible()
+
+  // Nor is it let in by asking for a new one itself.
+  const { csrfToken } = await (await copied.request.get("/api/auth/csrf")).json()
+  await copied.request.post("/api/auth/session", { data: { csrfToken, data: { renewed: "x", signedInAt: Date.now() } } })
+  await thief.goto("/tasks")
+  await expect(thief).toHaveURL(/signin/)
+
+  await page.goto("/tasks")
+  await expect(page.getByRole("button", { name: "ALPHA", exact: true })).toBeVisible()
+  await copied.close()
 })
 
 test("the name is greeted on the next page", async ({ page }) => {

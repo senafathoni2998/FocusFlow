@@ -115,10 +115,29 @@ describe("a browser", () => {
     expect(await jwt({ token })).toBeNull()
   })
 
-  it("that asked for it stays, and no other one", async () => {
-    account({ sessionsFrom: NOON, sessionKept: new Date(5000) })
-    expect(await jwt({ token: { id: "u1", signedInAt: 5000 } })).toMatchObject({ id: "u1", signedInAt: 5000 })
-    expect(await jwt({ token: { id: "u1", signedInAt: 5001 } })).toBeNull()
+  it("that asked for it goes on with a new cookie, and a copy of the old one is over", async () => {
+    const old = { id: "u1", signedInAt: 5000 }
+    account({ sessionsFrom: NOON })
+    mockVerify.mockResolvedValue({ payload: { sub: "u1", since: NOON.getTime() } })
+    const renewed = await jwt({ token: old, trigger: "update", session: { renewed: "t" } })
+    expect(renewed).toMatchObject({ id: "u1", signedInAt: NOON.getTime() })
+    expect(await jwt({ token: renewed })).toMatchObject({ id: "u1", signedInAt: NOON.getTime() })
+    expect(await jwt({ token: old })).toBeNull()
+  })
+
+  it.each([
+    ["what the server did not sign", null],
+    ["a token of somebody else", { sub: "u2", since: NOON.getTime() }],
+    ["a token that is over itself", { sub: "u1", since: 4000 }],
+  ])("gets no new cookie for %s", async (_, payload) => {
+    // Whoever has a cookie can ask for this, also with one that is over.
+    if (payload) mockVerify.mockResolvedValue({ payload })
+    else mockVerify.mockRejectedValue(new Error("signature verification failed"))
+    const ask = () => jwt({ token: { id: "u1", signedInAt: 5000 }, trigger: "update", session: { renewed: "t" } })
+    account({ sessionsFrom: NOON })
+    expect(await ask()).toBeNull()
+    account({ sessionsFrom: new Date(4500) })
+    expect(await ask()).toMatchObject({ id: "u1", signedInAt: 5000 })
   })
 
   it("that signed in before there was such a time goes on until somebody asks", async () => {
@@ -131,8 +150,6 @@ describe("a browser", () => {
     expect(await jwt({ token })).toMatchObject({ id: "u1", signedInAt: 5000 })
     account({ sessionsFrom: NOON })
     expect(await jwt({ token })).toBeNull()
-    account({ sessionsFrom: NOON, sessionKept: new Date(5000) }) // it asked, and stays
-    expect(await jwt({ token })).toMatchObject({ id: "u1", signedInAt: 5000 })
   })
 
   it("is not signed out because the database is down", async () => {
@@ -165,13 +182,7 @@ describe("signing out everywhere else", () => {
     expect(answer.user).toEqual({ id: "u1", email: "a@b.co", name: null })
     expect(JSON.parse(answer.refreshToken)).toEqual({ sub: "u1", since: NOON.getTime() })
     // Not even the tokens that it had: they may be what was stolen.
-    expect(written()).toEqual({ where: { id: "u1" }, data: { sessionsFrom: NOON, sessionKept: null, calendarToken: null } })
-  })
-
-  it("keeps the browser that asks", async () => {
-    account(user)
-    await signOutElsewhere("u1", { password: "right password" }, 5000, true)
-    expect(written().data.sessionKept).toEqual(new Date(5000))
+    expect(written()).toEqual({ where: { id: "u1" }, data: { sessionsFrom: NOON, calendarToken: null } })
   })
 
   it("changes the password as well when there is a new one", async () => {

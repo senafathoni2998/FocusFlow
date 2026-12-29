@@ -25,10 +25,8 @@ model User {
   /// default of userSettings.ts.
   dayMinutes    Int[] @default([])
 
-  /// Whoever signed in before this is signed out, but for the browser that signed in at
-  /// `sessionKept`: that one asked for it. See signOutElsewhere.
+  /// Whoever signed in before this is signed out. See signOutElsewhere.
   sessionsFrom DateTime?
-  sessionKept  DateTime?
 
   /// What the address of the calendar link carries. Whoever knows it can read the titles
   /// of the tasks. Null = no link.
