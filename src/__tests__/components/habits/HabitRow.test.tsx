@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import HabitRow from "@/components/habits/HabitRow"
+import { LanguageProvider } from "@/lib/i18n/client"
 import type { Habit } from "@/types/habit"
 
 const mk = (o: Partial<Habit> = {}): Habit => ({
@@ -42,6 +43,16 @@ describe("HabitRow", () => {
     expect(screen.getByText(/0\/8 cups/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: /^Increase/ }))
     expect(onCheckIn).toHaveBeenCalledWith(1)
+  })
+
+  it("writes decimals as the language does", () => {
+    const habit = mk({ goalType: "amount", targetAmount: 2.5, unit: "liter" })
+    render(
+      <LanguageProvider language="id">
+        <HabitRow habit={habit} onCheckIn={noop} onEdit={noop} onDelete={noop} onOpenDetail={noop} />
+      </LanguageProvider>
+    )
+    expect(screen.getByText(/0\/2,5 liter/)).toBeInTheDocument()
   })
 
   it("clicking the name opens the detail panel", async () => {

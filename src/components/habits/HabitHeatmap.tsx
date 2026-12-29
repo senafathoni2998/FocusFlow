@@ -51,7 +51,7 @@ export default function HabitHeatmap({ habit, weeks = 16, now = new Date() }: Ha
       if (future) cls = "bg-transparent"
       else if (isSatisfied(habit, amt)) cls = full
       else if (isAmount && amt > 0) cls = partial
-      return { key, cls, title: future ? key : `${key} · ${amt}` }
+      return { key, cls, title: future ? key : `${key} · ${t.number(amt)}` }
     })
   )
 

@@ -50,7 +50,7 @@ export default function HabitDetail({ habit, onClose }: HabitDetailProps) {
           <h2 className="text-xl font-bold text-gray-900 break-words">{habit.name}</h2>
           <p className="text-sm text-gray-500">
             {habit.goalType === "amount"
-              ? t("Reach {amount}", { amount: habit.unit ? `${target} ${habit.unit}` : target })
+              ? t("Reach {amount}", { amount: `${t.number(target)} ${habit.unit ?? ""}`.trim() })
               : t("Mark done")}
             {" · "}
             {frequencyLabel(habit, t)}

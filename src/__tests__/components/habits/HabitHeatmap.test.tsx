@@ -1,5 +1,6 @@
-import { render } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import HabitHeatmap from "@/components/habits/HabitHeatmap"
+import { LanguageProvider } from "@/lib/i18n/client"
 import type { Habit } from "@/types/habit"
 
 const NOW = new Date(2026, 6, 15, 12, 0, 0) // Wed 15 Jul 2026, local
@@ -30,6 +31,12 @@ describe("HabitHeatmap", () => {
     const { container } = render(<HabitHeatmap habit={mk()} weeks={4} now={NOW} />)
     expect(container.querySelectorAll(".flex.flex-col").length).toBe(4)
     expect(container.querySelectorAll(".w-3.h-3").length).toBe(28)
+  })
+
+  it("writes decimals as the language does", () => {
+    const habit = mk({ goalType: "amount", targetAmount: 8, checkIns: [ci(2026, 6, 15, 2.5)] })
+    render(<LanguageProvider language="id"><HabitHeatmap habit={habit} weeks={4} now={NOW} /></LanguageProvider>)
+    expect(screen.getByTitle("2026-07-15 · 2,5")).toBeInTheDocument()
   })
 
   it("colors a satisfied day with the habit's fill", () => {

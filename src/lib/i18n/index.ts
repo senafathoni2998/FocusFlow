@@ -108,6 +108,11 @@ export function translator(language: Language) {
     said,
     /** For `toLocale…`: undefined is what the device says. */
     locale: language === "id" ? "id-ID" : undefined,
+    /** "8" and "42.5" / "42,5": one decimal, if there is something in it. */
+    number: (n: number) => {
+      const rounded = String(Math.round(n * 10) / 10)
+      return language === "id" ? rounded.replace(".", ",") : rounded
+    },
     /** One of two texts, by number: `t.count(n, "1 task", "{n} tasks")`. In Indonesian there is only the second. */
     count: (n: number, one: string, many: string, values?: Values) =>
       t(n === 1 && language === "en" ? one : many, { n, ...values }),
