@@ -13,7 +13,7 @@
  */
 
 import { renderToStaticMarkup } from "react-dom/server"
-import RootLayout, { metadata } from "@/app/layout"
+import RootLayout, { generateMetadata } from "@/app/layout"
 
 // Mock the dependencies
 jest.mock("@/lib/auth", () => ({
@@ -56,21 +56,10 @@ jest.mock("@/app/globals.css", () => ({}))
 import { auth } from "@/lib/auth"
 
 describe("RootLayout", () => {
-  describe("metadata", () => {
-    it("should export correct metadata", () => {
-      expect(metadata).toBeDefined()
-      expect(metadata.title).toBe("FocusFlow - Productivity Dashboard")
-      expect(metadata.description).toBe(
-        "Manage tasks, track focus sessions, and boost productivity"
-      )
-    })
-
-    it("should have title as string", () => {
-      expect(typeof metadata.title).toBe("string")
-    })
-
-    it("should have description as string", () => {
-      expect(typeof metadata.description).toBe("string")
+  it("names the site after the page, and by itself where there is none", async () => {
+    expect(await generateMetadata()).toEqual({
+      title: { template: "%s · FocusFlow", default: "FocusFlow" },
+      description: "Manage tasks, track focus sessions, and boost productivity",
     })
   })
 
@@ -110,30 +99,12 @@ describe("RootLayout", () => {
   })
 
   describe("Component Exports", () => {
-    it("should export metadata", () => {
-      expect(metadata).toBeDefined()
-    })
-
     it("should export default component", () => {
       expect(RootLayout).toBeDefined()
     })
 
     it("should be an async function", () => {
       expect(RootLayout.constructor.name).toBe("AsyncFunction")
-    })
-  })
-
-  describe("Metadata Values", () => {
-    it("should contain FocusFlow in title", () => {
-      expect(metadata.title).toContain("FocusFlow")
-    })
-
-    it("should mention productivity in description", () => {
-      expect(metadata.description.toLowerCase()).toContain("productivity")
-    })
-
-    it("should mention tasks in description", () => {
-      expect(metadata.description.toLowerCase()).toContain("tasks")
     })
   })
 })

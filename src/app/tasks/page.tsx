@@ -9,7 +9,9 @@ import { getSavedFilters } from "@/app/actions/savedFilters"
 import { localDayKey } from "@/lib/habitStats"
 import { datesForBrowser, userClock } from "@/lib/userClock"
 import TasksWorkspace from "@/components/tasks/TasksWorkspace"
-import { getT } from "@/lib/i18n/server"
+import { getT, titled } from "@/lib/i18n/server"
+
+export const generateMetadata = titled("Tasks")
 
 export default async function TasksPage() {
   const session = await auth()

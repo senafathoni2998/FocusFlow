@@ -9,7 +9,9 @@ import { undecided } from "@/lib/services/reviewService"
 import { focusToday } from "@/lib/services/sessionService"
 import { tasksForToday } from "@/lib/services/taskService"
 import { datesForBrowser, timeForBrowser, userClock } from "@/lib/userClock"
-import { getT } from "@/lib/i18n/server"
+import { getT, titled } from "@/lib/i18n/server"
+
+export const generateMetadata = titled("Today")
 
 export default async function TodayPage() {
   const session = await auth()

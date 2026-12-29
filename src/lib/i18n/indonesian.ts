@@ -44,6 +44,7 @@ export const INDONESIAN: Record<string, string> = {
 
   // Home, signing in, pages that are not there
   "Your productivity companion for task management and focused work": "Teman produktif untuk mengatur tugas dan bekerja dengan fokus",
+  "Manage tasks, track focus sessions, and boost productivity": "Kelola tugas, catat sesi fokus, dan jadi lebih produktif",
   "Sign In": "Masuk",
   "Sign Up": "Daftar",
   "Sign in": "Masuk",

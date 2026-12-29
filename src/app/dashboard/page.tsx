@@ -14,7 +14,9 @@ import { localDayKey } from "@/lib/habitStats"
 import { getAnalytics } from "@/lib/services/analyticsService"
 import { undecided } from "@/lib/services/reviewService"
 import { userClock } from "@/lib/userClock"
-import { getT } from "@/lib/i18n/server"
+import { getT, titled } from "@/lib/i18n/server"
+
+export const generateMetadata = titled("Dashboard")
 
 export default async function DashboardPage() {
   const session = await auth()
