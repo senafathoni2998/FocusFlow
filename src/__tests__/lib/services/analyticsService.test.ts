@@ -16,7 +16,7 @@ const prisma = (global as any).__mockPrismaClient
 const NOW = new Date(2026, 7, 3, 14, 30, 0)
 const TODAY_START = new Date(2026, 7, 3)
 const TOMORROW_START = new Date(2026, 7, 4)
-const WEEK_AGO = new Date(2026, 6, 27)
+const WEEK_START = new Date(2026, 6, 28) // today is the seventh day
 
 type TaskRow = { status: string; dueDate: Date | null; completedAt: Date | null }
 type SessionRow = { startTime: Date; endTime: Date | null }
@@ -155,10 +155,10 @@ describe("analyticsService.getDashboard — completion windows", () => {
     expect(tasks.byStatus.completed).toBe(1)
   })
 
-  it("includes the weekAgo boundary in completedThisWeek and excludes the instant before it", async () => {
+  it("counts seven days with today as this week, from midnight on", async () => {
     arrange([
-      { status: "completed", dueDate: null, completedAt: WEEK_AGO }, // inclusive lower bound
-      { status: "completed", dueDate: null, completedAt: new Date(2026, 6, 26, 23, 59, 59) },
+      { status: "completed", dueDate: null, completedAt: WEEK_START }, // inclusive lower bound
+      { status: "completed", dueDate: null, completedAt: new Date(2026, 6, 27, 23, 59, 59) },
       { status: "completed", dueDate: null, completedAt: new Date(2026, 7, 1, 12, 0) },
       { status: "completed", dueDate: null, completedAt: new Date(2026, 7, 3, 9, 0) },
     ])
@@ -193,7 +193,7 @@ describe("analyticsService.getDashboard — focus minutes", () => {
           userId: "u1",
           status: "completed",
           type: "pomodoro",
-          startTime: { gte: WEEK_AGO },
+          startTime: { gte: WEEK_START },
         },
       })
     )
