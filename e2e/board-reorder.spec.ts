@@ -82,10 +82,12 @@ test("survives repeated drops into the same slot without ever colliding", async 
 test("a repeating task dropped into a full Completed column comes back with its next date", async ({ page }) => {
   // No integer between the two finished cards, so this drop takes the respacing
   // path. It used to relabel the task "completed" and end the series there.
+  // In days to come: one that is late goes on after today, and not after its own day.
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA")
   await seed([
     { title: "ALPHA", order: 10, status: "completed" },
     { title: "BRAVO", order: 11, status: "completed" },
-    { title: "WATER PLANTS", order: 10, due: "2026-12-30", repeats: "daily" },
+    { title: "WATER PLANTS", order: 10, due: inDays(5), repeats: "daily" },
   ])
 
   await signIn(page)
@@ -94,7 +96,7 @@ test("a repeating task dropped into a full Completed column comes back with its 
 
   await dragBelow(page, "WATER PLANTS", "ALPHA")
 
-  expect(await readSeries("WATER PLANTS")).toEqual({ status: "todo", due: "2026-12-31", done: 1 })
+  expect(await readSeries("WATER PLANTS")).toEqual({ status: "todo", due: inDays(6), done: 1 })
   // To Do is the first column, so the card is listed first when the board shows it there.
   await expect.poll(() => titlesOnScreen(page)).toEqual(["WATER PLANTS", "ALPHA", "BRAVO"])
 })
