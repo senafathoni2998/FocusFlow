@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from "@playwright/test"
+import { test, expect, whole, type Browser, type Page } from "./support/test"
 import { Pool } from "pg"
 import { hashSync } from "bcryptjs"
 import { E2E_DATABASE_URL, E2E_PASSWORD, closeDb, seed } from "./support/db"
@@ -63,7 +63,7 @@ async function otherAccount() {
 }
 
 async function signInAsOther(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext()).newPage()
+  const page = whole(await (await browser.newContext()).newPage())
   await page.goto("/auth/signin")
   await page.locator("input[type=email], input[name=email]").fill(OTHER)
   await page.locator("input[type=password]").fill(E2E_PASSWORD)

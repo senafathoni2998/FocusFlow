@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test"
+import { test, expect, whole, type Page } from "./support/test"
 import { closeDb, E2E_EMAIL, E2E_PASSWORD, seed } from "./support/db"
 import { signIn, signInAsPhone } from "./support/board"
 
@@ -19,7 +19,7 @@ test("another password signs out every other device, and not this one", async ({
   await seed([{ title: "ALPHA", order: 1 }])
   await signIn(page)
   const elsewhere = await browser.newContext()
-  const other = await elsewhere.newPage()
+  const other = whole(await elsewhere.newPage())
   await signIn(other)
   const phone = await signInAsPhone(request)
   expect((await request.get("/api/v1/tasks", { headers: phone })).status()).toBe(200)
@@ -54,7 +54,7 @@ test("a copy of this browser's own cookie is over as well", async ({ page, conte
   await seed([{ title: "ALPHA", order: 1 }])
   await signIn(page)
   const copied = await browser.newContext({ storageState: await context.storageState() })
-  const thief = await copied.newPage()
+  const thief = whole(await copied.newPage())
   await thief.goto("/tasks")
   await expect(thief.getByRole("button", { name: "ALPHA", exact: true })).toBeVisible()
 

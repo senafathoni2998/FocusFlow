@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Page } from "@playwright/test"
+import { test, expect, type APIRequestContext, type Page } from "./support/test"
 import { closeDb, seed } from "./support/db"
 import { signIn, signInAsPhone } from "./support/board"
 

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test"
+import { test, expect, type Page } from "./support/test"
 import { INDONESIAN } from "../src/lib/i18n/indonesian"
 import { closeDb, seed } from "./support/db"
 import { signIn } from "./support/board"

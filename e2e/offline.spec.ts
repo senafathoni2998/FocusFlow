@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test"
+import { test, expect } from "./support/test"
 import { closeDb, E2E_EMAIL, E2E_PASSWORD, readColumn, seed } from "./support/db"
 import { openTask, signIn } from "./support/board"
 
