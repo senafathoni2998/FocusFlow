@@ -25,7 +25,7 @@ it.each(["docker-compose.yml", "docker-compose.prod.yml"])("%s hands the app eve
   // Only Groq's key got through: the others could be filled in, and did nothing.
   const app = read(file)
   for (const provider of ["GROQ", "OPENAI", "ANTHROPIC", "DEEPSEEK", "GEMINI"]) {
-    for (const name of [`${provider}_API_KEY`, `${provider}_MODEL`]) {
+    for (const name of [`${provider}_API_KEY`, `${provider}_MODEL`, `${provider}_INSIGHTS_MODEL`]) {
       expect(app).toContain(`      ${name}: \${${name}:-}\n`)
     }
   }

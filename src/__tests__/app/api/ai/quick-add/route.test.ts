@@ -122,4 +122,14 @@ describe("AI quick-add route", () => {
     const call = mockChatCreate.mock.calls[0][0]
     expect(call.tool_choice).toEqual({ type: "function", function: { name: "resolveQuickAdd" } })
   })
+
+  it("says why when the model is gone, and only that something went wrong when nobody knows", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {})
+    mockChatCreate.mockRejectedValueOnce(Object.assign(new Error("404"), { status: 404 }))
+    const gone = await POST(createRequest({ text: "x" }))
+    expect(gone.status).toBe(500)
+    expect((await gone.json()).message).toMatch(/^Groq no longer offers the model /)
+    mockChatCreate.mockRejectedValueOnce(new Error("boom"))
+    expect((await (await POST(createRequest({ text: "x" }))).json()).message).toMatch(/^Sorry, something went wrong\./)
+  })
 })

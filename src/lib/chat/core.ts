@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAIClient } from "@/lib/aiProviders";
+import { AITrouble, ask, getAIClient } from "@/lib/aiProviders";
 import { habitStatsAt, type HabitStats } from "@/lib/habitStats";
 import { goalPercent } from "@/lib/goalStats";
 import { userClock } from "@/lib/userClock";
@@ -584,20 +584,11 @@ Current user context:${taskContext}${goalContext}${habitContext}${reminderContex
     ];
 
     // Call the provider with function/tool calling.
-    const response = await ai.client.chat.completions.create({
-      model: ai.chatModel,
-      messages,
-      tools,
-      tool_choice: "auto",
-      temperature: 0.3,
-      max_tokens: 1024,
-    });
-
-    const choice = response.choices[0];
-    const messageContent = choice.message?.content || "";
+    const said = await ask(ai, { messages, tools, most: 2000 });
+    const messageContent = said?.content || "";
 
     // Check if the model wants to call a tool (we handle a single tool call).
-    const toolCall = choice.message?.tool_calls?.[0];
+    const toolCall = said?.tool_calls?.[0];
     if (toolCall) {
       const functionName = toolCall.function.name;
       let functionArgs: Record<string, any> = {};
@@ -617,7 +608,7 @@ Current user context:${taskContext}${goalContext}${habitContext}${reminderContex
       // exactly one tool result, and providers reject a follow-up where an
       // assistant message has tool_calls without a matching result for each.
       const assistantMsg: OpenAI.Chat.Completions.ChatCompletionMessageParam = {
-        ...choice.message,
+        ...said,
         role: "assistant",
         tool_calls: [toolCall],
       };
@@ -870,13 +861,7 @@ Current user context:${taskContext}${goalContext}${habitContext}${reminderContex
       // Report success with a fallback message instead.
       let finalMessage: string;
       try {
-        const finalResponse = await ai.client.chat.completions.create({
-          model: ai.chatModel,
-          messages: followUpMessages,
-          temperature: 0.3,
-          max_tokens: 1024,
-        });
-        finalMessage = finalResponse.choices[0]?.message?.content || "Done!";
+        finalMessage = (await ask(ai, { messages: followUpMessages, most: 1000 }))?.content || "Done!";
       } catch (summaryError) {
         console.error("[Chat API] Follow-up summarisation failed:", summaryError);
         finalMessage =
@@ -902,7 +887,7 @@ Current user context:${taskContext}${goalContext}${habitContext}${reminderContex
     return NextResponse.json(
       {
         error: "Failed to process chat message",
-        message: "Sorry, something went wrong. Please try again.",
+        message: error instanceof AITrouble ? error.message : "Sorry, something went wrong. Please try again.",
       },
       { status: 500 },
     );

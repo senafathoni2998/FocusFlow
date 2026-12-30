@@ -1322,7 +1322,17 @@ describe("Chat API Route", () => {
 
       await POST(await createRequest({ message: "hi" }))
 
-      expect(mockChatCreate.mock.calls[0][0].model).toBe("gpt-4o-mini")
+      expect(mockChatCreate.mock.calls[0][0].model).toBe("gpt-6-luna")
+    })
+
+    it("says why when the model is gone", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {})
+      mockChatCreate.mockRejectedValue(Object.assign(new Error("400"), { status: 400, code: "model_decommissioned" }))
+
+      const response = await POST(await createRequest({ message: "hi" }))
+
+      expect(response.status).toBe(500)
+      expect((await response.json()).message).toMatch(/^Groq no longer offers the model openai\/gpt-oss-120b\./)
     })
 
     it("returns 500 when the resolved provider has no key even if a preference is stored", async () => {

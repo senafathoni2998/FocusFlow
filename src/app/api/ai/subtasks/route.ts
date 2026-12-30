@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getUserAIProviderPref } from "@/app/actions/settings"
-import { getAIClient } from "@/lib/aiProviders"
+import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
 import OpenAI from "openai"
 import { chosenLanguage } from "@/lib/i18n/server"
 
@@ -87,19 +87,17 @@ ${task.description ? `Details: ${task.description}\n` : ""}${
       existingTitles.length ? `Existing subtasks (do NOT repeat these): ${JSON.stringify(existingTitles)}` : ""
     }`
 
-    const response = await ai.client.chat.completions.create({
-      model: ai.chatModel,
+    const said = await ask(ai, {
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
       tools: [tool],
-      tool_choice: { type: "function", function: { name: "suggestSubtasks" } },
-      temperature: 0.4,
-      max_tokens: 400,
+      must: "suggestSubtasks",
+      most: 1500,
     })
 
-    const toolCall = response.choices[0]?.message?.tool_calls?.[0]
+    const toolCall = said?.tool_calls?.[0]
     let args: Record<string, unknown> = {}
     if (toolCall) {
       try {
@@ -130,7 +128,10 @@ ${task.description ? `Details: ${task.description}\n` : ""}${
   } catch (error) {
     console.error("AI subtasks error:", error)
     return NextResponse.json(
-      { error: "Failed to suggest subtasks", message: "Sorry, something went wrong. Please try again." },
+      {
+        error: "Failed to suggest subtasks",
+        message: error instanceof AITrouble ? error.message : "Sorry, something went wrong. Please try again.",
+      },
       { status: 500 },
     )
   }

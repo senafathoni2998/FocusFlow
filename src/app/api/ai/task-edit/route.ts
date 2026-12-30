@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getUserAIProviderPref } from "@/app/actions/settings"
-import { getAIClient } from "@/lib/aiProviders"
+import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
 import { userClock } from "@/lib/userClock"
 import { TASK_PRIORITIES } from "@/lib/taskConstants"
 import { isRecurrenceFreq, recurrenceLabel, repeatOf, simply, WEEKDAYS } from "@/lib/recurrence"
@@ -196,24 +196,22 @@ AVAILABLE GOALS: ${goals.length ? goals.map((g) => g.title).join(", ") : "(none)
 
 If the instruction changes tags, return the COMPLETE resulting tag list (keep the existing tags the user isn't removing).`
 
-    const response = await ai.client.chat.completions.create({
-      model: ai.chatModel,
+    const said = await ask(ai, {
       messages: [
         { role: "system", content: systemContent },
         { role: "user", content: instruction },
       ],
       tools: [editTool],
       // Force the tool so we reliably get structured output back across providers.
-      tool_choice: { type: "function", function: { name: "applyTaskEdit" } },
-      temperature: 0.2,
-      max_tokens: 512,
+      must: "applyTaskEdit",
+      most: 1500,
     })
 
     // Parse the tool call. Any failure to extract a clean argument object degrades
     // to "no changes" rather than an error — the form shows a friendly "nothing to
     // change, try rephrasing" and the task is never mutated (this endpoint never
     // writes; it only proposes a delta).
-    const toolCall = response.choices[0]?.message?.tool_calls?.[0]
+    const toolCall = said?.tool_calls?.[0]
     let args: Record<string, any> = {}
     if (toolCall) {
       try {
@@ -309,7 +307,7 @@ If the instruction changes tags, return the COMPLETE resulting tag list (keep th
     return NextResponse.json(
       {
         error: "Failed to interpret the edit",
-        message: "Sorry, something went wrong. Please try again.",
+        message: error instanceof AITrouble ? error.message : "Sorry, something went wrong. Please try again.",
       },
       { status: 500 },
     )

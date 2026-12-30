@@ -274,4 +274,14 @@ describe("AI task-edit route", () => {
     // The task lookup / provider call must not run for a rejected request.
     expect(mockChatCreate).not.toHaveBeenCalled()
   })
+
+  it("says why when the model is gone, and only that something went wrong when nobody knows", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {})
+    mockChatCreate.mockRejectedValueOnce(Object.assign(new Error("404"), { status: 404 }))
+    const gone = await POST(createRequest({ taskId: "task-1", instruction: "low" }))
+    expect(gone.status).toBe(500)
+    expect((await gone.json()).message).toMatch(/^Groq no longer offers the model /)
+    mockChatCreate.mockRejectedValueOnce(new Error("boom"))
+    expect((await (await POST(createRequest({ taskId: "task-1", instruction: "low" }))).json()).message).toMatch(/^Sorry, something went wrong\./)
+  })
 })
