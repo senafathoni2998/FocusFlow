@@ -227,7 +227,7 @@ export default function TodayView({ day: serverDay, tasks: fromServer, lists, ha
                     aria-label={t("Reopen {title}", { title: task.title })}
                     className="p-2 rounded-lg shrink-0"
                   >
-                    <span className="block w-6 h-6 rounded-full bg-success-500 text-white text-xs leading-6">✓</span>
+                    <span className="block w-6 h-6 rounded-full bg-success-600 text-white text-xs leading-6">✓</span>
                   </button>
                   <span className="min-w-0 break-words text-gray-600 line-through">{task.title}</span>
                 </li>

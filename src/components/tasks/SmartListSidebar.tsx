@@ -17,7 +17,7 @@ const FAR: DateHorizon[] = ["thisMonth", "nextMonth", "thisYear", "nextYear"]
 
 /** The button at the end of a list or view. With a mouse it is there when it is pointed at. */
 const ASIDE =
-  "shrink-0 px-2.5 py-1.5 rounded text-sm text-gray-600 hover:text-gray-900 bg-white lg:absolute lg:right-1 lg:shadow-sm lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100"
+  "shrink-0 px-2.5 py-1.5 rounded text-sm text-gray-600 hover:text-gray-900 bg-white beside:absolute beside:right-1 beside:shadow-sm beside:opacity-0 beside:group-hover:opacity-100 focus:opacity-100"
 
 type SaveResult = { success?: boolean; error?: string } | undefined
 
@@ -146,13 +146,13 @@ export default function SmartListSidebar({
   ].filter(Boolean)
 
   return (
-    <nav aria-label={t("Smart lists")} className="lg:w-56 lg:flex-shrink-0">
+    <nav aria-label={t("Smart lists")} className="beside:w-56 beside:flex-shrink-0">
       {/* On a phone it is one line until it is asked for: the tasks are what people came for. */}
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="lg:hidden w-full flex items-center justify-between px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-gray-900"
+        className="beside:hidden w-full flex items-center justify-between px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-gray-900"
       >
         <span className="font-medium truncate">{shown.join(", ") || t("All tasks")}</span>
         <span aria-hidden="true" className="text-gray-600">
@@ -160,7 +160,7 @@ export default function SmartListSidebar({
         </span>
       </button>
       <div
-        className={`${open ? "flex" : "hidden"} lg:flex flex-col gap-1 mt-2 lg:mt-0 p-2 lg:p-0 bg-white lg:bg-transparent border border-gray-200 lg:border-0 rounded-lg lg:sticky lg:top-20`}
+        className={`${open ? "flex" : "hidden"} beside:flex flex-col gap-1 mt-2 beside:mt-0 p-2 beside:p-0 bg-white beside:bg-transparent border border-gray-200 beside:border-0 rounded-lg beside:sticky beside:top-20`}
         // Chosen, on a phone: back to the tasks.
         onClick={(e) => {
           if ((e.target as Element).closest("[data-view]")) setOpen(false)

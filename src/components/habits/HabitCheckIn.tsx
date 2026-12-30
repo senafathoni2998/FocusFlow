@@ -2,13 +2,7 @@
 
 import type { Habit } from "@/types/habit"
 import { useT } from "@/lib/i18n/client"
-
-const FILL: Record<string, string> = {
-  primary: "bg-primary-500",
-  success: "bg-success-500",
-  warning: "bg-warning-500",
-  danger: "bg-danger-500",
-}
+import { SIGN_FILL } from "@/components/ui/signFill"
 
 interface HabitCheckInProps {
   habit: Habit
@@ -23,7 +17,7 @@ interface HabitCheckInProps {
 /** What ticks a habit off for today: one button, or two for an amount. */
 export default function HabitCheckIn({ habit, todayAmount, todayDone, onCheckIn, waiting, busy }: HabitCheckInProps) {
   const t = useT()
-  const fill = FILL[habit.color] ?? FILL.primary
+  const fill = SIGN_FILL[habit.color] ?? SIGN_FILL.primary
 
   if (habit.goalType === "amount") {
     return (

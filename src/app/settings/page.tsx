@@ -44,7 +44,7 @@ export default async function SettingsPage() {
 
   return (
     <main className="min-h-screen bg-gray-50">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24">
         <h1 className="text-2xl font-bold text-gray-900">{t("Settings")}</h1>
         <AccountCard name={user.name ?? ""} email={user.email} />
         <AppearanceCard theme={theme} language={language} />

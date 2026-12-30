@@ -389,7 +389,7 @@ export default function TasksWorkspace({
 
       <QuickAddBar onCreated={handleUpdate} lists={lists} listId={filters.listId} />
 
-      <div className="flex flex-col lg:flex-row gap-3 lg:gap-6">
+      <div className="flex flex-col beside:flex-row gap-3 beside:gap-6">
         <SmartListSidebar
           tasks={current}
           now={now}

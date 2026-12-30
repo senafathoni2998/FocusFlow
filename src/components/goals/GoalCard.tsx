@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import type { Goal } from "@/types/goal"
 import { computeGoalProgress } from "@/lib/goalStats"
 import { useT } from "@/lib/i18n/client"
+import { SIGN_FILL } from "@/components/ui/signFill"
 
 const FILL: Record<string, string> = {
   primary: "bg-primary-500",
@@ -12,6 +13,8 @@ const FILL: Record<string, string> = {
   danger: "bg-danger-500",
 }
 
+/** High enough for a finger, on a phone. */
+const ACTION = "px-1 py-2 sm:p-0"
 
 interface GoalCardProps {
   goal: Goal
@@ -35,6 +38,7 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
   const isTasks = goal.progressType === "tasks"
   const isAchieved = goal.status === "achieved"
   const fill = FILL[goal.color] ?? FILL.primary
+  const signFill = SIGN_FILL[goal.color] ?? SIGN_FILL.primary
   const step = isNumeric ? 1 : 10
 
   const metaLabel = isTasks
@@ -61,17 +65,18 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
   }
 
   return (
-    <div className="flex items-center gap-3 bg-white rounded-lg border border-gray-200 p-3 hover:shadow-sm transition">
-      <span className="text-2xl" aria-hidden="true">
+    // On a phone the buttons have a line of their own, or nothing would be left for the title.
+    <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5 bg-white rounded-lg border border-gray-200 p-3 hover:shadow-sm transition">
+      <span className="w-9 shrink-0 text-2xl" aria-hidden="true">
         {goal.icon}
       </span>
 
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 basis-[calc(100%-3rem)] sm:basis-0">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onOpenDetail}
-            className="font-medium text-gray-900 truncate text-left hover:text-primary-700 hover:underline"
+            className="font-medium text-gray-900 min-w-0 break-words text-left hover:text-primary-700 hover:underline"
           >
             {goal.title}
           </button>
@@ -107,7 +112,7 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
         </div>
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 ml-11 sm:ml-0">
         {!isTasks && (
           <>
             <button
@@ -124,7 +129,7 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
               onClick={() => onAdjust(step)}
               disabled={busy}
               aria-label={t("Increase progress")}
-              className={`w-8 h-8 rounded-full text-white leading-none ${fill} disabled:opacity-50`}
+              className={`w-8 h-8 rounded-full text-white leading-none ${signFill} disabled:opacity-50`}
             >
               +
             </button>
@@ -137,26 +142,26 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
           aria-label={t(isAchieved ? "Reactivate" : "Mark achieved")}
           aria-pressed={isAchieved}
           className={`w-9 h-9 rounded-full flex items-center justify-center border-2 transition disabled:opacity-50 ${
-            isAchieved ? `${fill} border-transparent text-white` : "border-gray-300 text-transparent hover:border-gray-400"
+            isAchieved ? `${signFill} border-transparent text-white` : "border-gray-300 text-transparent hover:border-gray-400"
           }`}
         >
           ✓
         </button>
       </div>
 
-      <div className="flex gap-2 text-sm">
-        <button type="button" onClick={onEdit} className="text-primary-600 hover:text-primary-800">
+      <div className="flex gap-1 sm:gap-2 ml-auto text-sm">
+        <button type="button" onClick={onEdit} className={`${ACTION} text-primary-600 hover:text-primary-800`}>
           {t("Edit")}
         </button>
         <button
           type="button"
           onClick={() => onSetStatus("archived")}
           disabled={busy}
-          className="text-gray-500 hover:text-gray-700 disabled:opacity-50"
+          className={`${ACTION} text-gray-500 hover:text-gray-700 disabled:opacity-50`}
         >
           {t("Archive")}
         </button>
-        <button type="button" onClick={onDelete} className="text-danger-600 hover:text-danger-800">
+        <button type="button" onClick={onDelete} className={`${ACTION} text-danger-600 hover:text-danger-800`}>
           {t("Delete")}
         </button>
       </div>

@@ -187,7 +187,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
               type="button"
               onClick={() => change(deleteTask(step.id))}
               aria-label={t("Delete step {title}", { title: step.title })}
-              className="p-1.5 text-gray-500 hover:text-danger-600 text-xs"
+              className="px-2 py-1.5 text-gray-500 hover:text-danger-600 text-xs"
             >
               ✕
             </button>

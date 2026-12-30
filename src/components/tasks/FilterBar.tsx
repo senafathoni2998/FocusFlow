@@ -167,7 +167,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
               aria-pressed={on}
               onClick={() => onChange({ priorities: toggle(filters.priorities, o.value) })}
               className={`px-2.5 py-1.5 text-xs rounded-lg transition ${
-                on ? "bg-warning-500 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                on ? "bg-primary-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}
             >
               {t(o.label)}
@@ -205,7 +205,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
                     type="button"
                     onClick={() => onEditTag(tag)}
                     aria-label={t("Edit tag {name}", { name: tag.name })}
-                    className="pr-2 pl-1 py-1.5"
+                    className="pl-1.5 pr-2.5 py-1.5"
                   >
                     ⋯
                   </button>

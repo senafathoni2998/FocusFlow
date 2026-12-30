@@ -61,7 +61,7 @@ export default function TaskReminderFields({
                 type="button"
                 onClick={() => onChange(reminders.filter((_, j) => j !== i))}
                 aria-label={t("Remove reminder {when}", { when: onUsersClock(r, t) })}
-                className="text-gray-400 hover:text-danger-600 text-xs"
+                className="px-2 py-1 text-gray-400 hover:text-danger-600 text-xs"
               >
                 ✕
               </button>

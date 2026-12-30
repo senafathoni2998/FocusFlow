@@ -208,7 +208,7 @@ export default function TaskDetails({
           <span
             className={`block w-6 h-6 rounded-full border-2 text-xs leading-5 ${
               finished
-                ? "border-success-500 bg-success-500 text-white"
+                ? "border-success-600 bg-success-600 text-white"
                 : "border-gray-500 text-transparent group-hover:text-gray-600 group-hover:bg-gray-100"
             }`}
           >
