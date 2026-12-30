@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test"
+import { test, expect, type Page } from "./support/test"
 import { closeDb, readColumn, readReminders, readSeries, seed } from "./support/db"
 import { signIn } from "./support/board"
 

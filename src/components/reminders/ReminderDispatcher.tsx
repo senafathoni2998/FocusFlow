@@ -198,7 +198,7 @@ export default function ReminderDispatcher() {
             type="button"
             onClick={() => dismiss(b.id)}
             aria-label={t("Dismiss reminder")}
-            className="p-2 -m-2 text-gray-400 hover:text-gray-600 leading-none"
+            className="min-w-8 p-2 -m-2 text-gray-400 hover:text-gray-600 leading-none"
           >
             ✕
           </button>

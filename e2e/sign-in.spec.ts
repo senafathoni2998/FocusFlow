@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test"
+import { test, expect } from "./support/test"
 import { closeDb, remindNow, seed } from "./support/db"
 import { openSearch, signIn } from "./support/board"
 

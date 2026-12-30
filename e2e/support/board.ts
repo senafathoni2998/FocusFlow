@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto"
 import { expect, type APIRequestContext, type Page } from "@playwright/test"
 import { E2E_EMAIL, E2E_PASSWORD } from "./db"
 
@@ -24,9 +25,14 @@ export async function openTask(page: Page, title: string) {
   return page.getByRole("complementary", { name: "Task details" })
 }
 
-/** Signs in as the phone does, and returns the header its requests carry. */
+/**
+ * Signs in as the phone does, and returns the header its requests carry. Each time from
+ * another address, for the server lets one address do this ten times in a quarter of an
+ * hour, and all the tests together need more.
+ */
 export async function signInAsPhone(request: APIRequestContext) {
   const login = await request.post("/api/v1/auth/login", {
+    headers: { "x-forwarded-for": randomUUID() },
     data: { email: E2E_EMAIL, password: E2E_PASSWORD },
   })
   return { Authorization: `Bearer ${(await login.json()).accessToken}` }

@@ -122,7 +122,7 @@ function OpenTask({ id }: { id: string }) {
         />
       ) : (
         <div className="p-5">
-          <button type="button" onClick={closeTask} aria-label={t("Close")} className="float-right p-2 -m-2 text-gray-500 hover:text-gray-700">
+          <button type="button" onClick={closeTask} aria-label={t("Close")} className="float-right min-w-8 p-2 -m-2 text-gray-500 hover:text-gray-700">
             ✕
           </button>
           {error ? (

@@ -205,7 +205,7 @@ export default function FilterBar({ filters, view, onChange, onViewChange, allTa
                     type="button"
                     onClick={() => onEditTag(tag)}
                     aria-label={t("Edit tag {name}", { name: tag.name })}
-                    className="pl-1.5 pr-2.5 py-1.5"
+                    className="min-w-6 pl-1.5 pr-2.5 py-1.5"
                   >
                     ⋯
                   </button>

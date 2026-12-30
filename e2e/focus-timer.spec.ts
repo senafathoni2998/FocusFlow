@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test"
+import { test, expect, whole, type Page } from "./support/test"
 import { ageFocusSessions, closeDb, readFocusSessions, remindNow, seed } from "./support/db"
 import { signIn } from "./support/board"
 
@@ -94,7 +94,7 @@ test("a session is as long as was set, and counts towards the goal of the day", 
 test("two tabs show the same session", async ({ page, context }) => {
   await seed([{ title: "ALPHA", order: 10 }])
   await signIn(page)
-  const other = await context.newPage()
+  const other = whole(await context.newPage())
   await other.goto("/goals")
   await page.goto("/timer")
   await page.getByRole("button", { name: "Start" }).click()
