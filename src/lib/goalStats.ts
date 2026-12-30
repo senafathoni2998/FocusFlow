@@ -42,13 +42,6 @@ function amounts(goal: Goal): [done: number, all: number] {
   return [goal.manualProgress ?? 0, 100]
 }
 
-/** The most that a goal can count to: enough for a house in rupiah. */
-export const MOST_COUNTED = 1_000_000_000_000
-
-/** How far one is after a step. As on paper: 1.2 - 1 is 0.2, and not 0.19999999999999996. */
-export const afterStep = (soFar: number, step: number): number =>
-  Math.max(0, Math.min(MOST_COUNTED, Number((soFar + step).toFixed(6))))
-
 export function goalPercent(goal: Goal): number {
   const [done, all] = amounts(goal)
   return all > 0 ? clampPct((done / all) * 100) : 0

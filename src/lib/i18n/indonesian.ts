@@ -466,6 +466,8 @@ export const INDONESIAN: Record<string, string> = {
   "Track by percent": "Catat dalam persen",
   "Percent done": "Persen selesai",
   "So far": "Sejauh ini",
+  "Enter how far you are: 0 or more": "Isi sejauh mana kamu sekarang: 0 atau lebih",
+  "{text} can mean {whole} or {part}. Write one of those.": "{text} bisa berarti {whole} atau {part}. Tulis salah satunya.",
   "Count toward a target": "Hitung menuju target",
   "From linked tasks": "Dari tugas terkait",
   books: "buku",

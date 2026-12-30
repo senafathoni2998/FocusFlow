@@ -6,9 +6,10 @@ import { GOAL_COLORS } from "@/types/goal"
 import type { Goal } from "@/types/goal"
 import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
+import AmountField from "@/components/ui/AmountField"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
-import { MOST_COUNTED } from "@/lib/goalStats"
+import { numberToEdit, readNumber, twoWays } from "@/lib/amounts"
 import { useT } from "@/lib/i18n/client"
 
 const COLOR_DOT: Record<string, string> = {
@@ -38,9 +39,9 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
   const [icon, setIcon] = useState(goal?.icon ?? "🎯")
   const [color, setColor] = useState(goal?.color ?? "primary")
   const [progressType, setProgressType] = useState(goal?.progressType ?? "manual")
-  const [currentValue, setCurrentValue] = useState(String(goal?.currentValue ?? 0))
+  const [currentValue, setCurrentValue] = useState(numberToEdit(goal?.currentValue ?? 0, t.language))
   const [manualProgress, setManualProgress] = useState(String(goal?.manualProgress ?? 0))
-  const [targetValue, setTargetValue] = useState(String(goal?.targetValue ?? 10))
+  const [targetValue, setTargetValue] = useState(numberToEdit(goal?.targetValue ?? 10, t.language))
   const [unit, setUnit] = useState(goal?.unit ?? "")
   const [targetDate, setTargetDate] = useState(toDateInput(goal?.targetDate))
   const [error, setError] = useState("")
@@ -53,13 +54,15 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
     setError("")
 
     const isNumeric = progressType === "numeric"
-    let target: number | null = null
-    if (isNumeric) {
-      target = Number(targetValue)
-      if (!Number.isFinite(target) || target <= 0) {
-        setError("Enter a target greater than 0")
-        return
-      }
+    const soFar = isNumeric ? readNumber(currentValue, t.language) : null
+    const target = isNumeric ? readNumber(targetValue, t.language) : null
+    if (isNumeric && (soFar === null || soFar < 0)) {
+      setError(twoWays(currentValue, t) ?? "Enter how far you are: 0 or more")
+      return
+    }
+    if (isNumeric && (target === null || target <= 0)) {
+      setError(twoWays(targetValue, t) ?? "Enter a target greater than 0")
+      return
     }
 
     setLoading(true)
@@ -71,7 +74,7 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
       color,
       progressType,
       // Only when it was changed here. It may have gone up elsewhere in the meantime.
-      ...(isNumeric && Number(currentValue) !== (goal?.currentValue ?? 0) && { currentValue: Number(currentValue) }),
+      ...(soFar !== null && soFar !== (goal?.currentValue ?? 0) && { currentValue: soFar }),
       ...(progressType === "manual" &&
         Number(manualProgress) !== (goal?.manualProgress ?? 0) && { manualProgress: Number(manualProgress) }),
       targetValue: target,
@@ -181,33 +184,8 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
 
       {progressType === "numeric" && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="goal-sofar" className="block text-sm font-medium text-gray-700 mb-2">{t("So far")}</label>
-            <input
-              id="goal-sofar"
-              type="number"
-              min="0"
-              max={MOST_COUNTED}
-              step="any"
-              required
-              value={currentValue}
-              onChange={(e) => setCurrentValue(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
-            />
-          </div>
-          <div>
-            <label htmlFor="goal-target" className="block text-sm font-medium text-gray-700 mb-2">{t("Target")}</label>
-            <input
-              id="goal-target"
-              type="number"
-              min="0"
-              max={MOST_COUNTED}
-              step="any"
-              value={targetValue}
-              onChange={(e) => setTargetValue(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
-            />
-          </div>
+          <AmountField id="goal-sofar" label={t("So far")} required value={currentValue} onChange={setCurrentValue} />
+          <AmountField id="goal-target" label={t("Target")} value={targetValue} onChange={setTargetValue} />
           <div className="col-span-2 sm:col-span-1">
             <label htmlFor="goal-unit" className="block text-sm font-medium text-gray-700 mb-2">{t("Unit")}</label>
             <input

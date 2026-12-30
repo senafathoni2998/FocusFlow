@@ -9,6 +9,7 @@ jest.mock("@/app/actions/goals", () => ({
 }))
 
 import GoalForm from "@/components/goals/GoalForm"
+import { LanguageProvider } from "@/lib/i18n/client"
 
 const running = {
   id: "g1", title: "Marathon", icon: "🏃", color: "primary", progressType: "numeric", targetValue: 42.195,
@@ -30,7 +31,7 @@ describe("GoalForm", () => {
   it("takes how far one is, and sends it only when it was changed", async () => {
     render(<GoalForm goal={running} />)
     const sofar = screen.getByLabelText("So far")
-    expect(sofar).toHaveValue(12.5)
+    expect(sofar).toHaveValue("12.5")
     await userEvent.click(screen.getByRole("button", { name: "Save" }))
     // It may have gone up elsewhere in the meantime.
     expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty("currentValue")
@@ -63,14 +64,29 @@ describe("GoalForm", () => {
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ currentValue: 3, targetValue: 10 }))
   })
 
-  it("has room for what is saved up in rupiah", async () => {
-    render(<GoalForm goal={running} />)
-    for (const [label, typed] of [["So far", "2500000"], ["Target", "10000000"]]) {
+  it("reads what is saved up in rupiah as it is written", async () => {
+    render(<LanguageProvider language="id"><GoalForm goal={running} /></LanguageProvider>)
+    expect(screen.getByLabelText("Target")).toHaveValue("42,195")
+    for (const [label, typed] of [["Sejauh ini", "2.500.000"], ["Target", "10.000.000"]]) {
       await userEvent.clear(screen.getByLabelText(label))
       await userEvent.type(screen.getByLabelText(label), typed)
     }
-    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }))
     expect(mockUpdate).toHaveBeenCalledWith(running.id, expect.objectContaining({ currentValue: 2_500_000, targetValue: 10_000_000 }))
+  })
+
+  it.each([
+    ["So far", "1,500", "1,500 can mean 1500 or 1.5. Write one of those."],
+    ["So far", "many", "Enter how far you are: 0 or more"],
+    ["Target", "1,500", "1,500 can mean 1500 or 1.5. Write one of those."],
+    ["Target", "0", "Enter a target greater than 0"],
+  ])("asks again when %s is %j", async (label, typed, said) => {
+    render(<GoalForm goal={running} />)
+    await userEvent.clear(screen.getByLabelText(label))
+    await userEvent.type(screen.getByLabelText(label), typed)
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(screen.getByRole("alert")).toHaveTextContent(said)
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 
   it.each(["", "-1"])("does not take %j for how far one is", async (typed) => {
