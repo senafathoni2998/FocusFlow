@@ -1,14 +1,16 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import type { Habit } from "@/types/habit"
+import type { CheckIn, Habit } from "@/types/habit"
 import { computeHabitStats } from "@/lib/habitStats"
+import HabitAmount from "./HabitAmount"
 import HabitCheckIn from "./HabitCheckIn"
 import { useT } from "@/lib/i18n/client"
 
 interface HabitRowProps {
   habit: Habit
-  onCheckIn: (delta: number) => void
+  /** For today, unless it says another day. */
+  onCheckIn: (by: CheckIn, day?: string) => void
   onEdit: () => void
   onDelete: () => void
   onOpenDetail: () => void
@@ -23,9 +25,7 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
   useEffect(() => setMounted(true), [])
 
   const stats = computeHabitStats(habit)
-  const isAmount = habit.goalType === "amount"
   const isWeekly = habit.frequencyType === "weekly"
-  const target = habit.targetAmount ?? 1
 
   const currentStreak = mounted ? stats.currentStreak : 0
   const todayAmount = mounted ? stats.todayAmount : 0
@@ -53,10 +53,8 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
           {isWeekly && (
             <span className="tabular-nums">{t("{done}/{target} this week", { done: weeklyProgress, target: habit.weeklyTarget })}</span>
           )}
-          {isAmount && (
-            <span className="tabular-nums">
-              {t.number(todayAmount)}/{t.number(target)} {habit.unit ?? ""}
-            </span>
+          {habit.goalType === "amount" && (
+            <HabitAmount habit={habit} amount={todayAmount} day={stats.day} onCheckIn={onCheckIn} />
           )}
           <span className="text-gray-400 tabular-nums">{t("{n}% this month", { n: monthlyRate })}</span>
         </div>

@@ -1,8 +1,6 @@
-import type { Habit, HabitCheckInSummary } from "@/types/habit"
+import { afterStep } from "@/lib/amounts"
+import type { CheckIn, Habit, HabitCheckInSummary } from "@/types/habit"
 import type { UserClock } from "@/lib/userClock"
-
-/** The most that a habit can ask for in a day. It goes up by one at a time. */
-export const MOST_A_DAY = 1000
 
 /**
  * Pure habit statistics: frequency-aware current/best streaks, total satisfied
@@ -55,6 +53,10 @@ export interface HabitStats {
   /** For a weekly habit: satisfied days so far in the current week (0 for daily). */
   weeklyProgress: number
 }
+
+/** What a day comes to. */
+export const afterCheckIn = (soFar: number, { delta = 1, amount }: CheckIn): number =>
+  amount === undefined ? afterStep(soFar, delta) : afterStep(amount, 0)
 
 /** Sum check-in amounts per calendar day, keyed to match `localDayKey` lookups. */
 export function amountsByDay(checkIns: HabitCheckInSummary[] | undefined): Map<string, number> {

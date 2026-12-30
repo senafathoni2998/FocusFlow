@@ -63,6 +63,15 @@ export async function readDue(title: string): Promise<string | null> {
   return rows[0].due
 }
 
+/** What was counted for a habit, the last day first. */
+export async function readAmounts(habit: string): Promise<number[]> {
+  const { rows } = await db().query(
+    `SELECT c.amount FROM "HabitCheckIn" c JOIN "Habit" h ON h.id = c."habitId" WHERE h.name = $1 ORDER BY c.date DESC`,
+    [habit],
+  )
+  return rows.map((r) => r.amount as number)
+}
+
 /** A reminder that is due now, for a task that is already there. */
 export async function remindNow(title: string) {
   await db().query(

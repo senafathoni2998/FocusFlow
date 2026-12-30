@@ -1,6 +1,6 @@
 "use client"
 
-import type { Habit } from "@/types/habit"
+import type { CheckIn, Habit } from "@/types/habit"
 import { useT } from "@/lib/i18n/client"
 import { SIGN_FILL } from "@/components/ui/signFill"
 
@@ -8,7 +8,7 @@ interface HabitCheckInProps {
   habit: Habit
   todayAmount: number
   todayDone: boolean
-  onCheckIn: (delta: number) => void
+  onCheckIn: (by: CheckIn) => void
   /** While the browser has yet to say what day it is, or the server has yet to answer. */
   waiting: boolean
   busy?: boolean
@@ -24,7 +24,7 @@ export default function HabitCheckIn({ habit, todayAmount, todayDone, onCheckIn,
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={() => onCheckIn(-1)}
+          onClick={() => onCheckIn({ delta: -1 })}
           disabled={busy || waiting || todayAmount <= 0}
           aria-label={t("Decrease {name}", { name: habit.name })}
           className="w-8 h-8 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200 disabled:opacity-40 leading-none"
@@ -33,7 +33,7 @@ export default function HabitCheckIn({ habit, todayAmount, todayDone, onCheckIn,
         </button>
         <button
           type="button"
-          onClick={() => onCheckIn(1)}
+          onClick={() => onCheckIn({ delta: 1 })}
           disabled={busy}
           aria-label={t("Increase {name}", { name: habit.name })}
           className={`w-8 h-8 rounded-full text-white leading-none ${fill} disabled:opacity-50`}
@@ -47,7 +47,7 @@ export default function HabitCheckIn({ habit, todayAmount, todayDone, onCheckIn,
   return (
     <button
       type="button"
-      onClick={() => onCheckIn(todayDone ? -todayAmount || -1 : 1)}
+      onClick={() => onCheckIn({ delta: todayDone ? -todayAmount || -1 : 1 })}
       disabled={busy || waiting}
       aria-label={t(todayDone ? "Undo today: {name}" : "Mark done today: {name}", { name: habit.name })}
       aria-pressed={todayDone}

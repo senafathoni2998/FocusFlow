@@ -5,14 +5,15 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { z } from "zod"
 import { ApiError } from "@/lib/apiResponse"
-import { MOST_A_DAY } from "@/lib/habitStats"
+import { MOST_COUNTED } from "@/lib/amounts"
 import { satisfiedDayCounts } from "@/lib/habitTotals"
 import * as habitService from "@/lib/services/habitService"
+import type { CheckIn } from "@/types/habit"
 
 /**
  * Habit CRUD + daily check-ins. Follows the app convention:
- * auth() -> ownership findFirst -> Zod -> mutate -> revalidatePath. Deleting goes
- * through habitService, which also tells the user's other devices.
+ * auth() -> ownership findFirst -> Zod -> mutate -> revalidatePath. Deleting and
+ * checking in go through habitService, which also tell the user's other devices.
  */
 
 const habitSchema = z.object({
@@ -23,18 +24,9 @@ const habitSchema = z.object({
   weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   weeklyTarget: z.number().int().min(1).max(7).optional(),
   goalType: z.enum(["achieve", "amount"]).optional(),
-  targetAmount: z.number().positive().max(MOST_A_DAY).optional(),
+  targetAmount: z.number().positive().max(MOST_COUNTED).optional(),
   // An emptied field: the habit has no unit any more.
   unit: z.string().max(20).transform((u) => u.trim() || null).optional(),
-})
-
-const checkInSchema = z.object({
-  habitId: z.string().min(1),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  delta: z.number().int().min(-1000).max(1000).optional(),
 })
 
 export async function getHabits() {
@@ -187,52 +179,14 @@ export async function deleteHabit(id: string) {
   }
 }
 
-/**
- * Adjust a habit's check-in for a given day by `delta` (default +1). The new
- * amount is clamped at 0; reaching 0 removes the check-in. `date` is the client's
- * local yyyy-mm-dd (defaults to today).
- */
-export async function checkInHabit(data: { habitId: string; date?: string; delta?: number }) {
+/** Count something for a habit; see habitService.logCheckIn. `date` is the day it is for the user, yyyy-mm-dd. */
+export async function checkInHabit(data: { habitId: string; date?: string } & CheckIn) {
   const session = await auth()
   if (!session?.user?.id) return { error: "Unauthorized" }
 
   try {
-    const v = checkInSchema.parse(data)
-
-    const habit = await prisma.habit.findFirst({
-      where: { id: v.habitId, userId: session.user.id },
-    })
-    if (!habit) return { error: "Habit not found" }
-
-    const date = await habitService.toCheckInDate(v.date)
-    const delta = v.delta ?? 1
-
-    // Reject check-ins dated well into the future (streak gaming). Allow one day
-    // of slack so a client in a timezone ahead of the server isn't blocked.
-    const maxDate = await habitService.toCheckInDate()
-    maxDate.setUTCDate(maxDate.getUTCDate() + 1)
-    if (date > maxDate) return { error: "Invalid date" }
-
-    const existing = await prisma.habitCheckIn.findUnique({
-      where: { habitId_date: { habitId: v.habitId, date } },
-    })
-    const newAmount = Math.max(0, (existing?.amount ?? 0) + delta)
-
-    // The check-in write and the habit touch go together or not at all — see
-    // touchHabitOnCheckIn for why the touch exists.
-    await prisma.$transaction([
-      newAmount <= 0
-        ? // deleteMany, not delete: it takes a filter rather than the compound
-          // unique key, and it is a no-op when there is nothing there — so the
-          // "clear an empty day" case does not throw.
-          prisma.habitCheckIn.deleteMany({ where: { habitId: v.habitId, date } })
-        : prisma.habitCheckIn.upsert({
-            where: { habitId_date: { habitId: v.habitId, date } },
-            update: { amount: newAmount },
-            create: { habitId: v.habitId, date, amount: newAmount },
-          }),
-      habitService.touchHabitOnCheckIn(v.habitId),
-    ])
+    const { habitId, ...by } = data
+    await habitService.logCheckIn(session.user.id, z.string().min(1).parse(habitId), by)
 
     revalidatePath("/today")
     revalidatePath("/habits")
@@ -240,6 +194,6 @@ export async function checkInHabit(data: { habitId: string; date?: string; delta
     return { success: true }
   } catch (error) {
     if (error instanceof z.ZodError) return { error: "Invalid input", details: error.errors }
-    return { error: "Failed to check in" }
+    return { error: error instanceof ApiError ? error.message : "Failed to check in" }
   }
 }

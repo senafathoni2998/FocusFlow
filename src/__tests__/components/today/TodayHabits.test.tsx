@@ -1,9 +1,11 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { LanguageProvider } from "@/lib/i18n/client"
 import type { Habit } from "@/types/habit"
 
+const mockCheckIn = jest.fn()
 jest.mock("@/hooks/useHabitCheckIn", () => ({
-  useHabitCheckIn: (habits: Habit[]) => ({ habits, checkIn: jest.fn(), busyId: null }),
+  useHabitCheckIn: (habits: Habit[]) => ({ habits, checkIn: mockCheckIn, busyId: null }),
 }))
 
 import TodayHabits from "@/components/today/TodayHabits"
@@ -29,4 +31,12 @@ it.each([
 ] as const)("writes the amounts of today as the language does (%s)", (language, amounts) => {
   render(<LanguageProvider language={language}><TodayHabits habits={[water]} today="2026-12-29" say={() => {}} /></LanguageProvider>)
   expect(screen.getByText(amounts)).toBeInTheDocument()
+})
+
+it("counts one with a button, and any amount by typing it", async () => {
+  render(<TodayHabits habits={[water]} today="2026-12-29" say={() => {}} />)
+  await userEvent.click(screen.getByRole("button", { name: "Increase Drink water" }))
+  await userEvent.click(screen.getByRole("button", { name: /^1\.5\/2\.5 liter/ }))
+  await userEvent.type(screen.getByLabelText("Amount (liter)"), "0.25{Enter}")
+  expect(mockCheckIn.mock.calls).toEqual([["h1", { delta: 1 }], ["h1", { delta: 0.25 }, "2026-12-29"]])
 })

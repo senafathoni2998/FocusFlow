@@ -1,5 +1,6 @@
 "use client"
 
+import HabitAmount from "@/components/habits/HabitAmount"
 import HabitCheckIn from "@/components/habits/HabitCheckIn"
 import { useHabitCheckIn } from "@/hooks/useHabitCheckIn"
 import { computeHabitStats, isScheduledDay } from "@/lib/habitStats"
@@ -37,22 +38,25 @@ export default function TodayHabits({ habits: fromServer, today, say }: TodayHab
               </span>
               <div className="flex-1 min-w-0">
                 <span className="font-medium text-gray-900 break-words">{habit.name}</span>
-                <p className="flex flex-wrap gap-x-3 text-sm text-gray-600">
+                <div className="flex flex-wrap items-center gap-x-3 text-sm text-gray-600">
                   {habit.goalType === "amount" && (
-                    <span>
-                      {t.number(todayAmount)}/{t.number(habit.targetAmount ?? 1)} {habit.unit}
-                    </span>
+                    <HabitAmount
+                      habit={habit}
+                      amount={todayAmount}
+                      day={today}
+                      onCheckIn={(by, day) => checkIn(habit.id, by, day)}
+                    />
                   )}
                   {habit.frequencyType === "weekly" && (
                     <span>{t("{done}/{target} this week", { done: weeklyProgress, target: habit.weeklyTarget })}</span>
                   )}
-                </p>
+                </div>
               </div>
               <HabitCheckIn
                 habit={habit}
                 todayAmount={todayAmount}
                 todayDone={todayDone}
-                onCheckIn={(delta) => checkIn(habit.id, delta)}
+                onCheckIn={(by) => checkIn(habit.id, by)}
                 waiting={false}
                 busy={busyId === habit.id}
               />

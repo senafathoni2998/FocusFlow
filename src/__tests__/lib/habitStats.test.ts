@@ -1,4 +1,4 @@
-import { computeHabitStats, isSatisfied, isScheduledDay } from "@/lib/habitStats"
+import { afterCheckIn, computeHabitStats, isSatisfied, isScheduledDay } from "@/lib/habitStats"
 import type { Habit } from "@/types/habit"
 
 const NOW = new Date(2026, 6, 15, 12, 0, 0) // Wed 15 Jul 2026, local
@@ -41,6 +41,15 @@ describe("isSatisfied", () => {
     expect(isSatisfied(h, 2)).toBe(false)
     expect(isSatisfied(h, 3)).toBe(true)
   })
+})
+
+it("a check-in adds to a day, or says what it comes to", () => {
+  expect([afterCheckIn(3, {}), afterCheckIn(1250, { delta: 250 }), afterCheckIn(2, { delta: -5 })]).toEqual([4, 1500, 0])
+  // Three times 0.1 is enough for 0.3.
+  expect(afterCheckIn(0.2, { delta: 0.1 })).toBe(0.3)
+  expect([afterCheckIn(3000, { amount: 7500 }), afterCheckIn(3000, { amount: 0 })]).toEqual([7500, 0])
+  // What the phone also sends along, for a server that knows of no total.
+  expect(afterCheckIn(3500, { amount: 7500, delta: 4500 })).toBe(7500)
 })
 
 describe("isScheduledDay", () => {

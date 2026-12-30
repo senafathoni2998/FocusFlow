@@ -92,6 +92,11 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto(path)
       await look(path)
     }
+    await page.goto("/habits")
+    await page.getByRole("button", { name: /^0\/8/ }).first().click()
+    await page.keyboard.type("3")
+    await expect(page.getByRole("button", { name: "Add, makes 3" })).toHaveCSS("opacity", "1")
+    await look("the amount of a habit")
     await page.goto("/today")
     await openTask(page, "TODAY")
     await look("an open task")

@@ -97,7 +97,7 @@ export default function HabitBoard({ habits }: { habits: Habit[] }) {
               key={h.id}
               habit={h}
               busy={busyId === h.id}
-              onCheckIn={(delta) => checkIn(h.id, delta)}
+              onCheckIn={(by, day) => checkIn(h.id, by, day)}
               onEdit={() => {
                 setEditing(h)
                 setShowForm(true)

@@ -28,21 +28,33 @@ describe("HabitRow", () => {
     expect(screen.getByText(/0d/)).toBeInTheDocument()
   })
 
-  it("achieve: toggle calls onCheckIn(+1) when not done", async () => {
+  it("achieve: toggle counts one when not done", async () => {
     const onCheckIn = jest.fn()
     render(<HabitRow habit={mk()} onCheckIn={onCheckIn} onEdit={noop} onDelete={noop} onOpenDetail={noop} />)
     await userEvent.click(screen.getByRole("button", { name: /^Mark done today/ }))
-    expect(onCheckIn).toHaveBeenCalledWith(1)
+    expect(onCheckIn).toHaveBeenCalledWith({ delta: 1 })
   })
 
-  it("amount: shows progress and the + button calls onCheckIn(+1)", async () => {
+  it("amount: shows progress and the + button counts one", async () => {
     const onCheckIn = jest.fn()
     render(
       <HabitRow habit={mk({ goalType: "amount", targetAmount: 8, unit: "cups" })} onCheckIn={onCheckIn} onEdit={noop} onDelete={noop} onOpenDetail={noop} />
     )
     expect(screen.getByText(/0\/8 cups/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: /^Increase/ }))
-    expect(onCheckIn).toHaveBeenCalledWith(1)
+    expect(onCheckIn).toHaveBeenCalledWith({ delta: 1 })
+  })
+
+  it("amount: the number itself is a way to type in how much", async () => {
+    const onCheckIn = jest.fn()
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+    const habit = mk({ goalType: "amount", targetAmount: 10_000, unit: "steps", checkIns: [{ id: "c1", date: `${today}T00:00:00.000Z`, amount: 3000 }] })
+    render(<HabitRow habit={habit} onCheckIn={onCheckIn} onEdit={noop} onDelete={noop} onOpenDetail={noop} />)
+    await userEvent.click(screen.getByRole("button", { name: /^3,000\/10,000 steps/ }))
+    await userEvent.type(screen.getByLabelText("Amount (steps)"), "7500")
+    await userEvent.click(screen.getByRole("button", { name: "Make it 7,500 steps" }))
+    expect(onCheckIn).toHaveBeenCalledWith({ amount: 7500 }, today)
   })
 
   it("writes decimals as the language does", () => {

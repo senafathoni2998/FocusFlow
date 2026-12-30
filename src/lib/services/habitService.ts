@@ -3,7 +3,8 @@ import { addDays } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { notFound, badRequest } from "@/lib/apiResponse"
 import { satisfiedDayCounts } from "@/lib/habitTotals"
-import { amountsByDay, habitStatsAt, localDayKey, MOST_A_DAY } from "@/lib/habitStats"
+import { MOST_COUNTED } from "@/lib/amounts"
+import { afterCheckIn, amountsByDay, habitStatsAt, localDayKey } from "@/lib/habitStats"
 import type { Habit as HabitShape, HabitCheckInSummary } from "@/types/habit"
 import { recordTombstone } from "@/lib/tombstones"
 import { userClock } from "@/lib/userClock"
@@ -23,14 +24,15 @@ const habitSchema = z.object({
   weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   weeklyTarget: z.number().int().min(1).max(7).optional(),
   goalType: z.enum(["achieve", "amount"]).optional(),
-  targetAmount: z.number().positive().max(MOST_A_DAY).optional(),
+  targetAmount: z.number().positive().max(MOST_COUNTED).optional(),
   // An emptied field: the habit has no unit any more.
   unit: z.string().max(20).transform((u) => u.trim() || null).optional(),
 })
 
 const checkInSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  delta: z.number().int().min(-1000).max(1000).optional(),
+  delta: z.number().min(-MOST_COUNTED).max(MOST_COUNTED).optional(),
+  amount: z.number().min(0).max(MOST_COUNTED).optional(),
 })
 
 /**
@@ -169,19 +171,19 @@ export async function deleteHabit(userId: string, id: string) {
 }
 
 /**
- * Adjust a habit's check-in for a day by `delta` (default +1). Clamps at 0; a 0
- * amount removes the check-in. Returns the updated habit WITH recomputed stats so
- * the client can update its card in one round-trip.
+ * Count something for a habit on a day (`date`, or today): see CheckIn. A day that
+ * comes to 0 has no check-in any more.
  */
-export async function checkInHabit(userId: string, habitId: string, input: unknown) {
+export async function logCheckIn(userId: string, habitId: string, input: unknown) {
   const v = checkInSchema.parse(input)
 
   const habit = await prisma.habit.findFirst({ where: { id: habitId, userId } })
   if (!habit) throw notFound("Habit not found")
 
   const date = await toCheckInDate(v.date)
-  const delta = v.delta ?? 1
 
+  // Reject check-ins dated well into the future (streak gaming). Allow one day
+  // of slack so a client in a timezone ahead of the server isn't blocked.
   const maxDate = await toCheckInDate()
   maxDate.setUTCDate(maxDate.getUTCDate() + 1)
   if (date > maxDate) throw badRequest("Invalid date")
@@ -189,13 +191,16 @@ export async function checkInHabit(userId: string, habitId: string, input: unkno
   const existing = await prisma.habitCheckIn.findUnique({
     where: { habitId_date: { habitId, date } },
   })
-  const newAmount = Math.max(0, (existing?.amount ?? 0) + delta)
+  const newAmount = afterCheckIn(existing?.amount ?? 0, v)
 
   // One transaction, so the check-in and the habit's own `updatedAt` cannot
   // diverge — see touchHabitOnCheckIn.
   await prisma.$transaction([
     newAmount <= 0
-      ? prisma.habitCheckIn.deleteMany({ where: { habitId, date } })
+      ? // deleteMany, not delete: it takes a filter rather than the compound
+        // unique key, and it is a no-op when there is nothing there — so the
+        // "clear an empty day" case does not throw.
+        prisma.habitCheckIn.deleteMany({ where: { habitId, date } })
       : prisma.habitCheckIn.upsert({
           where: { habitId_date: { habitId, date } },
           update: { amount: newAmount },
@@ -203,6 +208,14 @@ export async function checkInHabit(userId: string, habitId: string, input: unkno
         }),
     touchHabitOnCheckIn(habitId),
   ])
+}
+
+/**
+ * The same, for the phone. Returns the updated habit WITH recomputed stats so the
+ * client can update its card in one round-trip.
+ */
+export async function checkInHabit(userId: string, habitId: string, input: unknown) {
+  await logCheckIn(userId, habitId, input)
 
   const updated = await prisma.habit.findFirst({
     where: { id: habitId, userId },

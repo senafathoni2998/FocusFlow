@@ -40,10 +40,10 @@ describe("GoalCard", () => {
   it("writes decimals as the language does", () => {
     const goal = mk({ progressType: "numeric", currentValue: 42.25, targetValue: 100, unit: "km" })
     const { unmount } = render(<GoalCard goal={goal} {...handlers} />)
-    expect(screen.getByText(/42\.3\/100 km/)).toBeInTheDocument()
+    expect(screen.getByText(/42\.25\/100 km/)).toBeInTheDocument()
     unmount()
     render(<LanguageProvider language="id"><GoalCard goal={goal} {...handlers} /></LanguageProvider>)
-    expect(screen.getByText(/42,3\/100 km/)).toBeInTheDocument()
+    expect(screen.getByText(/42,25\/100 km/)).toBeInTheDocument()
   })
 
   it("a numeric goal shows current/target and steps by 1", async () => {

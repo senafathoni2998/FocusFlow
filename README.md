@@ -22,7 +22,8 @@ A modern, single-user productivity app that blends **TickTick-class task managem
 
 ### Habits
 - **Flexible frequency**: Every day, specific days of the week, or a number of times per week
-- **Goal types**: Simple check-off ("achieve") or a target amount per day (e.g. 8 glasses of water)
+- **Goal types**: Simple check-off ("achieve") or a target amount per day (e.g. 8 glasses of water, or 10,000 steps)
+- **Counting**: One at a time with a button, or any amount typed in: what comes to it, or what the day comes to
 - **Streaks & stats**: Current/best streaks (day- or week-based), monthly completion rate, and a GitHub-style contribution heatmap
 - **Dashboard widget**: Quick check-ins from the dashboard
 
