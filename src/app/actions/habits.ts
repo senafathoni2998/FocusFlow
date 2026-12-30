@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { z } from "zod"
 import { ApiError } from "@/lib/apiResponse"
+import { MOST_A_DAY } from "@/lib/habitStats"
 import { satisfiedDayCounts } from "@/lib/habitTotals"
 import * as habitService from "@/lib/services/habitService"
 
@@ -22,7 +23,7 @@ const habitSchema = z.object({
   weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   weeklyTarget: z.number().int().min(1).max(7).optional(),
   goalType: z.enum(["achieve", "amount"]).optional(),
-  targetAmount: z.number().positive().max(1000).optional(),
+  targetAmount: z.number().positive().max(MOST_A_DAY).optional(),
   // An emptied field: the habit has no unit any more.
   unit: z.string().max(20).transform((u) => u.trim() || null).optional(),
 })

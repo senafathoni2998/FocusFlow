@@ -323,6 +323,18 @@ describe("OpenAI Service", () => {
       checkIns: checkInOffsets.map((o, i) => ({ id: String(i), date: utcDay(o), amount: 1 })),
     })
 
+    it.each([
+      ["its measure is full", { progressType: "numeric", currentValue: 12, targetValue: 12 }],
+      ["all of its tasks are done", { progressType: "tasks", taskTotal: 3, taskCompleted: 3 }],
+      ["it was marked achieved", { progressType: "manual", status: "achieved" }],
+    ])("does not call a goal late when %s", async (_, how) => {
+      const goal = { id: "g1", title: "Read", status: "active", manualProgress: 0, targetDate: utcDay(3), ...how }
+
+      const { insights } = await generateInsights([], [], [goal], [])
+
+      expect(insights.some((i: string) => i.includes("past their target date"))).toBe(false)
+    })
+
     it("flags goals past their target date", async () => {
       const goals = [
         { id: "g1", title: "Ship v1", progressType: "manual", status: "active", targetDate: utcDay(3) },
@@ -437,6 +449,16 @@ describe("OpenAI Service - degraded paths keep goal/habit nudges (API key set)",
     )
     expect(result.insights).toHaveLength(3)
     expect(result.insights).toContain("Do B")
+  })
+
+  it("tells of the newest goals when there are many", async () => {
+    mockCreate.mockResolvedValue({ choices: [{ message: { content: "1. X" } }] })
+    // In the order of getGoals: a new one comes last.
+    const goals = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ ...overdueGoal(), title: `Goal ${n}` }))
+    await generateInsights([], [], goals, [])
+    const { messages } = mockCreate.mock.calls[0][0]
+    const told = goals.map((g) => g.title).filter((title) => messages[1].content.includes(`"${title}"`))
+    expect(told).toEqual(["Goal 3", "Goal 4", "Goal 5", "Goal 6", "Goal 7"])
   })
 
   it("uses the chosen provider's insights model when a preference is passed", async () => {

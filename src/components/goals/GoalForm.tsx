@@ -8,6 +8,7 @@ import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
+import { MOST_COUNTED } from "@/lib/goalStats"
 import { useT } from "@/lib/i18n/client"
 
 const COLOR_DOT: Record<string, string> = {
@@ -37,13 +38,15 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
   const [icon, setIcon] = useState(goal?.icon ?? "🎯")
   const [color, setColor] = useState(goal?.color ?? "primary")
   const [progressType, setProgressType] = useState(goal?.progressType ?? "manual")
+  const [currentValue, setCurrentValue] = useState(String(goal?.currentValue ?? 0))
+  const [manualProgress, setManualProgress] = useState(String(goal?.manualProgress ?? 0))
   const [targetValue, setTargetValue] = useState(String(goal?.targetValue ?? 10))
   const [unit, setUnit] = useState(goal?.unit ?? "")
   const [targetDate, setTargetDate] = useState(toDateInput(goal?.targetDate))
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const stillHere = useStillHere()
-  useUnsaved({ title, description, icon, color, progressType, targetValue, unit, targetDate })
+  useUnsaved({ title, description, icon, color, progressType, currentValue, manualProgress, targetValue, unit, targetDate })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -67,6 +70,10 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
       icon,
       color,
       progressType,
+      // Only when it was changed here. It may have gone up elsewhere in the meantime.
+      ...(isNumeric && Number(currentValue) !== (goal?.currentValue ?? 0) && { currentValue: Number(currentValue) }),
+      ...(progressType === "manual" &&
+        Number(manualProgress) !== (goal?.manualProgress ?? 0) && { manualProgress: Number(manualProgress) }),
       targetValue: target,
       unit: isNumeric ? unit || null : null,
       targetDate: targetDate || null,
@@ -156,20 +163,52 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
         </select>
       </div>
 
+      {progressType === "manual" && (
+        <div>
+          <label htmlFor="goal-percent" className="block text-sm font-medium text-gray-700 mb-2">{t("Percent done")}</label>
+          <input
+            id="goal-percent"
+            type="number"
+            min="0"
+            max="100"
+            required
+            value={manualProgress}
+            onChange={(e) => setManualProgress(e.target.value)}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
+          />
+        </div>
+      )}
+
       {progressType === "numeric" && (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div>
+            <label htmlFor="goal-sofar" className="block text-sm font-medium text-gray-700 mb-2">{t("So far")}</label>
+            <input
+              id="goal-sofar"
+              type="number"
+              min="0"
+              max={MOST_COUNTED}
+              step="any"
+              required
+              value={currentValue}
+              onChange={(e) => setCurrentValue(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
+            />
+          </div>
           <div>
             <label htmlFor="goal-target" className="block text-sm font-medium text-gray-700 mb-2">{t("Target")}</label>
             <input
               id="goal-target"
               type="number"
-              min="1"
+              min="0"
+              max={MOST_COUNTED}
+              step="any"
               value={targetValue}
               onChange={(e) => setTargetValue(e.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
             />
           </div>
-          <div>
+          <div className="col-span-2 sm:col-span-1">
             <label htmlFor="goal-unit" className="block text-sm font-medium text-gray-700 mb-2">{t("Unit")}</label>
             <input
               id="goal-unit"

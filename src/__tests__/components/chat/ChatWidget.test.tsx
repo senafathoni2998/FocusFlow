@@ -689,6 +689,25 @@ describe("ChatWidget Component", () => {
       })
     })
 
+    it("says what the server gave as the reason", async () => {
+      const user = userEvent.setup()
+      ;(global.fetch as jest.MockedFunction<typeof fetch>).mockImplementation(() =>
+        Promise.resolve({
+          ok: false,
+          status: 500,
+          json: async () => ({ error: "AI service not configured", message: "No AI provider is configured." }),
+        } as Response)
+      )
+
+      render(<ChatWidget />)
+      await user.click(screen.getByRole("button", { name: /open chat assistant/i }))
+      await user.type(screen.getByRole("textbox", { name: "Message" }), "Test")
+      await user.click(screen.getByRole("button", { name: /send message/i }))
+
+      expect(await screen.findByText("No AI provider is configured.")).toBeInTheDocument()
+      expect(screen.queryByText(/something went wrong/)).not.toBeInTheDocument()
+    })
+
     it("should allow retry after error", async () => {
       const user = userEvent.setup()
       let callCount = 0

@@ -106,7 +106,7 @@ describe("Task Actions", () => {
         title: "New Task",
         description: "Task description",
         priority: "high" as const,
-        dueDate: new Date("2024-12-31"),
+        dueDate: new Date(2024, 11, 31),
         userId: "user-123"
       }
       mockPrisma.task.create.mockResolvedValue(newTask)

@@ -12,9 +12,9 @@ jest.mock("@/app/actions/goals", () => ({
   getArchivedGoals: jest.fn().mockResolvedValue([]),
 }))
 jest.mock("@/components/goals/GoalForm", () => {
-  return function MockForm({ onClose }: any) {
+  return function MockForm({ goal, onClose }: any) {
     return (
-      <div data-testid="goal-form">
+      <div data-testid="goal-form" data-so-far={goal?.currentValue}>
         <button onClick={onClose}>Close</button>
       </div>
     )
@@ -75,6 +75,14 @@ describe("GoalBoard", () => {
     render(<GoalBoard goals={[mkGoal({ id: "g1" })]} />)
     await userEvent.click(screen.getByRole("button", { name: "Increase progress" }))
     expect(adjustGoalProgress).toHaveBeenCalledWith("g1", 10)
+  })
+
+  it("shows the new amount as on paper, before the server has said it", async () => {
+    render(<GoalBoard goals={[mkGoal({ progressType: "numeric", currentValue: 1.2, targetValue: 10_000_000, unit: "IDR" })]} />)
+    await userEvent.click(screen.getByRole("button", { name: "Decrease progress" }))
+    expect(screen.getByText("0.2/10,000,000 IDR")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }))
+    expect(screen.getByTestId("goal-form")).toHaveAttribute("data-so-far", "0.2") // and not 0.19999999999999996
   })
 
   it("deleting a goal calls deleteGoal", async () => {

@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import { computeGoalProgress } from '@/lib/goalStats'
 import { habitStatsAt } from '@/lib/habitStats'
 import { getAIClient } from '@/lib/aiProviders'
 import { translator, type Translator } from '@/lib/i18n'
@@ -9,22 +10,9 @@ import type { Habit } from '@/types/habit'
 // The AI client is resolved per-call from the user's chosen provider (getAIClient),
 // so there is no module-level client here.
 
-/**
- * Count goals whose calendar-day deadline has passed and aren't achieved yet.
- * targetDate is stored at UTC midnight of the deadline day, so we compare CALENDAR
- * DAYS (target's UTC day vs the user's day) rather than instants — the same
- * timezone-safe convention goalStats.daysUntil uses. An instant compare would flag
- * a goal overdue up to a day early for non-UTC users.
- */
-function overdueGoalCount(userGoals: any[], now: Date): number {
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  return userGoals.filter((g) => {
-    if (!g.targetDate || g.status === "achieved") return false
-    const t = new Date(g.targetDate)
-    const target = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())
-    return target < today
-  }).length
-}
+/** Goals past their day that are not there yet, as their cards count them. */
+const overdueGoalCount = (userGoals: any[], now: Date): number =>
+  userGoals.filter((g) => computeGoalProgress(g, now).isOverdue).length
 
 export async function generateInsights(
   userSessions: any[],
@@ -80,7 +68,7 @@ Pending tasks: ${JSON.stringify(userTasks.filter((t) => t.status !== "completed"
   status: t.status
 })))}
 
-Active goals: ${JSON.stringify(activeGoals.slice(0, 5).map(g => ({
+Active goals: ${JSON.stringify(activeGoals.slice(-5).map(g => ({
   title: g.title,
   progressType: g.progressType,
   status: g.status

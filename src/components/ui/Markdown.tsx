@@ -1,5 +1,10 @@
+import type { ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+
+const Heading = ({ children }: { children?: ReactNode }) => (
+  <p className="font-semibold text-gray-900 mt-2 first:mt-0 mb-1">{children}</p>
+)
 
 /** What somebody wrote in Markdown, small, as in a card. */
 export default function Markdown({ text }: { text: string }) {
@@ -11,6 +16,11 @@ export default function Markdown({ text }: { text: string }) {
         ul: ({ children }) => <ul className="list-disc list-inside mb-1">{children}</ul>,
         ol: ({ children }) => <ol className="list-decimal list-inside mb-1">{children}</ol>,
         li: ({ children }) => <li className="mb-0">{children}</li>,
+        h1: Heading,
+        h2: Heading,
+        h3: Heading,
+        h4: Heading,
+        blockquote: ({ children }) => <blockquote className="border-l-2 border-gray-300 pl-2 mb-1 text-gray-600">{children}</blockquote>,
         strong: ({ children }) => <strong className="font-semibold text-gray-900">{children}</strong>,
         em: ({ children }) => <em className="italic">{children}</em>,
         a: ({ href, children }) => (

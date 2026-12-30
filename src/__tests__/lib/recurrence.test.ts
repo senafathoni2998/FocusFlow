@@ -8,6 +8,7 @@ import {
   repeatOf,
   shiftedReminders,
 } from "@/lib/recurrence"
+import { localDayKey } from "@/lib/habitStats"
 
 const D = (y: number, m: number, d: number) => new Date(y, m, d)
 const nextDate = (...asked: Parameters<typeof computeNextOccurrence>) => computeNextOccurrence(...asked)?.date ?? null
@@ -193,6 +194,40 @@ describe("laterOccurrences", () => {
   it("has every date after this one, the last day included", () => {
     expect(days({ anchorDate: mon }, mon, end)).toEqual(["1/4", "1/11", "1/18", "1/25"])
     expect(days({ freq: "daily" }, mon, new Date(2026, 11, 31))).toEqual(["12/29", "12/30", "12/31"])
+  })
+
+  describe("of one that is late, as if it were done today", () => {
+    const [due, today] = [new Date(2026, 11, 20), new Date(2026, 11, 29)]
+    const late = (rule: object, from = due) =>
+      laterOccurrences({ freq: "daily", anchorDate: due, ...rule }, from, new Date(2027, 0, 6), today).map(localDayKey)
+
+    it("still has as many times left as it had", () => {
+      expect(late({ count: 3 })).toEqual(["2026-12-30", "2026-12-31"])
+    })
+
+    it("counts from today what is counted from the day it is finished", () => {
+      expect(late({ interval: 3, anchorMode: "completion" })).toEqual(["2027-01-01", "2027-01-04"])
+      expect(late({ freq: "weekly", anchorMode: "completion" })).toEqual(["2027-01-05"])
+      // Not late: it will be done on its day.
+      expect(late({ interval: 3, anchorMode: "completion" }, new Date(2026, 11, 31))).toEqual(["2027-01-03", "2027-01-06"])
+    })
+
+    it("keeps a week and a month where they are", () => {
+      expect(late({ freq: "weekly" })).toEqual(["2026-12-27", "2027-01-03"])
+    })
+
+    // What Upcoming shows is what happens when it is ticked off.
+    it.each([
+      { freq: "daily", count: 3 },
+      { freq: "daily", interval: 2 },
+      { freq: "daily", interval: 4, anchorMode: "completion" },
+      { freq: "weekly", byWeekday: [1, 4] },
+      { freq: "monthly" },
+    ])("begins where finishing it today leads to (%j)", (rule) => {
+      const like = { anchorDate: due, ...rule }
+      const next = computeNextOccurrence(like, rule.anchorMode === "completion" ? today : due, today)!.date
+      expect(laterOccurrences(like, due, new Date(2027, 1, 28), today)[0]).toEqual(next)
+    })
   })
 
   it("goes on with the series after one that was put off", () => {

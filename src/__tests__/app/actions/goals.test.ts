@@ -147,6 +147,14 @@ describe("Goal Actions", () => {
       expect(await createGoal({ title: "" })).toEqual({ error: "Invalid input", details: expect.any(Array) })
     })
 
+    it("counts as far as savings in rupiah go", async () => {
+      mockAuth.mockResolvedValue(session)
+      ;(mockPrisma.goal.create as jest.Mock).mockResolvedValue({ id: "g1" })
+      const savings = { title: "House", progressType: "numeric", currentValue: 250_000_000, targetValue: 1_500_000_000 }
+      await createGoal(savings)
+      expect((mockPrisma.goal.create as jest.Mock).mock.calls[0][0].data).toMatchObject(savings)
+    })
+
     it("creates a goal with seeded order and defaults", async () => {
       mockAuth.mockResolvedValue(session)
       ;(mockPrisma.goal.create as jest.Mock).mockResolvedValue({ id: "g1" })
@@ -212,6 +220,14 @@ describe("Goal Actions", () => {
       expect((mockPrisma.goal.update as jest.Mock).mock.calls[0][0].data).toEqual({ currentValue: 0 })
     })
 
+    it("counts as on paper: 1.2 less 1 is 0.2, and not 0.19999999999999996", async () => {
+      mockAuth.mockResolvedValue(session)
+      ;(mockPrisma.goal.findFirst as jest.Mock).mockResolvedValue({ id: "g1", userId: "u1", progressType: "numeric", currentValue: 1.2 })
+      ;(mockPrisma.goal.update as jest.Mock).mockResolvedValue({})
+      await adjustGoalProgress("g1", -1)
+      expect((mockPrisma.goal.update as jest.Mock).mock.calls[0][0].data).toEqual({ currentValue: 0.2 })
+    })
+
     it("moves manualProgress for a manual goal (clamped at 100)", async () => {
       mockAuth.mockResolvedValue(session)
       ;(mockPrisma.goal.findFirst as jest.Mock).mockResolvedValue({ id: "g1", userId: "u1", progressType: "manual", manualProgress: 95 })
@@ -223,7 +239,7 @@ describe("Goal Actions", () => {
     it("rejects a non-finite or oversized delta before any DB call", async () => {
       mockAuth.mockResolvedValue(session)
       expect(await adjustGoalProgress("g1", Infinity)).toEqual({ error: "Invalid input" })
-      expect(await adjustGoalProgress("g1", 1e9)).toEqual({ error: "Invalid input" })
+      expect(await adjustGoalProgress("g1", 1e13)).toEqual({ error: "Invalid input" })
       expect(mockPrisma.goal.findFirst).not.toHaveBeenCalled()
     })
 

@@ -176,13 +176,17 @@ export function computeNextOccurrence(rule: RecurrenceLike, from: Date, today?: 
   return { date: next, number }
 }
 
-/** The dates after `from` on which it will be due, up to `until`: the first MOST_TIMES. */
-export function laterOccurrences(rule: RecurrenceLike, from: Date, until: Date): Date[] {
+/**
+ * The dates after `from` on which it will be due, up to `until`: the first MOST_TIMES.
+ * One that is late at `today` goes on as if it were done then, as completeTask has it.
+ */
+export function laterOccurrences(rule: RecurrenceLike, from: Date, until: Date, today?: Date): Date[] {
   const dates: Date[] = []
-  let at: Occurrence | null = { date: from, number: rule.completedCount ?? 0 }
+  const done = rule.anchorMode === "completion" && today && today > from ? today : from
+  let at: Occurrence | null = { date: done, number: rule.completedCount ?? 0 }
   while (
     dates.length < MOST_TIMES &&
-    (at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date)) &&
+    (at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date, today)) &&
     at.date <= until
   ) {
     dates.push(at.date)

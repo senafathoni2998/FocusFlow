@@ -1,4 +1,4 @@
-import { computeGoalProgress, goalPercent } from "@/lib/goalStats"
+import { afterStep, computeGoalProgress, goalPercent, MOST_COUNTED } from "@/lib/goalStats"
 import type { Goal } from "@/types/goal"
 
 const NOW = new Date(2026, 6, 15, 12, 0, 0) // Wed 15 Jul 2026, local
@@ -21,6 +21,13 @@ const mk = (o: Partial<Goal> = {}): Goal => ({
 
 // Target dates are calendar-day deadlines stored at UTC midnight.
 const utcDate = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d))
+
+it("a step stays between nothing and the most there can be, and leaves no tail of digits", () => {
+  expect([afterStep(3, 2.5), afterStep(1.2, -1), afterStep(2, -5)]).toEqual([5.5, 0.2, 0])
+  expect([afterStep(2_500_000, 1), afterStep(MOST_COUNTED - 1.5, 1), afterStep(MOST_COUNTED - 0.5, 1)]).toEqual([
+    2_500_001, MOST_COUNTED - 0.5, MOST_COUNTED,
+  ])
+})
 
 describe("goalPercent", () => {
   it("manual: clamps to 0-100", () => {

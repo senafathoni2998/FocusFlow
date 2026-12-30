@@ -22,6 +22,17 @@ const config: Config = {
       borderColor: { ...line, DEFAULT: "rgb(var(--line-gray-200))" },
     },
   },
-  plugins: [plugin(({ addBase }) => addBase(THEMES))],
+  plugins: [
+    plugin(({ addBase, addVariant }) => {
+      addBase(THEMES)
+      // Where the lists have room beside the tasks. An open task takes it on a laptop: the page
+      // makes way for it from 1280 pixels on (layout.tsx).
+      addVariant("beside", [
+        "@media (min-width: 1024px) and (max-width: 1279.98px)",
+        "@media (min-width: 1280px) { :where(html:not([data-panel])) & }",
+        "@media (min-width: 1536px)",
+      ])
+    }),
+  ],
 };
 export default config;

@@ -1,6 +1,9 @@
 import type { Habit, HabitCheckInSummary } from "@/types/habit"
 import type { UserClock } from "@/lib/userClock"
 
+/** The most that a habit can ask for in a day. It goes up by one at a time. */
+export const MOST_A_DAY = 1000
+
 /**
  * Pure habit statistics: frequency-aware current/best streaks, total satisfied
  * days, and this-month completion rate.

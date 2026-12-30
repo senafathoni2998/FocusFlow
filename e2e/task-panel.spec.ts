@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { closeDb, readColumn, readReminders, seed } from "./support/db"
-import { openTask, signIn } from "./support/board"
+import { openTask, signIn, signInAsPhone } from "./support/board"
 
 /** An open task: its address, its place beside the page, and what becomes of what is typed. */
 
@@ -95,4 +95,18 @@ test("on a phone the first task of the Tasks page is on the first screen", async
   console.log(`first task of /tasks at y=${y}`)
   expect(y).toBeLessThan(450)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+})
+
+// The form offers "# Section heading", which looked like any other line.
+test("headings and quotes in the notes stand out", async ({ page, request }) => {
+  await seed([])
+  const headers = await signInAsPhone(request)
+  const description = "# Before the meeting\n\nCall them.\n\n> Not before nine"
+  await request.post("/api/v1/tasks", { headers, data: { title: "Meeting", description } })
+  await signIn(page)
+  await page.goto("/tasks")
+  const panel = await openTask(page, "Meeting")
+  const weight = (text: string) => panel.getByText(text, { exact: true }).evaluate((e) => Number(getComputedStyle(e).fontWeight))
+  expect(await weight("Before the meeting")).toBeGreaterThan(await weight("Call them."))
+  await expect(panel.locator("blockquote")).toHaveCSS("border-left-width", "2px")
 })

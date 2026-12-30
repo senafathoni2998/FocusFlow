@@ -129,7 +129,7 @@ export default function QuickAddBar({ onCreated, listId, lists = NO_LISTS, defau
           aria-label={t("Quick add a task")}
           aria-busy={busy}
           placeholder={t("Add a task, e.g. Pay rent tomorrow 9am 15m #home !high")}
-          className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400 read-only:opacity-50"
+          className="flex-1 min-w-0 px-3 py-2 text-sm text-ellipsis border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700 placeholder:text-gray-400 read-only:opacity-50"
         />
         <button
           type="button"

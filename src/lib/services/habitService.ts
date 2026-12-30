@@ -3,7 +3,7 @@ import { addDays } from "date-fns"
 import { prisma } from "@/lib/prisma"
 import { notFound, badRequest } from "@/lib/apiResponse"
 import { satisfiedDayCounts } from "@/lib/habitTotals"
-import { amountsByDay, habitStatsAt, localDayKey } from "@/lib/habitStats"
+import { amountsByDay, habitStatsAt, localDayKey, MOST_A_DAY } from "@/lib/habitStats"
 import type { Habit as HabitShape, HabitCheckInSummary } from "@/types/habit"
 import { recordTombstone } from "@/lib/tombstones"
 import { userClock } from "@/lib/userClock"
@@ -23,7 +23,7 @@ const habitSchema = z.object({
   weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   weeklyTarget: z.number().int().min(1).max(7).optional(),
   goalType: z.enum(["achieve", "amount"]).optional(),
-  targetAmount: z.number().positive().max(1000).optional(),
+  targetAmount: z.number().positive().max(MOST_A_DAY).optional(),
   // An emptied field: the habit has no unit any more.
   unit: z.string().max(20).transform((u) => u.trim() || null).optional(),
 })

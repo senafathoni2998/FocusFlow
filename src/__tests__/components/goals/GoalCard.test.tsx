@@ -104,7 +104,7 @@ it("says whether it is on pace, and marks on the bar where it would be", () => {
     createdAt: new Date(2026, 11, 1),
   })
   const { rerender } = render(<GoalCard goal={reading(3)} {...handlers} />)
-  expect(screen.getByText("3 books behind, done by Sat, Jan 30 at this pace")).toBeInTheDocument()
+  expect(screen.getByText("3 books behind, done by Sat, Jan 30 2027 at this pace")).toBeInTheDocument()
   expect(screen.getByTitle("Where it would be today to be in time")).toHaveStyle({ left: "50%" })
   rerender(<GoalCard goal={reading(6)} {...handlers} />)
   expect(screen.getByText("on pace")).toBeInTheDocument()

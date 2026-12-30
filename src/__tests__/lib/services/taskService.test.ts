@@ -185,8 +185,9 @@ describe("taskService.completeTask", () => {
   it("keeps the days between start and end, also over a night that is an hour shorter", async () => {
     // It only is in some places: TZ=Europe/Berlin npx jest taskService
     prisma.task.findFirst.mockResolvedValue({
-      id: "t1", startDate: new Date(2027, 2, 26), dueDate: new Date(2027, 2, 27),
-      recurrence: { id: "r1", freq: "daily", interval: 2, completedCount: 0 },
+      id: "t1", startDate: new Date(2027, 2, 21), dueDate: new Date(2027, 2, 22),
+      // Not daily: once that day is over, such a one would go on after today.
+      recurrence: { id: "r1", freq: "weekly", interval: 1, completedCount: 0 },
     })
     await completeTask("u1", "t1")
     expect(prisma.task.update.mock.calls[0][0].data).toMatchObject({
@@ -381,6 +382,14 @@ describe("planning", () => {
     expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({
       userId: "u1", parentTaskId: null, status: { in: ["todo", "in-progress"] },
     })
+  })
+
+  it("has one that is late come round after today, as often as it still has to", async () => {
+    const dueDate = new Date(2026, 11, 20)
+    prisma.task.findMany.mockResolvedValue([
+      { id: "t1", dueDate, recurrence: { freq: "daily", anchorDate: dueDate, count: 5, completedCount: 2 } },
+    ])
+    expect((await tasksToPlan("u1", clock))[0].later).toEqual(["2026-12-29", "2026-12-30"])
   })
 
   it("counts what was done today: focus, and the estimate of what was finished without it", async () => {

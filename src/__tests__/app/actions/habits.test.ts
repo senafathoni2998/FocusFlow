@@ -97,6 +97,14 @@ describe("Habit Actions", () => {
       expect(await createHabit({ name: "" })).toEqual({ error: "Invalid input", details: expect.any(Array) })
     })
 
+    it("counts to a thousand, for it goes up by one at a time", async () => {
+      mockAuth.mockResolvedValue(session)
+      ;(mockPrisma.habit.create as jest.Mock).mockResolvedValue({ id: "h1" })
+      const water = { name: "Water", goalType: "amount" }
+      expect(await createHabit({ ...water, targetAmount: 1001 })).toMatchObject({ error: "Invalid input" })
+      expect(await createHabit({ ...water, targetAmount: 1000 })).not.toHaveProperty("error")
+    })
+
     it("creates a habit with seeded order and defaults", async () => {
       mockAuth.mockResolvedValue(session)
       ;(mockPrisma.habit.create as jest.Mock).mockResolvedValue({ id: "h1", name: "Read" })

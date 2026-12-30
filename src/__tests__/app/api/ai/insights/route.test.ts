@@ -302,7 +302,8 @@ describe("AI Insights API Route", () => {
       mockAuth.mockResolvedValue(mockSession)
       mockPrisma.focusSession.findMany.mockResolvedValue(mockSessions)
       mockPrisma.task.findMany.mockResolvedValue(mockTasks)
-      mockPrisma.goal.findMany.mockResolvedValue(mockGoals)
+      const done = { status: "completed", recurrenceId: null }
+      mockPrisma.goal.findMany.mockResolvedValue([{ ...mockGoals[0], progressType: "tasks", tasks: [done] }])
       mockPrisma.habit.findMany.mockResolvedValue(mockHabits)
       mockPrisma.user.findUnique.mockResolvedValue({ aiProvider: "openai" })
       mockGenerateInsights.mockResolvedValue({
@@ -316,7 +317,8 @@ describe("AI Insights API Route", () => {
       expect(mockGenerateInsights).toHaveBeenCalledWith(
         mockSessions,
         mockTasks,
-        mockGoals,
+        // Without the tasks, one that is counted from them would never be there in time.
+        [expect.objectContaining({ id: "goal-1", taskTotal: 1, taskCompleted: 1 })],
         mockHabits,
         "openai",
       )

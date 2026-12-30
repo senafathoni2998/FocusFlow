@@ -79,12 +79,14 @@ function OpenTask({ id }: { id: string }) {
     }
     place()
     document.documentElement.style.setProperty("--panel", "26rem")
+    document.documentElement.dataset.panel = "" // for `beside:`
     self.focus({ preventScroll: true })
     wide.addEventListener("change", place)
     return () => {
       wide.removeEventListener("change", place)
       undo()
       document.documentElement.style.removeProperty("--panel")
+      delete document.documentElement.dataset.panel
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
     }
   }, [])
@@ -120,7 +122,7 @@ function OpenTask({ id }: { id: string }) {
         />
       ) : (
         <div className="p-5">
-          <button type="button" onClick={closeTask} aria-label={t("Close")} className="float-right text-gray-500 hover:text-gray-700">
+          <button type="button" onClick={closeTask} aria-label={t("Close")} className="float-right p-2 -m-2 text-gray-500 hover:text-gray-700">
             ✕
           </button>
           {error ? (

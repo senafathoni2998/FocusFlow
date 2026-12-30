@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import { closeDb, seed } from "./support/db"
-import { openTask, signIn } from "./support/board"
+import { openTask, signIn, signInAsPhone } from "./support/board"
 
 /** Whether what is written can be read, in the light and in the dark, on every page. */
 
@@ -9,7 +9,8 @@ test.afterAll(async () => {
 })
 
 /**
- * Every text that is too close to what is behind it: 4.5 to 1, or 3 to 1 when it is large.
+ * Every text that is too close to what is behind it: 4.5 to 1, or 3 to 1 when it is large or
+ * a sign, as a tick is.
  * What can't be used just then, or is for a screen reader alone, does not count.
  */
 const tooFaint = (page: Page) =>
@@ -34,7 +35,7 @@ const tooFaint = (page: Page) =>
     while (texts.nextNode()) {
       const said = texts.currentNode.textContent!.trim()
       const el = texts.currentNode.parentElement!
-      if (!said || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) || !/[\p{L}\p{N}]/u.test(said)) continue
+      if (!said || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) || /^\p{Extended_Pictographic}/u.test(said)) continue
       const box = el.getBoundingClientRect()
       const style = getComputedStyle(el)
       if (box.width < 2 || box.height < 2 || style.visibility === "hidden" || style.clipPath !== "none") continue
@@ -42,9 +43,10 @@ const tooFaint = (page: Page) =>
       for (let e: Element | null = el; e; e = e.parentElement) seen *= Number(getComputedStyle(e).opacity)
       if (seen < 1 || el.closest(":disabled, [aria-hidden=true], .sr-only")) continue
       const [back, own] = [behind(el), read(el.closest("svg") ? style.fill : style.color)]
+      if (own[3] === 0) continue // the tick of what is still to be done
       const [a, b] = [light(over(own, back)), light(back)].sort((x, y) => y - x)
       const size = parseFloat(style.fontSize)
-      const large = size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700)
+      const large = !/[\p{L}\p{N}]/u.test(said) || size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700)
       const contrast = (a + 0.05) / (b + 0.05)
       if (contrast < (large ? 3 : 4.5)) found.add(`${contrast.toFixed(1)} "${said.slice(0, 40)}" ${el.className}`)
     }
@@ -54,7 +56,7 @@ const tooFaint = (page: Page) =>
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA")
 
 for (const theme of ["light", "dark"] as const) {
-  test(`every page can be read in the ${theme}`, async ({ page }) => {
+  test(`every page can be read in the ${theme}`, async ({ page, request }) => {
     test.setTimeout(90_000)
     await page.emulateMedia({ colorScheme: theme })
     await page.setViewportSize({ width: 1366, height: 900 })
@@ -68,6 +70,13 @@ for (const theme of ["light", "dark"] as const) {
       ],
       { habit: "Read", savedView: "Urgent" },
     )
+    // Each colour has a button in it.
+    const headers = await signInAsPhone(request)
+    for (const color of ["primary", "success", "warning", "danger"]) {
+      await request.post("/api/v1/goals", { headers, data: { title: `Goal in ${color}`, color, progressType: "manual" } })
+      const water = { name: `Habit in ${color}`, color, frequencyType: "daily", goalType: "amount", targetAmount: 8 }
+      await request.post("/api/v1/habits", { headers, data: water })
+    }
     const bad: string[] = []
     const look = async (what: string) => {
       await page.waitForLoadState("networkidle")
@@ -88,6 +97,8 @@ for (const theme of ["light", "dark"] as const) {
     await look("an open task")
     await page.goto("/tasks")
     await page.getByRole("button", { name: "Filter" }).click()
+    await page.getByRole("button", { name: "High", exact: true }).click()
+    await look("a filter")
     await page.getByRole("button", { name: "+ New Task" }).click()
     await look("a new task")
     expect(bad).toEqual([])

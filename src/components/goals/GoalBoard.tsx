@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { Goal } from "@/types/goal"
 import { adjustGoalProgress, setGoalStatus, deleteGoal, getArchivedGoals } from "@/app/actions/goals"
-import { goalPercent } from "@/lib/goalStats"
+import { afterStep, goalPercent } from "@/lib/goalStats"
 import { useAheadOfServer } from "@/hooks/useAheadOfServer"
 import { answered } from "@/lib/answered"
 import GoalCard from "./GoalCard"
@@ -15,7 +15,7 @@ import { useT } from "@/lib/i18n/client"
 
 const clampAdjust = (goal: Goal, delta: number): Partial<Goal> => {
   if (goal.progressType === "numeric") {
-    return { currentValue: Math.max(0, Math.min(1_000_000, goal.currentValue + delta)) }
+    return { currentValue: afterStep(goal.currentValue, delta) }
   }
   return { manualProgress: Math.max(0, Math.min(100, Math.round(goal.manualProgress + delta))) }
 }

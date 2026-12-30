@@ -24,7 +24,7 @@ export default function FinishButton({ title, priority, done, ...button }: Finis
       <span
         className={`block w-6 h-6 rounded-full border-2 text-xs leading-5 ${
           done
-            ? "border-success-500 bg-success-500 text-white"
+            ? "border-success-600 bg-success-600 text-white"
             : `text-transparent group-hover:text-gray-500 ${RING[priority] ?? RING.none}`
         }`}
       >

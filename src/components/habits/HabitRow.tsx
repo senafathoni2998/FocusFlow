@@ -34,7 +34,7 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
   const todayDone = mounted && stats.todayDone
 
   return (
-    <div className="flex items-center gap-3 bg-white rounded-lg border border-gray-200 p-3 hover:shadow-sm transition">
+    <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 bg-white rounded-lg border border-gray-200 p-3 hover:shadow-sm transition">
       <span className="text-2xl" aria-hidden="true">
         {habit.icon}
       </span>
@@ -43,7 +43,7 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
         <button
           type="button"
           onClick={onOpenDetail}
-          className="font-medium text-gray-900 truncate text-left hover:text-primary-700 hover:underline block max-w-full"
+          className="font-medium text-gray-900 break-words text-left hover:text-primary-700 hover:underline block max-w-full"
         >
           {habit.name}
         </button>
@@ -71,11 +71,12 @@ export default function HabitRow({ habit, onCheckIn, onEdit, onDelete, onOpenDet
         busy={busy}
       />
 
-      <div className="flex gap-2 text-sm">
-        <button type="button" onClick={onEdit} className="text-primary-600 hover:text-primary-800">
+      {/* On a phone on a line of their own, and high enough for a finger. */}
+      <div className="flex gap-3 sm:gap-2 basis-full sm:basis-auto justify-end -mb-2 sm:mb-0 text-sm">
+        <button type="button" onClick={onEdit} className="px-1 py-2 sm:p-0 text-primary-600 hover:text-primary-800">
           {t("Edit")}
         </button>
-        <button type="button" onClick={onDelete} className="text-danger-600 hover:text-danger-800">
+        <button type="button" onClick={onDelete} className="px-1 py-2 sm:p-0 text-danger-600 hover:text-danger-800">
           {t("Delete")}
         </button>
       </div>

@@ -105,6 +105,6 @@ test.describe("a due date, for someone in New York (UTC-5)", () => {
 
     await page.goto("/goals")
     await page.getByRole("button", { name: "Move house", exact: true }).click()
-    await expect(page.getByRole("dialog").getByText("2026-12-30")).toBeVisible()
+    await expect(page.getByRole("dialog").getByText("Wed, Dec 30")).toBeVisible()
   })
 })

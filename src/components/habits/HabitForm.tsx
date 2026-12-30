@@ -8,6 +8,7 @@ import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
+import { MOST_A_DAY } from "@/lib/habitStats"
 import { useT } from "@/lib/i18n/client"
 
 type FrequencyMode = "daily" | "weekdays" | "weekly"
@@ -87,6 +88,10 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       frequencyType = "weekly"
       payloadWeeklyTarget = Math.min(7, Math.max(1, Number(weeklyTarget) || 1))
     }
+    if (goalType === "amount" && !(Number(targetAmount) > 0)) {
+      setError("Enter a target greater than 0")
+      return
+    }
 
     setLoading(true)
 
@@ -95,7 +100,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       icon,
       color,
       goalType,
-      targetAmount: goalType === "amount" ? Number(targetAmount) || 1 : 1,
+      targetAmount: goalType === "amount" ? Number(targetAmount) : 1,
       unit: goalType === "amount" ? unit : undefined,
       frequencyType,
       weekdays: payloadWeekdays,
@@ -251,7 +256,9 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
             <input
               id="habit-target"
               type="number"
-              min="1"
+              min="0"
+              max={MOST_A_DAY}
+              step="any"
               value={targetAmount}
               onChange={(e) => setTargetAmount(e.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
