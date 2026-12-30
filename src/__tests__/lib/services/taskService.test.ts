@@ -553,6 +553,19 @@ describe("taskService.updateTask", () => {
     expect(updateArg.completedAt).toBeInstanceOf(Date)
   })
 
+  it.each([
+    ["reminders", { reminders: [] }],
+    ["labels", { tags: ["home"] }],
+    ["its rule", { recurrence: null }],
+  ])("counts as changed when only %s change, which are rows of their own", async (_, data) => {
+    prisma.task.findFirst.mockResolvedValue({
+      id: "t1", dueDate: null, startDate: null, recurrence: null, reminders: [{ id: "r1", triggerAt: new Date(2026, 3, 30, 9), snoozedFrom: null }],
+    })
+    prisma.task.update.mockResolvedValue({ id: "t1", tags: [] })
+    await updateTask("u1", "t1", data)
+    expect(prisma.task.update.mock.calls[0][0].data.updatedAt).toBeInstanceOf(Date)
+  })
+
   describe("a repeating task", () => {
     beforeEach(() => {
       prisma.task.findFirst.mockResolvedValue({

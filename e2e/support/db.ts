@@ -23,6 +23,11 @@ function db(): Pool {
   return pool
 }
 
+/** As if nothing had happened to the tasks for a long time. */
+export async function untouched() {
+  for (const table of ["Task", "Reminder"]) await db().query(`UPDATE "${table}" SET "updatedAt" = '2026-01-01'`)
+}
+
 export async function closeDb() {
   await pool?.end()
   pool = null

@@ -154,7 +154,7 @@ describe("getChanges", () => {
     expect(res.deleted).toEqual([])
   })
 
-  it("filters by updatedAt and returns tombstones once a cursor is given", async () => {
+  it("filters by updatedAt, of the task and of its reminders, and returns tombstones once a cursor is given", async () => {
     const since = new Date("2026-08-03T11:00:00.000Z")
     prisma.tombstone.findMany.mockResolvedValue([
       { entityType: "task", entityId: "t9", deletedAt: since },
@@ -165,8 +165,9 @@ describe("getChanges", () => {
     expect(res.full).toBe(false)
     expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({
       userId: "u1",
-      updatedAt: { gte: since },
+      OR: [{ updatedAt: { gte: since } }, { reminders: { some: { updatedAt: { gte: since } } } }],
     })
+    expect(prisma.habit.findMany.mock.calls[0][0].where).toEqual({ userId: "u1", updatedAt: { gte: since } })
     expect(prisma.tombstone.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { userId: "u1", deletedAt: { gte: since } } }),
     )
