@@ -1,5 +1,6 @@
 "use client"
 
+import { useId } from "react"
 import {
   LineChart,
   Line,
@@ -54,6 +55,35 @@ const COLORS = {
 }
 
 const TASK_STATUS_COLORS = ["#94a3b8", "#0ea5e9", "#22c55e"]
+
+/** How something is divided. The names are below the pie: beside it, the long ones were cut off. */
+function Shares({ title, data }: { title: string; data: { name: string; value: number; color: string }[] }) {
+  const id = useId()
+  const all = data.reduce((sum, { value }) => sum + value, 0)
+  return (
+    <div className="bg-white rounded-lg shadow-sm p-6">
+      <h3 id={id} className="text-lg font-semibold text-gray-900 mb-4">{title}</h3>
+      <ResponsiveContainer width="100%" height={200}>
+        <PieChart>
+          <Pie data={data} cx="50%" cy="50%" outerRadius={90} fill="#8884d8" dataKey="value">
+            {data.map(({ name, color }) => (
+              <Cell key={name} fill={color} />
+            ))}
+          </Pie>
+          <Tooltip />
+        </PieChart>
+      </ResponsiveContainer>
+      <ul aria-labelledby={id} className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-gray-700">
+        {data.map(({ name, value, color }) => (
+          <li key={name} className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
+            {name} {Math.round((value / all) * 100) || 0}%
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 export default function Charts({ dailyData, taskStats, sessionStats }: ChartsProps) {
   const t = useT()
@@ -163,55 +193,9 @@ export default function Charts({ dailyData, taskStats, sessionStats }: ChartsPro
         </ResponsiveContainer>
       </div>
 
-      {/* Task Status and Priority Charts */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Task Status Pie Chart */}
-        <div className="bg-white rounded-lg shadow-sm p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">{t("Task Status")}</h3>
-          <ResponsiveContainer width="100%" height={250}>
-            <PieChart>
-              <Pie
-                data={taskStatusData}
-                cx="50%"
-                cy="50%"
-                labelLine={false}
-                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                outerRadius={80}
-                fill="#8884d8"
-                dataKey="value"
-              >
-                {taskStatusData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Task Priority Pie Chart */}
-        <div className="bg-white rounded-lg shadow-sm p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">{t("Task Priority")}</h3>
-          <ResponsiveContainer width="100%" height={250}>
-            <PieChart>
-              <Pie
-                data={taskPriorityData}
-                cx="50%"
-                cy="50%"
-                labelLine={false}
-                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                outerRadius={80}
-                fill="#8884d8"
-                dataKey="value"
-              >
-                {taskPriorityData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
+        <Shares title={t("Task Status")} data={taskStatusData} />
+        <Shares title={t("Task Priority")} data={taskPriorityData} />
       </div>
     </div>
   )

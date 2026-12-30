@@ -10,7 +10,7 @@
  * - Tooltip and Legend components
  */
 
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import Charts from "@/components/dashboard/Charts"
 
 // Mock recharts components
@@ -229,6 +229,23 @@ describe("Charts Component", () => {
     })
   })
 
+  describe("the shares below a pie", () => {
+    const sharesOf = (title: string) =>
+      within(screen.getByRole("list", { name: title })).getAllByRole("listitem").map((li) => li.textContent)
+
+    it("has a name and a percentage for each", () => {
+      render(<Charts dailyData={mockDailyData} taskStats={mockTaskStats} sessionStats={mockSessionStats} />)
+      expect(sharesOf("Task Status")).toEqual(["To Do 30%", "In Progress 40%", "Completed 30%"])
+      expect(sharesOf("Task Priority")).toEqual(["High 20%", "Medium 50%", "Low 30%"])
+    })
+
+    it("says 0% where there is nothing to divide", () => {
+      const none = Object.fromEntries(Object.keys(mockTaskStats).map((key) => [key, 0])) as typeof mockTaskStats
+      render(<Charts dailyData={[]} taskStats={none} sessionStats={mockSessionStats} />)
+      expect(sharesOf("Task Status")).toEqual(["To Do 0%", "In Progress 0%", "Completed 0%"])
+    })
+  })
+
   describe("Task Priority Pie Chart", () => {
     it("should render pie chart for task priority", () => {
       render(<Charts dailyData={mockDailyData} taskStats={mockTaskStats} sessionStats={mockSessionStats} />)
@@ -421,11 +438,11 @@ describe("Charts Component", () => {
       expect(tallContainers.length).toBeGreaterThanOrEqual(2)
     })
 
-    it("should set height to 250 for pie charts", () => {
+    it("should leave room for the shares below the pie charts", () => {
       render(<Charts dailyData={mockDailyData} taskStats={mockTaskStats} sessionStats={mockSessionStats} />)
 
       const containers = screen.getAllByTestId("responsive-container")
-      const pieContainers = containers.filter((c) => c.style.height === "250px")
+      const pieContainers = containers.filter((c) => c.style.height === "200px")
       expect(pieContainers.length).toBeGreaterThanOrEqual(2)
     })
   })

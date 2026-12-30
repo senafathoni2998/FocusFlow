@@ -64,9 +64,15 @@ const crowded = (page: Page) =>
       }).map(({ e: f }) => `${name(e)} lies on ${name(f)}`),
     )
     const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth
+    // A chart cuts off what sticks out of it. Less than a letter is only the room around one.
+    const cut = [...document.querySelectorAll<SVGTextElement>("svg text")].filter((e) => {
+      const [r, chart] = [e.getBoundingClientRect(), e.ownerSVGElement!.getBoundingClientRect()]
+      return r.width > 0 && (r.left < chart.left - 4 || r.right > chart.right + 4)
+    })
     return [
       ...small.map((e) => { const r = room(e); return `${name(e)} is ${Math.round(r.width)} by ${Math.round(r.height)}` }),
       ...over,
+      ...cut.map((e) => `"${e.textContent}" is cut off by its chart`),
       ...(wide > 0 ? [`${wide} pixels wider than the screen`] : []),
     ]
   })
