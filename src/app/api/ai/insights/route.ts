@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { generateInsights } from "@/lib/openai"
+import { getGoals } from "@/lib/services/goalService"
 
 export async function GET() {
   const session = await auth()
@@ -24,10 +25,7 @@ export async function GET() {
         where: { userId: session.user.id },
         orderBy: { createdAt: "desc" }
       }),
-      prisma.goal.findMany({
-        where: { userId: session.user.id, status: { not: "archived" } },
-        orderBy: { createdAt: "desc" }
-      }),
+      getGoals(session.user.id), // with the tasks that some of them are counted from
       prisma.habit.findMany({
         where: { userId: session.user.id, archived: false },
         // Match getHabits' window (habits.ts): computeHabitStats walks back up to
