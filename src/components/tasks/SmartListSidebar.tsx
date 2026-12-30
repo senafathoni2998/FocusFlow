@@ -17,7 +17,7 @@ const FAR: DateHorizon[] = ["thisMonth", "nextMonth", "thisYear", "nextYear"]
 
 /** The button at the end of a list or view. With a mouse it is there when it is pointed at. */
 const ASIDE =
-  "shrink-0 px-2.5 py-1.5 rounded text-sm text-gray-600 hover:text-gray-900 bg-white beside:absolute beside:right-1 beside:shadow-sm beside:opacity-0 beside:group-hover:opacity-100 focus:opacity-100"
+  "shrink-0 min-w-6 px-2.5 py-1.5 rounded text-sm text-gray-600 hover:text-gray-900 bg-white beside:absolute beside:right-1 beside:shadow-sm beside:opacity-0 beside:group-hover:opacity-100 focus:opacity-100"
 
 type SaveResult = { success?: boolean; error?: string } | undefined
 
@@ -215,7 +215,7 @@ export default function SmartListSidebar({
               setAdding((v) => !v)
             }}
             aria-label={t("New list")}
-            className="text-gray-400 hover:text-primary-600 text-lg leading-none"
+            className="w-8 h-8 -my-2 -mr-2 text-gray-400 hover:text-primary-600 text-lg leading-none"
           >
             +
           </button>
@@ -323,7 +323,7 @@ export default function SmartListSidebar({
             }}
             aria-label={t("Save current view")}
             title={t("Save the current filters as a view")}
-            className="text-gray-400 hover:text-primary-600 text-lg leading-none"
+            className="w-8 h-8 -my-2 -mr-2 text-gray-400 hover:text-primary-600 text-lg leading-none"
           >
             +
           </button>

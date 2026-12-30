@@ -206,7 +206,7 @@ export default function TaskCalendarView({ tasks, now }: TaskCalendarViewProps) 
               type="button"
               onClick={() => setDayDetail(null)}
               aria-label={t("Close")}
-              className="p-2 -m-2 text-gray-400 hover:text-gray-600"
+              className="min-w-8 p-2 -m-2 text-gray-400 hover:text-gray-600"
             >
               ✕
             </button>

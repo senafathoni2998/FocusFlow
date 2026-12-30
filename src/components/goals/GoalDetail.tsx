@@ -68,7 +68,7 @@ export default function GoalDetail({ goal, onClose, onChanged }: GoalDetailProps
           <h2 className="text-xl font-bold text-gray-900 break-words">{goal.title}</h2>
           {goal.description && <p className="text-sm text-gray-500 mt-0.5">{goal.description}</p>}
         </div>
-        <button type="button" onClick={onClose} aria-label={t("Close")} className="p-2 -m-2 text-gray-400 hover:text-gray-600">
+        <button type="button" onClick={onClose} aria-label={t("Close")} className="min-w-8 p-2 -m-2 text-gray-400 hover:text-gray-600">
           ✕
         </button>
       </div>

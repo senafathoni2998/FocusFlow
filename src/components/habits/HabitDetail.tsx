@@ -56,7 +56,7 @@ export default function HabitDetail({ habit, onClose }: HabitDetailProps) {
             {frequencyLabel(habit, t)}
           </p>
         </div>
-        <button type="button" onClick={onClose} aria-label={t("Close")} className="p-2 -m-2 text-gray-400 hover:text-gray-600">
+        <button type="button" onClick={onClose} aria-label={t("Close")} className="min-w-8 p-2 -m-2 text-gray-400 hover:text-gray-600">
           ✕
         </button>
       </div>

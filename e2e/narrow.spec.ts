@@ -42,8 +42,17 @@ const crowded = (page: Page) =>
       const { visibility, display } = getComputedStyle(e)
       return width > 1 && height > 1 && visibility !== "hidden" && display !== "inline" && !e.closest(".sr-only")
     })
-    const small = all.filter((e) => {
+    /** Without its sign, if there is nothing else in it: how wide a "✕" is depends on the fonts of the device. */
+    const room = (e: Element) => {
       const { width, height } = e.getBoundingClientRect()
+      if (!(e instanceof HTMLElement) || e.textContent!.trim().length !== 1) return { width, height }
+      e.style.fontSize = "0"
+      const without = e.getBoundingClientRect().width
+      e.style.fontSize = ""
+      return { width: without, height }
+    }
+    const small = all.filter((e) => {
+      const { width, height } = room(e)
       return width < 24 || height < 20
     })
     const fixed = (e: Element | null): boolean => !!e && (/fixed|sticky/.test(getComputedStyle(e).position) || fixed(e.parentElement))
@@ -56,7 +65,7 @@ const crowded = (page: Page) =>
     )
     const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth
     return [
-      ...small.map((e) => { const r = e.getBoundingClientRect(); return `${name(e)} is ${Math.round(r.width)} by ${Math.round(r.height)}` }),
+      ...small.map((e) => { const r = room(e); return `${name(e)} is ${Math.round(r.width)} by ${Math.round(r.height)}` }),
       ...over,
       ...(wide > 0 ? [`${wide} pixels wider than the screen`] : []),
     ]
@@ -91,6 +100,9 @@ test.describe("on a phone", () => {
       await look(path)
       bad.push(...(await covered(page)).map((line) => `${path}: "${line}" is under the assistant`))
     }
+    await page.goto("/tasks")
+    await page.getByRole("navigation", { name: "Smart lists" }).getByRole("button").first().click()
+    await look("the lists")
     await page.goto("/tasks")
     await page.getByRole("button", { name: "Filter" }).click()
     await look("the filters")
