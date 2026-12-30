@@ -1,0 +1,71 @@
+name: Browser Tests
+
+# e2e/: what takes a real browser, a production build and a database.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      # All that is broken, and not only what is found first.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        # What playwright.config.ts expects when it is told nothing else.
+        env:
+          POSTGRES_USER: focusflow
+          POSTGRES_PASSWORD: focusflow
+          POSTGRES_DB: focusflow_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U focusflow -d focusflow_e2e"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.20.0 # as in the Dockerfile
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Create the tables
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://focusflow:focusflow@localhost:5432/focusflow_e2e
+
+      # Builds the app and starts it by itself: see webServer in playwright.config.ts.
+      - name: Run tests
+        run: npm run test:e2e -- --shard=${{ matrix.part }}/3
+
+      - name: Keep what the failed tests saw
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests-${{ matrix.part }}
+          path: test-results/
+          retention-days: 7

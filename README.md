@@ -127,6 +127,10 @@ npm run test:coverage # coverage report
 npm run test:e2e      # Playwright, against a production build and a database of its own
 ```
 
+GitHub runs the unit tests and the browser tests for every pull request and on `main`.
+What a failed browser test saw is kept with its run for a week: download it, and open it
+with `npx playwright show-trace <trace.zip>`.
+
 ### Deploying a public instance
 
 A VPS, a domain, and

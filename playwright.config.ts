@@ -15,6 +15,9 @@ import { defineConfig, devices } from "@playwright/test"
  *
  *   createdb -O focusflow focusflow_e2e     # once
  *   npm run test:e2e
+ *
+ * On GitHub they run in three parts, each with a server and a database of its own:
+ * .github/workflows/browser-tests.yml.
  */
 const PORT = Number(process.env.E2E_PORT ?? 3100)
 const BASE_URL = `http://localhost:${PORT}`
