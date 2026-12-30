@@ -79,6 +79,10 @@ EXPOSE 3000
 
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
+# Milliseconds, and longer than the two minutes of Caddy in front of it. Node closes a
+# connection after five seconds without a request. When the next one is just on its way
+# then, it is lost: a 502 that nobody can explain, for whatever is not a GET.
+ENV KEEP_ALIVE_TIMEOUT=125000
 
 # Start the Next.js server
 CMD ["node", "server.js"]

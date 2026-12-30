@@ -41,7 +41,9 @@ export default defineConfig({
   webServer: {
     // Production build, not `next dev`: dev mode needs file watchers, and this
     // machine (and plenty of CI runners) hit the inotify limit.
-    command: "npx next build && npx next start -p " + PORT,
+    // Longer than any test waits. After five seconds Node closes a connection, and what a
+    // test sends through it at that moment ends in "socket hang up".
+    command: "npx next build && npx next start --keepAliveTimeout 120000 -p " + PORT,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,

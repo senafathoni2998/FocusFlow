@@ -32,6 +32,13 @@ it.each(["docker-compose.yml", "docker-compose.prod.yml"])("%s hands the app eve
   expect(app).toContain("      AI_PROVIDER: ${AI_PROVIDER:-groq}\n")
 })
 
+it("keeps a connection open for longer than Caddy does", () => {
+  // Whoever closes first may do so just when the other sends something. Caddy keeps what
+  // it does not use for two minutes, and answers 502 to a POST that got lost this way.
+  const [, wait] = /^ENV KEEP_ALIVE_TIMEOUT=(\d+)$/m.exec(read("Dockerfile")) ?? []
+  expect(Number(wait)).toBeGreaterThan(120_000)
+})
+
 it("says what is missing when push is turned on without CRON_SECRET", () => {
   const sidecar = compose.slice(compose.indexOf("reminders-cron:"))
   const script = /- \|\n([\s\S]*?)\n {4}\w/.exec(sidecar)![1].replaceAll("$$", "$")
