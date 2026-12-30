@@ -620,6 +620,7 @@ export const INDONESIAN: Record<string, string> = {
   "Welcome to FocusFlow Assistant!": "Selamat datang di Asisten FocusFlow!",
   "I can help you manage your tasks. Try saying:": "Saya bisa bantu mengatur tugas. Coba katakan:",
   "Type a message...": "Tulis pesan...",
+  Message: "Pesan",
   "Send message": "Kirim pesan",
   "Show my high priority tasks": "Tampilkan tugas berprioritas tinggi",
   "Show my {n} overdue task": "Tampilkan {n} tugas yang terlewat",

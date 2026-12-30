@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import AssistantIcon from "./AssistantIcon";
 import ChatMessage, { ChatMessageProps } from "./ChatMessage";
 import { getSuggestedActions } from "@/lib/chatAssistant";
 import { dispatchTaskUpdate } from "@/lib/taskEvents";
@@ -88,6 +89,7 @@ const ChatWidget: React.FC = () => {
       },
     ]);
 
+    let reason: string | undefined;
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
@@ -101,6 +103,8 @@ const ChatWidget: React.FC = () => {
       });
 
       if (!response.ok) {
+        // It says why, where trying again would not help: "No AI provider is configured."
+        reason = (await response.json().catch(() => null))?.message;
         throw new Error("Failed to send message");
       }
 
@@ -148,7 +152,7 @@ const ChatWidget: React.FC = () => {
           {
             id: (Date.now() + 2).toString(),
             role: "assistant",
-            content: t("Sorry, something went wrong. Please try again."),
+            content: t.said(reason || "Sorry, something went wrong. Please try again."),
             timestamp: new Date(),
           },
         ];
@@ -179,13 +183,7 @@ const ChatWidget: React.FC = () => {
           className="fixed bottom-6 mb-[var(--dock,0px)] right-6 lg:mr-[var(--panel,0px)] w-14 h-14 bg-primary-600 hover:bg-primary-700 text-white rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-110 z-50"
           aria-label={t("Open chat assistant")}
         >
-          <svg className="w-7 h-7" fill="currentColor" viewBox="0 0 20 20">
-            <path
-              fillRule="evenodd"
-              d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z"
-              clipRule="evenodd"
-            />
-          </svg>
+          <AssistantIcon className="w-7 h-7" />
         </button>
       )}
 
@@ -196,13 +194,7 @@ const ChatWidget: React.FC = () => {
           <div className="bg-primary-600 text-white px-4 py-3 rounded-t-2xl flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                <svg
-                  className="w-5 h-5"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
-                </svg>
+                <AssistantIcon className="w-5 h-5" />
               </div>
               <div>
                 <h3 className="font-semibold">{t("FocusFlow Assistant")}</h3>
@@ -229,13 +221,7 @@ const ChatWidget: React.FC = () => {
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center">
                 <div className="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mb-4">
-                  <svg
-                    className="w-8 h-8 text-primary-600"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
-                  </svg>
+                  <AssistantIcon className="w-8 h-8 text-primary-600" />
                 </div>
                 <h4 className="font-semibold text-gray-800 mb-2">
                   {t("Welcome to FocusFlow Assistant!")}
@@ -279,6 +265,7 @@ const ChatWidget: React.FC = () => {
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={handleKeyDown}
+                aria-label={t("Message")}
                 placeholder={t("Type a message...")}
                 disabled={isLoading}
                 rows={1}
