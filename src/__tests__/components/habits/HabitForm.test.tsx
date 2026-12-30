@@ -118,4 +118,36 @@ describe("HabitForm", () => {
       expect.objectContaining({ frequencyType: "daily", weekdays: [], weeklyTarget: 1 })
     )
   })
+
+  // The browser refused the form, whatever was changed in it.
+  it("can be saved with a target that is no whole number", async () => {
+    render(<HabitForm habit={{ ...mkHabit(), goalType: "amount", targetAmount: 1.5, unit: "liter" }} />)
+    expect(screen.getByLabelText("Target")).toBeValid()
+  })
+
+  it.each(["0", ""])("does not take %j for a target, and says so", async (written) => {
+    render(<HabitForm habit={{ ...mkHabit(), goalType: "amount", targetAmount: 8 }} />)
+    await userEvent.clear(screen.getByLabelText("Target"))
+    if (written) await userEvent.type(screen.getByLabelText("Target"), written)
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(screen.getByText("Enter a target greater than 0")).toBeInTheDocument()
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it("has the browser say how far a habit counts, before the server refuses it", async () => {
+    render(<HabitForm habit={{ ...mkHabit(), goalType: "amount", targetAmount: 8 }} />)
+    await userEvent.clear(screen.getByLabelText("Target"))
+    await userEvent.type(screen.getByLabelText("Target"), "2000")
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(screen.getByLabelText("Target")).toBeInvalid()
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it("asks for no target of a habit that is only ticked off", async () => {
+    render(<HabitForm habit={{ ...mkHabit(), goalType: "amount", targetAmount: 8 }} />)
+    await userEvent.clear(screen.getByLabelText("Target"))
+    await userEvent.selectOptions(screen.getByLabelText("Goal"), "achieve")
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(mockUpdate).toHaveBeenCalledWith("hw", expect.objectContaining({ goalType: "achieve", targetAmount: 1 }))
+  })
 })

@@ -27,11 +27,10 @@ export function withDraft(reminders: string[], draft: string): string[] {
   return Array.from(new Set([...reminders, at.toISOString()]))
 }
 
-/** An instant on the user's own clock: "Wed, Dec 30, 09:00", and with the year if it is another. */
+/** An instant on the user's own clock: "Wed, Dec 30, 09:00". */
 function onUsersClock(iso: string, t: Translator): string {
   const at = new Date(iso)
-  const year = at.getFullYear() === new Date().getFullYear() ? "" : ` ${at.getFullYear()}`
-  return `${t.day(localDayKey(at))}${year}, ${format(at, "HH:mm")}`
+  return `${t.dayAndYear(localDayKey(at))}, ${format(at, "HH:mm")}`
 }
 
 /** Add/remove absolute reminder times for a task (shared by the create/edit forms). */

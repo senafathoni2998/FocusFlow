@@ -5,6 +5,7 @@ import type { Goal, GoalTask } from "@/types/goal"
 import { getGoalTasks } from "@/app/actions/goals"
 import { completeTask, updateTask } from "@/app/actions/tasks"
 import { goalPercent } from "@/lib/goalStats"
+import { localDayKey } from "@/lib/habitStats"
 import { answered } from "@/lib/answered"
 import Modal from "@/components/ui/Modal"
 import { useT } from "@/lib/i18n/client"
@@ -14,13 +15,6 @@ const FILL: Record<string, string> = {
   success: "bg-success-500",
   warning: "bg-warning-500",
   danger: "bg-danger-500",
-}
-
-// dueDate is stored at LOCAL midnight (parseDateInput), so format with local getters.
-const toYMD = (d?: Date | string | null): string => {
-  if (!d) return ""
-  const dt = new Date(d)
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`
 }
 
 interface GoalDetailProps {
@@ -113,7 +107,9 @@ export default function GoalDetail({ goal, onClose, onChanged }: GoalDetailProps
                 >
                   {task.title}
                 </span>
-                {task.dueDate && <span className="text-xs text-gray-400 tabular-nums">{toYMD(task.dueDate)}</span>}
+                {task.dueDate && (
+                  <span className="text-xs text-gray-400 tabular-nums">{t.dayAndYear(localDayKey(new Date(task.dueDate)))}</span>
+                )}
               </li>
             ))}
           </ul>

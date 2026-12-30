@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { ApiError } from "@/lib/apiResponse"
+import { afterStep, MOST_COUNTED } from "@/lib/goalStats"
 import * as goalService from "@/lib/services/goalService"
 import { dayForBrowser } from "@/lib/userClock"
 import { z } from "zod"
@@ -20,8 +21,8 @@ const goalSchema = z.object({
   icon: z.string().max(8).optional(),
   color: z.enum(["primary", "success", "warning", "danger"]).optional(),
   progressType: z.enum(["manual", "numeric", "tasks"]).optional(),
-  targetValue: z.number().positive().max(1_000_000).nullable().optional(),
-  currentValue: z.number().min(0).max(1_000_000).optional(),
+  targetValue: z.number().positive().max(MOST_COUNTED).nullable().optional(),
+  currentValue: z.number().min(0).max(MOST_COUNTED).optional(),
   unit: z.string().max(20).nullable().optional(),
   manualProgress: z.number().int().min(0).max(100).optional(),
   targetDate: z
@@ -229,7 +230,7 @@ export async function adjustGoalProgress(id: string, delta: number) {
   const session = await auth()
   if (!session?.user?.id) return { error: "Unauthorized" }
 
-  if (!Number.isFinite(delta) || Math.abs(delta) > 1_000_000) return { error: "Invalid input" }
+  if (!Number.isFinite(delta) || Math.abs(delta) > MOST_COUNTED) return { error: "Invalid input" }
 
   try {
     const goal = await prisma.goal.findFirst({ where: { id, userId: session.user.id } })
@@ -239,7 +240,7 @@ export async function adjustGoalProgress(id: string, delta: number) {
     if (goal.progressType === "tasks") return { success: true }
 
     if (goal.progressType === "numeric") {
-      const currentValue = Math.max(0, Math.min(1_000_000, goal.currentValue + delta))
+      const currentValue = afterStep(goal.currentValue, delta)
       await prisma.goal.update({ where: { id }, data: { currentValue } })
     } else {
       const manualProgress = Math.max(0, Math.min(100, Math.round(goal.manualProgress + delta)))

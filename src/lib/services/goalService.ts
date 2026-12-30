@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { notFound, badRequest } from "@/lib/apiResponse"
-import { computeGoalProgress } from "@/lib/goalStats"
+import { afterStep, computeGoalProgress, MOST_COUNTED } from "@/lib/goalStats"
 import type { Goal as GoalShape } from "@/types/goal"
 import { recordTombstone } from "@/lib/tombstones"
 import { userClock } from "@/lib/userClock"
@@ -19,8 +19,8 @@ const goalSchema = z.object({
   icon: z.string().max(8).optional(),
   color: z.enum(["primary", "success", "warning", "danger"]).optional(),
   progressType: z.enum(["manual", "numeric", "tasks"]).optional(),
-  targetValue: z.number().positive().max(1_000_000).nullable().optional(),
-  currentValue: z.number().min(0).max(1_000_000).optional(),
+  targetValue: z.number().positive().max(MOST_COUNTED).nullable().optional(),
+  currentValue: z.number().min(0).max(MOST_COUNTED).optional(),
   unit: z.string().max(20).nullable().optional(),
   manualProgress: z.number().int().min(0).max(100).optional(),
   targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -145,7 +145,7 @@ export async function updateGoal(userId: string, id: string, input: unknown) {
 
 /** Nudge numeric/manual progress by `delta`. "tasks" goals derive progress → no-op. */
 export async function adjustGoalProgress(userId: string, id: string, delta: number) {
-  if (!Number.isFinite(delta) || Math.abs(delta) > 1_000_000) throw badRequest("Invalid input")
+  if (!Number.isFinite(delta) || Math.abs(delta) > MOST_COUNTED) throw badRequest("Invalid input")
 
   const goal = await prisma.goal.findFirst({ where: { id, userId } })
   if (!goal) throw notFound("Goal not found")
@@ -153,7 +153,7 @@ export async function adjustGoalProgress(userId: string, id: string, delta: numb
   if (goal.progressType === "tasks") return { success: true }
 
   if (goal.progressType === "numeric") {
-    const currentValue = Math.max(0, Math.min(1_000_000, goal.currentValue + delta))
+    const currentValue = afterStep(goal.currentValue, delta)
     await prisma.goal.update({ where: { id }, data: { currentValue } })
   } else {
     const manualProgress = Math.max(0, Math.min(100, Math.round(goal.manualProgress + delta)))

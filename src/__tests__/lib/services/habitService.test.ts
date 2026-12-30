@@ -215,6 +215,7 @@ describe("habitService.createHabit", () => {
   it("rejects an empty name and a colour outside the allowed enum", async () => {
     await expect(createHabit("u1", { name: "" })).rejects.toBeDefined()
     await expect(createHabit("u1", { name: "Ok", color: "purple" })).rejects.toBeDefined()
+    await expect(createHabit("u1", { name: "Water", goalType: "amount", targetAmount: 1001 })).rejects.toBeDefined()
     expect(prisma.habit.create).not.toHaveBeenCalled()
   })
 

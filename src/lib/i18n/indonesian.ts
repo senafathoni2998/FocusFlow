@@ -464,6 +464,8 @@ export const INDONESIAN: Record<string, string> = {
   "Why does this matter?": "Mengapa ini penting?",
   Progress: "Kemajuan",
   "Track by percent": "Catat dalam persen",
+  "Percent done": "Persen selesai",
+  "So far": "Sejauh ini",
   "Count toward a target": "Hitung menuju target",
   "From linked tasks": "Dari tugas terkait",
   books: "buku",

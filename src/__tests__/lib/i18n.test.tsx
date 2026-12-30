@@ -53,7 +53,8 @@ it.each([
   [8, "8", "8"],
   [42.25, "42.3", "42,3"],
   [0.1 + 0.2, "0.3", "0,3"],
-  [2500, "2500", "2500"],
+  [2500, "2,500", "2.500"],
+  [2_500_000, "2,500,000", "2.500.000"],
 ])("writes the number %s", (n, english, indonesian) => {
   expect(en.number(n)).toBe(english)
   expect(id.number(n)).toBe(indonesian)

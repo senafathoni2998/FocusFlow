@@ -100,7 +100,7 @@ export default function GoalCard({ goal, onAdjust, onSetStatus, onEdit, onDelete
           {pace && (
             <span className={pace.behind ? "text-warning-700" : "text-gray-600"}>
               {pace.behind > 0 && pace.doneBy
-                ? t("{behind}, done by {day} at this pace", { behind: paceSaid(pace.behind), day: t.day(pace.doneBy) })
+                ? t("{behind}, done by {day} at this pace", { behind: paceSaid(pace.behind), day: t.dayAndYear(pace.doneBy) })
                 : paceSaid(pace.behind)}
             </span>
           )}

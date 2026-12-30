@@ -23,6 +23,7 @@ import {
   setGoalStatus,
   deleteGoal,
 } from "@/lib/services/goalService"
+import { ZodError } from "zod"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const prisma = (global as any).__mockPrismaClient
@@ -189,6 +190,14 @@ describe("goalService.createGoal", () => {
     expect(prisma.goal.aggregate.mock.calls[0][0].where).toEqual({ userId: "u1" })
   })
 
+  it("counts as far as savings in rupiah go, and no further than makes sense", async () => {
+    prisma.goal.create.mockResolvedValue(goalRow())
+    const savings = { title: "House", progressType: "numeric", currentValue: 250_000_000, targetValue: 1_500_000_000 }
+    await createGoal("u1", savings)
+    expect(prisma.goal.create.mock.calls[0][0].data).toMatchObject(savings)
+    await expect(createGoal("u1", { ...savings, targetValue: 1e13 })).rejects.toBeInstanceOf(ZodError)
+  })
+
   it("stores a yyyy-mm-dd deadline at UTC midnight so the countdown can't drift a day", async () => {
     prisma.goal.create.mockResolvedValue(goalRow())
 
@@ -310,6 +319,13 @@ describe("goalService.adjustGoalProgress", () => {
     expect(prisma.goal.update.mock.calls[0][0].data).toEqual({ currentValue: 0 })
   })
 
+  it("counts as on paper: 1.2 less 1 is 0.2, and not 0.19999999999999996", async () => {
+    prisma.goal.findFirst.mockResolvedValue(goalRow({ progressType: "numeric", currentValue: 1.2, targetValue: 12 }))
+    prisma.goal.update.mockResolvedValue({})
+    await adjustGoalProgress("u1", "g1", -1)
+    expect(prisma.goal.update.mock.calls[0][0].data).toEqual({ currentValue: 0.2 })
+  })
+
   it("is a no-op for a tasks-derived goal (its progress comes from linked tasks)", async () => {
     prisma.goal.findFirst.mockResolvedValue(goalRow({ progressType: "tasks" }))
 
@@ -327,7 +343,7 @@ describe("goalService.adjustGoalProgress", () => {
   it.each([
     ["NaN", Number.NaN],
     ["Infinity", Number.POSITIVE_INFINITY],
-    ["an absurdly large delta", 1_000_001],
+    ["an absurdly large delta", 1e12 + 1],
   ])("400s on %s without even loading the goal", async (_label, delta) => {
     await expect(adjustGoalProgress("u1", "g1", delta)).rejects.toMatchObject({
       status: 400,

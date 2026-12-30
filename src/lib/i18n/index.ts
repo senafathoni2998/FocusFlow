@@ -103,16 +103,19 @@ export function translator(language: Language) {
     }
     return text
   }
-  return Object.assign(t, language === "id" ? INDONESIAN_WAYS : ENGLISH, {
+  const ways = language === "id" ? INDONESIAN_WAYS : ENGLISH
+  return Object.assign(t, ways, {
     language,
     said,
+    /** "Mon, Dec 28", and with the year if that is another than this one. Only after mount: the server's clock is another. */
+    dayAndYear: (day: string) => {
+      const year = midnight(day).getFullYear()
+      return ways.day(day) + (year === new Date().getFullYear() ? "" : ` ${year}`)
+    },
     /** For `toLocale…`: undefined is what the device says. */
     locale: language === "id" ? "id-ID" : undefined,
-    /** "8" and "42.5" / "42,5": one decimal, if there is something in it. */
-    number: (n: number) => {
-      const rounded = String(Math.round(n * 10) / 10)
-      return language === "id" ? rounded.replace(".", ",") : rounded
-    },
+    /** "8", "42.5" / "42,5" and "2,500,000" / "2.500.000": one decimal, if there is something in it. */
+    number: (n: number) => n.toLocaleString(language === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 1 }),
     /** One of two texts, by number: `t.count(n, "1 task", "{n} tasks")`. In Indonesian there is only the second. */
     count: (n: number, one: string, many: string, values?: Values) =>
       t(n === 1 && language === "en" ? one : many, { n, ...values }),

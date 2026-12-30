@@ -10,8 +10,76 @@ jest.mock("@/app/actions/goals", () => ({
 
 import GoalForm from "@/components/goals/GoalForm"
 
+const running = {
+  id: "g1", title: "Marathon", icon: "🏃", color: "primary", progressType: "numeric", targetValue: 42.195,
+  currentValue: 12.5, unit: "km", manualProgress: 0, targetDate: null, status: "active", description: null,
+} as any
+
 describe("GoalForm", () => {
   beforeEach(() => jest.clearAllMocks())
+
+  // The browser refused the form, whatever was changed in it.
+  it("can be saved with a target that is no whole number", async () => {
+    render(<GoalForm goal={running} />)
+    expect(screen.getByLabelText("Target")).toBeValid()
+    await userEvent.type(screen.getByLabelText("Title *"), " in May")
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(mockUpdate).toHaveBeenCalledWith("g1", expect.objectContaining({ title: "Marathon in May", targetValue: 42.195 }))
+  })
+
+  it("takes how far one is, and sends it only when it was changed", async () => {
+    render(<GoalForm goal={running} />)
+    const sofar = screen.getByLabelText("So far")
+    expect(sofar).toHaveValue(12.5)
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    // It may have gone up elsewhere in the meantime.
+    expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty("currentValue")
+
+    await userEvent.clear(sofar)
+    await userEvent.type(sofar, "17.8")
+    expect(sofar).toBeValid()
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(mockUpdate).toHaveBeenLastCalledWith("g1", expect.objectContaining({ currentValue: 17.8 }))
+  })
+
+  it("takes a percentage in the same way", async () => {
+    render(<GoalForm goal={{ ...running, progressType: "manual", targetValue: null, manualProgress: 35 }} />)
+    const done = screen.getByLabelText("Percent done")
+    expect(done).toHaveValue(35)
+    await userEvent.clear(done)
+    await userEvent.type(done, "42")
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(mockUpdate).toHaveBeenCalledWith("g1", expect.objectContaining({ manualProgress: 42 }))
+    expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty("currentValue")
+  })
+
+  it("starts a new goal where one is already", async () => {
+    render(<GoalForm />)
+    await userEvent.type(screen.getByLabelText("Title *"), "Read 12 books")
+    await userEvent.selectOptions(screen.getByLabelText("Progress"), "numeric")
+    await userEvent.clear(screen.getByLabelText("So far"))
+    await userEvent.type(screen.getByLabelText("So far"), "3")
+    await userEvent.click(screen.getByRole("button", { name: "Create Goal" }))
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ currentValue: 3, targetValue: 10 }))
+  })
+
+  it("has room for what is saved up in rupiah", async () => {
+    render(<GoalForm goal={running} />)
+    for (const [label, typed] of [["So far", "2500000"], ["Target", "10000000"]]) {
+      await userEvent.clear(screen.getByLabelText(label))
+      await userEvent.type(screen.getByLabelText(label), typed)
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(mockUpdate).toHaveBeenCalledWith(running.id, expect.objectContaining({ currentValue: 2_500_000, targetValue: 10_000_000 }))
+  })
+
+  it.each(["", "-1"])("does not take %j for how far one is", async (typed) => {
+    render(<GoalForm goal={running} />)
+    await userEvent.clear(screen.getByLabelText("So far"))
+    if (typed) await userEvent.type(screen.getByLabelText("So far"), typed)
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
 
   it("creates a goal on submit", async () => {
     render(<GoalForm />)
