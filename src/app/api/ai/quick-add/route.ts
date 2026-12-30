@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { getUserAIProviderPref } from "@/app/actions/settings"
-import { getAIClient } from "@/lib/aiProviders"
+import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
 import { userClock } from "@/lib/userClock"
 import OpenAI from "openai"
 
@@ -103,19 +103,17 @@ export async function POST(req: NextRequest) {
       now,
     )}). Resolve any relative or fuzzy date the line names ("next friday", "end of month", "aug 1", "in 2 months") to a concrete YYYY-MM-DD and remove those date words from the title. If the line names NO date, omit dueDate entirely — never invent one.`
 
-    const response = await ai.client.chat.completions.create({
-      model: ai.chatModel,
+    const said = await ask(ai, {
       messages: [
         { role: "system", content: systemContent },
         { role: "user", content: text },
       ],
       tools: [tool],
-      tool_choice: { type: "function", function: { name: "resolveQuickAdd" } },
-      temperature: 0.1,
-      max_tokens: 256,
+      must: "resolveQuickAdd",
+      most: 1000,
     })
 
-    const toolCall = response.choices[0]?.message?.tool_calls?.[0]
+    const toolCall = said?.tool_calls?.[0]
     let args: Record<string, any> = {}
     if (toolCall) {
       try {
@@ -135,7 +133,10 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("AI quick-add error:", error)
     return NextResponse.json(
-      { error: "Failed to interpret the task", message: "Sorry, something went wrong." },
+      {
+        error: "Failed to interpret the task",
+        message: error instanceof AITrouble ? error.message : "Sorry, something went wrong.",
+      },
       { status: 500 },
     )
   }

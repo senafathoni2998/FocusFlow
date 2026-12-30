@@ -427,6 +427,15 @@ describe("OpenAI Service - degraded paths keep goal/habit nudges (API key set)",
     expect(result.insights.some((i: string) => i.includes("habit streak"))).toBe(true)
   })
 
+  it("says why when the model is gone", async () => {
+    mockCreate.mockRejectedValue(Object.assign(new Error("404"), { status: 404 }))
+
+    const result = await generateInsights([], [], [overdueGoal()], [streakHabit()])
+
+    expect(result.error).toMatch(/^Groq no longer offers the model openai\/gpt-oss-20b\./)
+    expect(result.insights.some((i: string) => i.includes("habit streak"))).toBe(true)
+  })
+
   it("keeps goal/habit nudges when Groq returns empty content", async () => {
     mockCreate.mockResolvedValue({ choices: [{ message: { content: "" } }] })
 
@@ -445,10 +454,26 @@ describe("OpenAI Service - degraded paths keep goal/habit nudges (API key set)",
 
     // groq is the default configured provider here → its insights model.
     expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "llama-3.1-8b-instant" }),
+      expect.objectContaining({ model: "openai/gpt-oss-20b" }),
     )
     expect(result.insights).toHaveLength(3)
     expect(result.insights).toContain("Do B")
+  })
+
+  it.each([
+    ["numbers", "1. Finish the case study.\n2. Take a break.\n3) Read."],
+    ["dashes, and a word before them", "Here are three ideas:\n\n- Finish the case study.\n- Take a break.\n- Read."],
+    ["dots, and bold", "• **Finish the case study.**\n• Take a **break**.\n• Read."],
+    ["lines without anything", "Finish the case study.\nTake a break.\nRead."],
+  ])("reads a list however the model writes it: %s", async (_, content) => {
+    mockCreate.mockResolvedValue({ choices: [{ message: { content } }] })
+    expect((await generateInsights([], [])).insights).toEqual(["Finish the case study.", "Take a break.", "Read."])
+  })
+
+  it("keeps a headline together with what is below it, and takes five at most", async () => {
+    const content = [1, 2, 3, 4, 5, 6].map((n) => `**${n}. Idea ${n}**\nDo it - today.`).join("\n\n")
+    mockCreate.mockResolvedValue({ choices: [{ message: { content } }] })
+    expect((await generateInsights([], [])).insights).toEqual([1, 2, 3, 4, 5].map((n) => `Idea ${n}: Do it - today.`))
   })
 
   it("tells of the newest goals when there are many", async () => {
@@ -468,7 +493,7 @@ describe("OpenAI Service - degraded paths keep goal/habit nudges (API key set)",
     await generateInsights([], [], [], [], "openai")
 
     expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "gpt-4o-mini" }),
+      expect.objectContaining({ model: "gpt-6-luna" }),
     )
   })
 })

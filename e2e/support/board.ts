@@ -26,7 +26,8 @@ export async function openTask(page: Page, title: string) {
 }
 
 /**
- * Signs in as the phone does, and returns the header its requests carry. Each time from
+ * Signs in as the phone does, and returns the headers its requests carry: also how far ahead
+ * of UTC it is, or the server takes its own day for that of the phone. Each time from
  * another address, for the server lets one address do this ten times in a quarter of an
  * hour, and all the tests together need more.
  */
@@ -35,7 +36,10 @@ export async function signInAsPhone(request: APIRequestContext) {
     headers: { "x-forwarded-for": randomUUID() },
     data: { email: E2E_EMAIL, password: E2E_PASSWORD },
   })
-  return { Authorization: `Bearer ${(await login.json()).accessToken}` }
+  return {
+    Authorization: `Bearer ${(await login.json()).accessToken}`,
+    "x-utc-offset": String(-new Date().getTimezoneOffset()),
+  }
 }
 
 /** Card titles in the todo column, top to bottom. */

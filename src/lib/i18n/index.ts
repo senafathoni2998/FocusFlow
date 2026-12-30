@@ -26,6 +26,10 @@ const SHAPES = [
   "A task can have at most {n} reminders.",
   "This was finished already. It is on {day} now.",
   "Export failed ({status})",
+  "{provider} no longer offers the model {model}. Pick another provider in Settings, or set {name} on the server.",
+  "{provider} takes no more questions for now. Try again in a little while.",
+  "{provider} does not accept the key on the server.",
+  "{provider} does not answer. Try again in a little while.",
 ].map((shape) => ({
   shape,
   names: [...shape.matchAll(/\{(\w+)\}/g)].map((m) => m[1]),

@@ -10,6 +10,16 @@ import OpenAI from "openai"
  *
  * Selection: a per-user preference (User.aiProvider) → the AI_PROVIDER env →
  * `groq` default. A provider is only usable if its API key env var is set.
+ *
+ * MODELS DO NOT LAST. In 2026 the makers switched off the default of four of the five
+ * providers, and nobody noticed: the assistant only said that something went wrong. When
+ * one goes, `ask` says which now, and `*_MODEL` on the server helps without a release.
+ * Where they announce it:
+ *   https://console.groq.com/docs/deprecations
+ *   https://developers.openai.com/api/docs/deprecations
+ *   https://platform.claude.com/docs/en/about-claude/model-deprecations
+ *   https://api-docs.deepseek.com/updates/
+ *   https://ai.google.dev/gemini-api/docs/deprecations
  */
 
 export type AIProviderId = "groq" | "openai" | "anthropic" | "deepseek" | "gemini"
@@ -34,19 +44,22 @@ interface ProviderDef {
   baseURL?: string
   defaultChatModel: string
   defaultInsightsModel: string
+  /** What the most that may be written is called there. */
+  limit: "max_tokens" | "max_completion_tokens"
   docsUrl: string
 }
 
 const PROVIDERS: Record<AIProviderId, ProviderDef> = {
   groq: {
     id: "groq",
-    label: "Groq (Llama)",
+    label: "Groq (gpt-oss)",
     apiKeyEnv: "GROQ_API_KEY",
     modelEnv: "GROQ_MODEL",
     insightsModelEnv: "GROQ_INSIGHTS_MODEL",
     baseURL: "https://api.groq.com/openai/v1",
-    defaultChatModel: "llama-3.3-70b-versatile",
-    defaultInsightsModel: "llama-3.1-8b-instant",
+    defaultChatModel: "openai/gpt-oss-120b",
+    defaultInsightsModel: "openai/gpt-oss-20b",
+    limit: "max_completion_tokens",
     docsUrl: "https://console.groq.com/",
   },
   openai: {
@@ -56,8 +69,9 @@ const PROVIDERS: Record<AIProviderId, ProviderDef> = {
     modelEnv: "OPENAI_MODEL",
     insightsModelEnv: "OPENAI_INSIGHTS_MODEL",
     baseURL: undefined,
-    defaultChatModel: "gpt-4o-mini",
-    defaultInsightsModel: "gpt-4o-mini",
+    defaultChatModel: "gpt-6-luna",
+    defaultInsightsModel: "gpt-6-luna",
+    limit: "max_completion_tokens",
     docsUrl: "https://platform.openai.com/api-keys",
   },
   anthropic: {
@@ -68,8 +82,9 @@ const PROVIDERS: Record<AIProviderId, ProviderDef> = {
     insightsModelEnv: "ANTHROPIC_INSIGHTS_MODEL",
     // Anthropic's OpenAI-compatibility endpoint (accepts the OpenAI SDK + tools).
     baseURL: "https://api.anthropic.com/v1/",
-    defaultChatModel: "claude-3-5-haiku-latest",
-    defaultInsightsModel: "claude-3-5-haiku-latest",
+    defaultChatModel: "claude-haiku-5-5",
+    defaultInsightsModel: "claude-haiku-5-5",
+    limit: "max_tokens",
     docsUrl: "https://console.anthropic.com/",
   },
   deepseek: {
@@ -79,8 +94,9 @@ const PROVIDERS: Record<AIProviderId, ProviderDef> = {
     modelEnv: "DEEPSEEK_MODEL",
     insightsModelEnv: "DEEPSEEK_INSIGHTS_MODEL",
     baseURL: "https://api.deepseek.com",
-    defaultChatModel: "deepseek-chat",
-    defaultInsightsModel: "deepseek-chat",
+    defaultChatModel: "deepseek-flash",
+    defaultInsightsModel: "deepseek-flash",
+    limit: "max_tokens",
     docsUrl: "https://platform.deepseek.com/",
   },
   gemini: {
@@ -91,8 +107,9 @@ const PROVIDERS: Record<AIProviderId, ProviderDef> = {
     insightsModelEnv: "GEMINI_INSIGHTS_MODEL",
     // Google's OpenAI-compatibility endpoint.
     baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
-    defaultChatModel: "gemini-2.0-flash",
-    defaultInsightsModel: "gemini-2.0-flash",
+    defaultChatModel: "gemini-3.6-flash",
+    defaultInsightsModel: "gemini-3.6-flash",
+    limit: "max_tokens",
     docsUrl: "https://aistudio.google.com/apikey",
   },
 }
@@ -170,6 +187,73 @@ export function getAIClient(preferred?: string | null): ResolvedAIClient | null 
     label: def.label,
     chatModel: resolveModel(def.modelEnv, def.defaultChatModel),
     insightsModel: resolveModel(def.insightsModelEnv, def.defaultInsightsModel),
+  }
+}
+
+/**
+ * What a model has to be told besides the question, by how its name begins. They all
+ * think before they answer, which is slow, and counts as part of the answer. A model
+ * that is not in here, because somebody set another one on the server, is told nothing:
+ * many answer 400 to a setting that they do not know.
+ */
+const NEEDS: [name: RegExp, settings: Record<string, unknown>][] = [
+  // Cannot stop thinking. It need not send its thoughts along.
+  [/^openai\/gpt-oss-/, { reasoning_effort: "low", include_reasoning: false }],
+  // Takes tools on this endpoint only when it does not think.
+  [/^gpt-6-luna/, { reasoning_effort: "none" }],
+  // Refuses a tool that it has to call while it thinks.
+  [/^deepseek-/, { reasoning_effort: "none" }],
+  // Cannot stop thinking either.
+  [/^gemini-3\.6-flash/, { reasoning_effort: "minimal" }],
+]
+const needsOf = (model: string) => NEEDS.find(([name]) => name.test(model))?.[1]
+
+/** What went wrong at the provider, in words for whoever asked. */
+export class AITrouble extends Error {}
+
+function troubleOf(error: unknown, provider: string, model: string, setting: string): AITrouble | null {
+  const { status, code, message = "" } = (error ?? {}) as { status?: number; code?: unknown; message?: string }
+  if (status === 404 || code === "model_decommissioned" || (status === 400 && /model not exist/i.test(message)))
+    return new AITrouble(`${provider} no longer offers the model ${model}. Pick another provider in Settings, or set ${setting} on the server.`)
+  if (status === 429) return new AITrouble(`${provider} takes no more questions for now. Try again in a little while.`)
+  if (status === 401) return new AITrouble(`${provider} does not accept the key on the server.`)
+  // The words of the SDK. It has tried twice by then.
+  if (/^(Connection error|Request timed out)/.test(message))
+    return new AITrouble(`${provider} does not answer. Try again in a little while.`)
+  return null
+}
+
+interface Question {
+  messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[]
+  /** What it may call. */
+  tools?: OpenAI.Chat.Completions.ChatCompletionTool[]
+  /** The one of them that it has to call. */
+  must?: string
+  /** The most that it may write, in tokens, thoughts included. */
+  most: number
+  /** For the insights, which have a smaller model. */
+  insights?: boolean
+}
+
+/**
+ * Ask the model, and get its message. What differs from one provider to the next is in
+ * here and nowhere else. No `temperature`: Claude, and whatever thinks at OpenAI, answers
+ * 400 to any but their own.
+ */
+export async function ask(ai: ResolvedAIClient, { messages, tools, must, most, insights }: Question) {
+  const def = PROVIDERS[ai.providerId]
+  const model = insights ? ai.insightsModel : ai.chatModel
+  try {
+    const answer = await ai.client.chat.completions.create({
+      model,
+      messages,
+      ...(tools && { tools, tool_choice: must ? { type: "function", function: { name: must } } : "auto" }),
+      [def.limit]: most,
+      ...needsOf(model),
+    } as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming)
+    return answer.choices[0]?.message
+  } catch (error) {
+    throw troubleOf(error, def.label.split(" (")[0], model, insights ? def.insightsModelEnv : def.modelEnv) ?? error
   }
 }
 

@@ -1,5 +1,5 @@
 import { test, expect } from "./support/test"
-import { closeDb, readColumn, readReminders, readSeries, seed } from "./support/db"
+import { closeDb, readColumn, readReminders, readSeries, seed, untouched } from "./support/db"
 import { signInAsPhone } from "./support/board"
 
 /** What the phone asks for that a browser does through its own actions. */
@@ -23,6 +23,37 @@ test("a repeating task is finished on the phone and taken back", async ({ reques
   expect(await readReminders()).toEqual(["2026-12-28 09:00"])
   expect((await readColumn("completed")).map(([title]) => title)).toEqual(["Agenda"])
   expect((await undo()).status()).toBe(409)
+})
+
+test("a phone hears of what is no change to the task itself", async ({ request }) => {
+  await seed(
+    ["Put off", "Reminded", "Not reminded", "Labelled", "Repeated", "Left alone"].map((title, i) => ({
+      title, order: i, due: "2026-12-28", repeats: "weekly" as const, reminder: "2026-12-28 09:00",
+    })),
+  )
+  await untouched()
+  const headers = await signInAsPhone(request)
+  const sync = async (since = "") => (await request.get(`/api/v1/sync?since=${since}`, { headers })).json()
+  const { changed, serverTime } = await sync()
+  expect((await sync(serverTime)).changed.tasks).toEqual([])
+
+  const its = (title: string) => changed.tasks.find((task: any) => task.title === title)
+  const patch = (title: string, data: object) => request.patch(`/api/v1/tasks/${its(title).id}`, { headers, data })
+  const at = new Date(Date.now() + 86_400_000).toISOString()
+  const [reminder] = its("Put off").reminders
+  await request.post("/api/v1/reminders/snooze", { headers, data: { id: reminder.id, at } })
+  await patch("Reminded", { reminders: [reminder.triggerAt, at] })
+  await patch("Not reminded", { reminders: [] })
+  await patch("Labelled", { tags: ["home"] })
+  await patch("Repeated", { recurrence: "daily" })
+
+  const now = Object.fromEntries((await sync(serverTime)).changed.tasks.map((task: any) => [task.title, task]))
+  expect(Object.keys(now).sort()).toEqual(["Labelled", "Not reminded", "Put off", "Reminded", "Repeated"])
+  expect(now["Put off"].reminders).toEqual([{ id: reminder.id, triggerAt: at, snoozedFrom: reminder.triggerAt }])
+  expect(now["Reminded"].reminders).toHaveLength(2)
+  expect(now["Not reminded"].reminders).toEqual([])
+  expect(now["Labelled"].tags.map((tag: any) => tag.name)).toEqual(["home"])
+  expect(now["Repeated"].recurrence.freq).toBe("daily")
 })
 
 test("a task whose deletion was asked for twice can still be brought back", async ({ request }) => {

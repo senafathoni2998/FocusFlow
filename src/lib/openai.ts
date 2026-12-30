@@ -1,7 +1,7 @@
 import { format } from 'date-fns'
 import { computeGoalProgress } from '@/lib/goalStats'
 import { habitStatsAt } from '@/lib/habitStats'
-import { getAIClient } from '@/lib/aiProviders'
+import { AITrouble, ask, getAIClient } from '@/lib/aiProviders'
 import { translator, type Translator } from '@/lib/i18n'
 import { chosenLanguage } from '@/lib/i18n/server'
 import { userClock, type UserClock } from '@/lib/userClock'
@@ -13,6 +13,21 @@ import type { Habit } from '@/types/habit'
 /** Goals past their day that are not there yet, as their cards count them. */
 const overdueGoalCount = (userGoals: any[], now: Date): number =>
   userGoals.filter((g) => computeGoalProgress(g, now).isOverdue).length
+
+/** What begins an item of a list: "1.", "2)", "-" or "•", in bold or not. */
+const MARK = /^(\*\*)?(\d+[.)]|[-*•–])\s+/
+
+/** The items of a list, however a model writes one, without its marks, its bold and its introduction. */
+function itemsOf(text: string): string[] {
+  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean)
+  const marked = lines.some((line) => MARK.test(line))
+  const items: string[] = []
+  for (const line of lines) {
+    if (!marked || MARK.test(line)) items.push(line.replace(MARK, ""))
+    else if (items.length > 0) items.push(`${items.pop()!.replace(/([^.!?:])\*\*$/, "$1:")} ${line}`)
+  }
+  return items.map((item) => item.replaceAll("**", "")).filter(Boolean)
+}
 
 export async function generateInsights(
   userSessions: any[],
@@ -42,7 +57,7 @@ export async function generateInsights(
 
     const activeGoals = userGoals.filter((g) => g.status === "active")
 
-    const systemPrompt = `You are a productivity coach. Analyze the user's work patterns across their tasks, goals, and habits, and provide 3-5 specific, actionable recommendations to improve productivity. Keep each recommendation concise (1-2 sentences) and practical.` +
+    const systemPrompt = `You are a productivity coach. Analyze the user's work patterns across their tasks, goals, and habits, and provide 3-5 specific, actionable recommendations to improve productivity. Keep each recommendation concise (1-2 sentences) and practical. Write each on a line of its own that begins with a dash, without Markdown, and nothing else.` +
       (t.language === "id" ? " Write the recommendations in Indonesian (Bahasa Indonesia)." : "")
 
     const userPrompt = `Based on the following data:
@@ -81,24 +96,18 @@ Habits: ${JSON.stringify(userHabits.slice(0, 5).map(h => {
 
 Provide 3-5 specific, actionable recommendations to improve productivity.`
 
-    const response = await ai.client.chat.completions.create({
-      model: ai.insightsModel,
+    const said = await ask(ai, {
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt }
       ],
-      max_tokens: 500,
-      temperature: 0.7
+      most: 1500,
+      insights: true,
     })
 
-    const insights = response.choices[0]?.message?.content || ""
+    const insights = said?.content || ""
 
-    // Parse insights into bullet points
-    const bulletPoints = insights
-      .split(/\n\d+\.|\n-|\n\*/)
-      .filter((s) => s.trim().length > 0)
-      .map((s) => s.trim())
-      .slice(0, 5)
+    const bulletPoints = itemsOf(insights).slice(0, 5)
 
     return {
       insights: bulletPoints.length > 0
@@ -106,9 +115,9 @@ Provide 3-5 specific, actionable recommendations to improve productivity.`
         : getDefaultInsights(t, clock, userSessions, userTasks, userGoals, userHabits)
     }
   } catch (error) {
-    console.error("Groq API error:", error)
+    console.error("AI insights error:", error)
     return {
-      error: "Failed to generate AI insights",
+      error: error instanceof AITrouble ? error.message : "Failed to generate AI insights",
       insights: getDefaultInsights(t, clock, userSessions, userTasks, userGoals, userHabits)
     }
   }

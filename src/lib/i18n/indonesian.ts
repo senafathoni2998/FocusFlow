@@ -867,6 +867,12 @@ export const INDONESIAN: Record<string, string> = {
   "No AI provider is configured. Add an API key for a provider and pick it in Settings.":
     "Belum ada penyedia AI. Tambahkan API key untuk satu penyedia lalu pilih di Pengaturan.",
   "No AI provider is configured.": "Belum ada penyedia AI.",
+  "{provider} no longer offers the model {model}. Pick another provider in Settings, or set {name} on the server.":
+    "{provider} tidak lagi menyediakan model {model}. Pilih penyedia lain di Pengaturan, atau isi {name} di server.",
+  "{provider} takes no more questions for now. Try again in a little while.":
+    "{provider} sedang tidak menerima pertanyaan lagi. Coba lagi sebentar lagi.",
+  "{provider} does not accept the key on the server.": "{provider} tidak menerima kunci yang ada di server.",
+  "{provider} does not answer. Try again in a little while.": "{provider} tidak menjawab. Coba lagi sebentar lagi.",
   "Failed to suggest subtasks": "Gagal menyarankan langkah",
   "Failed to interpret the edit": "Gagal memahami perubahan",
   "Task deleted successfully": "Tugas dihapus",

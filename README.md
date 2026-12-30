@@ -336,13 +336,15 @@ FocusFlow's assistant and insights run on any OpenAI-SDK-compatible provider. Ad
 
 | Provider | Env key | Default model | Get a key |
 |----------|---------|---------------|-----------|
-| Groq (Llama) — default | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | [console.groq.com](https://console.groq.com/) |
-| OpenAI (GPT) | `OPENAI_API_KEY` | `gpt-4o-mini` | [platform.openai.com](https://platform.openai.com/api-keys) |
-| Claude (Anthropic) | `ANTHROPIC_API_KEY` | `claude-3-5-haiku-latest` | [console.anthropic.com](https://console.anthropic.com/) |
-| DeepSeek | `DEEPSEEK_API_KEY` | `deepseek-chat` | [platform.deepseek.com](https://platform.deepseek.com/) |
-| Gemini (Google) | `GEMINI_API_KEY` | `gemini-2.0-flash` | [aistudio.google.com](https://aistudio.google.com/apikey) |
+| Groq (gpt-oss) — default | `GROQ_API_KEY` | `openai/gpt-oss-120b` | [console.groq.com](https://console.groq.com/) |
+| OpenAI (GPT) | `OPENAI_API_KEY` | `gpt-6-luna` | [platform.openai.com](https://platform.openai.com/api-keys) |
+| Claude (Anthropic) | `ANTHROPIC_API_KEY` | `claude-haiku-5-5` | [console.anthropic.com](https://console.anthropic.com/) |
+| DeepSeek | `DEEPSEEK_API_KEY` | `deepseek-flash` | [platform.deepseek.com](https://platform.deepseek.com/) |
+| Gemini (Google) | `GEMINI_API_KEY` | `gemini-3.6-flash` | [aistudio.google.com](https://aistudio.google.com/apikey) |
 
-Override any model with the matching `*_MODEL` env var (e.g. `OPENAI_MODEL`). Provider selection and model overrides live in `src/lib/aiProviders.ts`.
+Override any model with the matching `*_MODEL` env var (e.g. `OPENAI_MODEL`), and the one for the dashboard insights with `*_INSIGHTS_MODEL` (Groq has a smaller one for them: `openai/gpt-oss-20b`). Provider selection, the defaults and what each model has to be told live in `src/lib/aiProviders.ts`.
+
+Models do not last: their makers switch them off, some after less than two years. The assistant then says which model is gone, and the insights and the weekly review go on without AI. Setting `*_MODEL` to a newer one helps at once, without a new version of the app.
 
 ## Deployment
 

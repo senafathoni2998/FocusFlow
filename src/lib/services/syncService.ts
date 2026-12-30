@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { badRequest } from "@/lib/apiResponse"
-import { serializeTasksFor } from "@/lib/services/taskService"
+import { serializeTasksFor, TASK_INCLUDE } from "@/lib/services/taskService"
 import { withHabitStats } from "@/lib/services/habitService"
 import { serializeGoals } from "@/lib/services/goalService"
 
@@ -37,12 +37,6 @@ export function parseSince(raw: string | null): Date | null {
   return new Date(d.getTime() - CURSOR_OVERLAP_MS)
 }
 
-const TASK_INCLUDE = {
-  tags: { include: { tag: true } },
-  recurrence: true,
-  reminders: { select: { id: true, triggerAt: true, dispatchedAt: true } },
-}
-
 /**
  * EVERY entity here goes out in the SAME shape its list endpoint uses.
  *
@@ -66,10 +60,14 @@ export async function getChanges(userId: string, since: Date | null) {
   const serverTime = new Date()
   const changed = since ? { gte: since } : undefined
   const where = since ? { userId, updatedAt: changed } : { userId }
+  // Putting a reminder off does not change its task, and a phone sets its alarms by this.
+  const whichTasks = since
+    ? { userId, OR: [{ updatedAt: changed }, { reminders: { some: { updatedAt: changed } } }] }
+    : { userId }
 
   const [tasks, lists, tags, habits, goals, savedFilters, sessions, tombstones] =
     await Promise.all([
-      prisma.task.findMany({ where, include: TASK_INCLUDE, orderBy: { updatedAt: "asc" } }),
+      prisma.task.findMany({ where: whichTasks, include: TASK_INCLUDE, orderBy: { updatedAt: "asc" } }),
       prisma.list.findMany({ where, orderBy: { updatedAt: "asc" } }),
       prisma.tag.findMany({ where, orderBy: { updatedAt: "asc" } }),
       prisma.habit.findMany({ where, include: HABIT_INCLUDE, orderBy: { updatedAt: "asc" } }),

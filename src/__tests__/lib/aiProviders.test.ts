@@ -109,8 +109,8 @@ describe("aiProviders", () => {
       const ai = getAIClient()
       expect(ai).not.toBeNull()
       expect(ai!.providerId).toBe("groq")
-      expect(ai!.chatModel).toBe("llama-3.3-70b-versatile")
-      expect(ai!.insightsModel).toBe("llama-3.1-8b-instant")
+      expect(ai!.chatModel).toBe("openai/gpt-oss-120b")
+      expect(ai!.insightsModel).toBe("openai/gpt-oss-20b")
       expect(ai!.client).toBeDefined()
     })
     it("honors *_MODEL env overrides", () => {
@@ -119,11 +119,21 @@ describe("aiProviders", () => {
       const ai = getAIClient("openai")
       expect(ai!.chatModel).toBe("gpt-4o")
     })
+    it("has no default that its maker has switched off, or has said when it will", () => {
+      // From their own lists of deprecations, read on 2026-12-30.
+      const gone = /^(llama-3|gpt-4|claude-3|deepseek-(chat|reasoner)|gemini-2)/
+      for (const key of ["GROQ", "OPENAI", "ANTHROPIC", "DEEPSEEK", "GEMINI"]) process.env[`${key}_API_KEY`] = "k"
+      for (const id of AI_PROVIDER_IDS) {
+        const { chatModel, insightsModel } = getAIClient(id)!
+        expect(chatModel).not.toMatch(gone)
+        expect(insightsModel).not.toMatch(gone)
+      }
+    })
     it("falls back to the default model when the *_MODEL override is whitespace", () => {
       process.env.GROQ_API_KEY = "g"
       process.env.GROQ_MODEL = "   "
       const ai = getAIClient()
-      expect(ai!.chatModel).toBe("llama-3.3-70b-versatile")
+      expect(ai!.chatModel).toBe("openai/gpt-oss-120b")
     })
   })
 

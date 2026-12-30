@@ -1,4 +1,4 @@
-import { getAIClient } from "@/lib/aiProviders"
+import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
 import OpenAI from "openai"
 import { formatMinutes } from "@/lib/duration"
 import { translator, type Translator } from "@/lib/i18n"
@@ -114,19 +114,17 @@ Habits (check-ins this week): ${JSON.stringify(
     )}
 Active goals: ${JSON.stringify(data.goals.slice(0, 8).map((g) => g.title))}`
 
-    const response = await ai.client.chat.completions.create({
-      model: ai.chatModel,
+    const said = await ask(ai, {
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
       tools: [tool],
-      tool_choice: { type: "function", function: { name: "composeWeeklyReview" } },
-      temperature: 0.6,
-      max_tokens: 700,
+      must: "composeWeeklyReview",
+      most: 2000,
     })
 
-    const toolCall = response.choices[0]?.message?.tool_calls?.[0]
+    const toolCall = said?.tool_calls?.[0]
     let args: Record<string, unknown> = {}
     if (toolCall) {
       try {
@@ -147,7 +145,7 @@ Active goals: ${JSON.stringify(data.goals.slice(0, 8).map((g) => g.title))}`
     }
   } catch (error) {
     console.error("Weekly review AI error:", error)
-    return { stats, ...getDefaultWeeklyReview(stats, data, t), error: "Failed to generate the review" }
+    return { stats, ...getDefaultWeeklyReview(stats, data, t), error: error instanceof AITrouble ? error.message : "Failed to generate the review" }
   }
 }
 

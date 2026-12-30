@@ -10,7 +10,7 @@ jest.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
   headers: async () => ({ get: () => mockWanted }),
 }))
-jest.mock("@/lib/aiProviders", () => ({ getAIClient: jest.fn() }))
+jest.mock("@/lib/aiProviders", () => ({ ...jest.requireActual("@/lib/aiProviders"), getAIClient: jest.fn() }))
 
 const [en, id] = [translator("en"), translator("id")]
 const week = { completedTasks: [{ title: "Sewa" }], pendingTasks: [], sessions: [], habits: [], goals: [] }
@@ -35,7 +35,7 @@ it.each([
   mockWanted = wanted
   jest.spyOn(console, "error").mockImplementation(() => {})
   const create = jest.fn().mockRejectedValue(new Error("down"))
-  jest.mocked(getAIClient).mockReturnValue({ client: { chat: { completions: { create } } } } as never)
+  jest.mocked(getAIClient).mockReturnValue({ providerId: "groq", chatModel: "m", client: { chat: { completions: { create } } } } as never)
 
   const review = await generateWeeklyReview(week)
 

@@ -186,6 +186,14 @@ describe("Weekly review route", () => {
     expect(data.recap.length).toBeGreaterThan(0)
   })
 
+  it("says why when the model is gone", async () => {
+    process.env.GROQ_API_KEY = "test-key"
+    mockChatCreate.mockRejectedValue(Object.assign(new Error("404"), { status: 404 }))
+    const data = await (await GET()).json()
+    expect(data.error).toMatch(/^Groq no longer offers the model /)
+    expect(data.recap.length).toBeGreaterThan(0)
+  })
+
   it("500s when a query throws", async () => {
     process.env.GROQ_API_KEY = "test-key"
     mockTaskFindMany.mockReset()

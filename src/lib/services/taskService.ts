@@ -146,7 +146,8 @@ const reorderSchema = z.object({
   newOrder: z.number().int(),
 })
 
-const TASK_INCLUDE = {
+/** What goes along with a task, wherever a client gets one. */
+export const TASK_INCLUDE = {
   tags: { include: { tag: true } },
   recurrence: true,
   reminders: {
@@ -567,6 +568,9 @@ export async function updateTask(userId: string, id: string, input: unknown) {
   if (reminders) updateData.reminders = reminders
   const recurrenceId = await writeRule(userId, existingTask, data.recurrence, dueDate ?? startDate)
   if (recurrenceId !== undefined) updateData.recurrenceId = recurrenceId
+  // These are rows of their own, and the task would not count as changed. By that a phone
+  // hears of it, and an edit made somewhere else finds out that somebody was first.
+  if (reminders || data.tags !== undefined || data.recurrence !== undefined) updateData.updatedAt = new Date()
 
   const task = await prisma.task.update({
     where: { id },
