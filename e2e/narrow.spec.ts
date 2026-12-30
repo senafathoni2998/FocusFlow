@@ -103,6 +103,12 @@ test.describe("on a phone", () => {
       await expect(page.getByRole("dialog")).toBeVisible()
       await look(`${name} by itself`)
     }
+    await page.goto("/habits")
+    await page.getByRole("button", { name: /^0\/8 glasses/ }).click()
+    await page.keyboard.type("3")
+    // At the top, where the keyboard of a phone does not lie on its buttons.
+    expect((await page.getByRole("dialog").boundingBox())!.y).toBeLessThan(40)
+    await look("the amount of a habit")
     expect(bad).toEqual([])
   })
 

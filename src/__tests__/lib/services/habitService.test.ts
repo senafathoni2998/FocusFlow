@@ -21,6 +21,8 @@ import {
   checkInHabit,
 } from "@/lib/services/habitService"
 
+import { ZodError } from "zod"
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const prisma = (global as any).__mockPrismaClient
 
@@ -215,7 +217,7 @@ describe("habitService.createHabit", () => {
   it("rejects an empty name and a colour outside the allowed enum", async () => {
     await expect(createHabit("u1", { name: "" })).rejects.toBeDefined()
     await expect(createHabit("u1", { name: "Ok", color: "purple" })).rejects.toBeDefined()
-    await expect(createHabit("u1", { name: "Water", goalType: "amount", targetAmount: 1001 })).rejects.toBeDefined()
+    await expect(createHabit("u1", { name: "Steps", goalType: "amount", targetAmount: 1e13 })).rejects.toBeInstanceOf(ZodError)
     expect(prisma.habit.create).not.toHaveBeenCalled()
   })
 
@@ -353,6 +355,41 @@ describe("habitService.checkInHabit", () => {
     expect(prisma.habitCheckIn.upsert.mock.calls[0][0].update).toEqual({ amount: 5 })
   })
 
+  const from = async (amount: number | null, body: unknown) => {
+    prisma.habit.findFirst.mockResolvedValueOnce(habitRow).mockResolvedValueOnce({ ...habitRow, checkIns: [] })
+    prisma.habitCheckIn.findUnique.mockResolvedValue(amount === null ? null : { id: "c1", amount })
+    await checkInHabit("u1", "h1", body)
+    return prisma.habitCheckIn.upsert.mock.calls[0]?.[0].update.amount
+  }
+
+  it("adds as much as was typed in, also half a litre", async () => {
+    expect(await from(3000, { delta: 4500 })).toBe(7500)
+    prisma.habitCheckIn.upsert.mockClear()
+    expect(await from(0.2, { delta: 0.1 })).toBe(0.3) // and not 0.30000000000000004
+  })
+
+  it("makes it what the day comes to, whatever it was", async () => {
+    // The page that asks may not know what the phone has added since.
+    expect(await from(3500, { amount: 7500 })).toBe(7500)
+    prisma.habitCheckIn.upsert.mockClear()
+    expect(await from(3500, { amount: 7500, delta: 4500 })).toBe(7500)
+    prisma.habitCheckIn.upsert.mockClear()
+    expect(await from(null, { amount: 1.5 })).toBe(1.5)
+  })
+
+  it("leaves nothing of a day that comes to nothing", async () => {
+    expect(await from(250, { amount: 0 })).toBeUndefined()
+    expect(prisma.habitCheckIn.deleteMany).toHaveBeenCalledWith({ where: { habitId: "h1", date: expect.any(Date) } })
+  })
+
+  it.each([{ amount: -1 }, { amount: 1e13 }, { amount: "7500" }, { delta: 1e13 }, { delta: -1e13 }, { delta: null }])(
+    "does not count %j",
+    async (body) => {
+      await expect(checkInHabit("u1", "h1", body)).rejects.toBeInstanceOf(ZodError)
+      expect(prisma.habitCheckIn.upsert).not.toHaveBeenCalled()
+    },
+  )
+
   it("deletes the check-in when a negative delta takes the amount to zero", async () => {
     prisma.habit.findFirst
       .mockResolvedValueOnce(habitRow)
@@ -467,8 +504,8 @@ describe("habitService.checkInHabit", () => {
 
   it("rejects a malformed date and an out-of-range delta before any lookup", async () => {
     await expect(checkInHabit("u1", "h1", { date: "17-05-2020" })).rejects.toBeDefined()
-    await expect(checkInHabit("u1", "h1", { delta: 5000 })).rejects.toBeDefined()
-    await expect(checkInHabit("u1", "h1", { delta: 1.5 })).rejects.toBeDefined()
+    await expect(checkInHabit("u1", "h1", { delta: 5e13 })).rejects.toBeDefined()
+    await expect(checkInHabit("u1", "h1", { delta: "1.5" })).rejects.toBeDefined()
     expect(prisma.habit.findFirst).not.toHaveBeenCalled()
   })
 

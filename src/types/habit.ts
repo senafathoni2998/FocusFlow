@@ -4,6 +4,9 @@ export interface HabitCheckInSummary {
   amount: number
 }
 
+/** What is counted on a day: `delta` more than so far (1 when nothing is said), or `amount` altogether. */
+export type CheckIn = { delta?: number; amount?: number }
+
 /** Client-facing habit shape (mirrors the Prisma model + optional check-ins). */
 export interface Habit {
   id: string

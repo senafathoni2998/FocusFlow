@@ -6,9 +6,10 @@ import { HABIT_COLORS, WEEKDAY_LABELS } from "@/types/habit"
 import type { Habit } from "@/types/habit"
 import { answered } from "@/lib/answered"
 import { useStillHere } from "@/hooks/useStillHere"
+import AmountField from "@/components/ui/AmountField"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
-import { MOST_A_DAY } from "@/lib/habitStats"
+import { numberToEdit, readNumber, twoWays } from "@/lib/amounts"
 import { useT } from "@/lib/i18n/client"
 
 type FrequencyMode = "daily" | "weekdays" | "weekly"
@@ -46,7 +47,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
   const [icon, setIcon] = useState(habit?.icon ?? "✅")
   const [color, setColor] = useState(habit?.color ?? "primary")
   const [goalType, setGoalType] = useState(habit?.goalType ?? "achieve")
-  const [targetAmount, setTargetAmount] = useState(String(habit?.targetAmount ?? 1))
+  const [targetAmount, setTargetAmount] = useState(numberToEdit(habit?.targetAmount ?? 1, t.language))
   const [unit, setUnit] = useState(habit?.unit ?? "")
   const [frequency, setFrequency] = useState<FrequencyMode>(initFrequency(habit))
   const [weekdays, setWeekdays] = useState<number[]>(habit?.weekdays ?? [])
@@ -88,8 +89,9 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       frequencyType = "weekly"
       payloadWeeklyTarget = Math.min(7, Math.max(1, Number(weeklyTarget) || 1))
     }
-    if (goalType === "amount" && !(Number(targetAmount) > 0)) {
-      setError("Enter a target greater than 0")
+    const target = goalType === "amount" ? readNumber(targetAmount, t.language) : 1
+    if (target === null || target <= 0) {
+      setError(twoWays(targetAmount, t) ?? "Enter a target greater than 0")
       return
     }
 
@@ -100,7 +102,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
       icon,
       color,
       goalType,
-      targetAmount: goalType === "amount" ? Number(targetAmount) : 1,
+      targetAmount: target,
       unit: goalType === "amount" ? unit : undefined,
       frequencyType,
       weekdays: payloadWeekdays,
@@ -251,19 +253,7 @@ export default function HabitForm({ habit, onClose, onSaved }: HabitFormProps) {
 
       {goalType === "amount" && (
         <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="habit-target" className="block text-sm font-medium text-gray-700 mb-2">{t("Target")}</label>
-            <input
-              id="habit-target"
-              type="number"
-              min="0"
-              max={MOST_A_DAY}
-              step="any"
-              value={targetAmount}
-              onChange={(e) => setTargetAmount(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"
-            />
-          </div>
+          <AmountField id="habit-target" label={t("Target")} value={targetAmount} onChange={setTargetAmount} />
           <div>
             <label htmlFor="habit-unit" className="block text-sm font-medium text-gray-700 mb-2">{t("Unit")}</label>
             <input

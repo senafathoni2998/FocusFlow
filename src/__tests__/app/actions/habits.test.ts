@@ -97,12 +97,12 @@ describe("Habit Actions", () => {
       expect(await createHabit({ name: "" })).toEqual({ error: "Invalid input", details: expect.any(Array) })
     })
 
-    it("counts to a thousand, for it goes up by one at a time", async () => {
+    it("can ask for ten thousand steps, and for no more than makes sense", async () => {
       mockAuth.mockResolvedValue(session)
       ;(mockPrisma.habit.create as jest.Mock).mockResolvedValue({ id: "h1" })
-      const water = { name: "Water", goalType: "amount" }
-      expect(await createHabit({ ...water, targetAmount: 1001 })).toMatchObject({ error: "Invalid input" })
-      expect(await createHabit({ ...water, targetAmount: 1000 })).not.toHaveProperty("error")
+      const steps = { name: "Walk", goalType: "amount", unit: "steps" }
+      expect(await createHabit({ ...steps, targetAmount: 10_000 })).not.toHaveProperty("error")
+      expect(await createHabit({ ...steps, targetAmount: 1e13 })).toMatchObject({ error: "Invalid input" })
     })
 
     it("creates a habit with seeded order and defaults", async () => {
@@ -197,12 +197,29 @@ describe("Habit Actions", () => {
       expect(mockPrisma.habitCheckIn.upsert).not.toHaveBeenCalled()
     })
 
-    it("rejects a malformed date and a non-integer delta", async () => {
+    it("counts what was typed in: so much more, or what the day comes to", async () => {
+      mockAuth.mockResolvedValue(session)
+      ;(mockPrisma.habit.findFirst as jest.Mock).mockResolvedValue({ id: "h1", userId: "u1", goalType: "amount" })
+      ;(mockPrisma.habitCheckIn.findUnique as jest.Mock).mockResolvedValue({ id: "c1", amount: 1.5 })
+      ;(mockPrisma.habitCheckIn.upsert as jest.Mock).mockResolvedValue({})
+      expect(await checkInHabit({ habitId: "h1", delta: 0.25 })).toEqual({ success: true })
+      expect(await checkInHabit({ habitId: "h1", amount: 7500 })).toEqual({ success: true })
+      const upserts = (mockPrisma.habitCheckIn.upsert as jest.Mock).mock.calls
+      expect(upserts.map(([call]) => call.update.amount)).toEqual([1.75, 7500])
+    })
+
+    it("asks for nobody else's habit, whatever stands for its id", async () => {
+      mockAuth.mockResolvedValue(session)
+      expect(await checkInHabit({ habitId: { not: "" } } as any)).toMatchObject({ error: "Invalid input" })
+      expect(mockPrisma.habit.findFirst).not.toHaveBeenCalled()
+    })
+
+    it("rejects a malformed date and what is no number", async () => {
       mockAuth.mockResolvedValue(session)
       expect(await checkInHabit({ habitId: "h1", date: "07/04/2026" } as any)).toEqual(
         expect.objectContaining({ error: "Invalid input" })
       )
-      expect(await checkInHabit({ habitId: "h1", delta: 0.5 } as any)).toEqual(
+      expect(await checkInHabit({ habitId: "h1", delta: "1" } as any)).toEqual(
         expect.objectContaining({ error: "Invalid input" })
       )
     })

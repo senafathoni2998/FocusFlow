@@ -51,13 +51,18 @@ it.each([
 
 it.each([
   [8, "8", "8"],
-  [42.25, "42.3", "42,3"],
+  [42.25, "42.25", "42,25"],
+  [42.195, "42.2", "42,2"],
   [0.1 + 0.2, "0.3", "0,3"],
   [2500, "2,500", "2.500"],
   [2_500_000, "2,500,000", "2.500.000"],
 ])("writes the number %s", (n, english, indonesian) => {
   expect(en.number(n)).toBe(english)
   expect(id.number(n)).toBe(indonesian)
+})
+
+it("writes a number out in full where somebody has to agree to it", () => {
+  expect([en.number(42.195, 6), id.number(42.195, 6), id.number(7500, 6)]).toEqual(["42.195", "42,195", "7.500"])
 })
 
 it("reaches every component, and what is none", () => {

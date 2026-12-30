@@ -9,6 +9,7 @@ jest.mock("@/app/actions/habits", () => ({
 }))
 
 import HabitForm from "@/components/habits/HabitForm"
+import { LanguageProvider } from "@/lib/i18n/client"
 import type { Habit } from "@/types/habit"
 
 const mkHabit = (o: Partial<Habit> = {}): Habit => ({
@@ -134,13 +135,20 @@ describe("HabitForm", () => {
     expect(mockUpdate).not.toHaveBeenCalled()
   })
 
-  it("has the browser say how far a habit counts, before the server refuses it", async () => {
-    render(<HabitForm habit={{ ...mkHabit(), goalType: "amount", targetAmount: 8 }} />)
-    await userEvent.clear(screen.getByLabelText("Target"))
-    await userEvent.type(screen.getByLabelText("Target"), "2000")
-    await userEvent.click(screen.getByRole("button", { name: "Save" }))
-    expect(screen.getByLabelText("Target")).toBeInvalid()
+  it("does not take ten thousand steps for ten", async () => {
+    render(<LanguageProvider language="id"><HabitForm habit={{ ...mkHabit(), goalType: "amount", targetAmount: 1.5 }} /></LanguageProvider>)
+    const target = screen.getByLabelText("Target")
+    expect(target).toHaveValue("1,5")
+    await userEvent.clear(target)
+    await userEvent.type(target, "10.000")
+    expect(target).toHaveAccessibleDescription("10.000 bisa berarti 10000 atau 10. Tulis salah satunya.")
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }))
     expect(mockUpdate).not.toHaveBeenCalled()
+    await userEvent.clear(target)
+    await userEvent.type(target, "10000")
+    expect(target).not.toHaveAccessibleDescription()
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }))
+    expect(mockUpdate).toHaveBeenCalledWith("hw", expect.objectContaining({ targetAmount: 10_000 }))
   })
 
   it("asks for no target of a habit that is only ticked off", async () => {

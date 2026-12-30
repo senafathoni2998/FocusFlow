@@ -7,7 +7,8 @@ export const runtime = "nodejs"
 
 /**
  * POST /api/v1/habits/:id/checkin — adjust today's (or `{ date }`'s) check-in by
- * `{ delta }` (default +1). Returns the habit with recomputed stats.
+ * `{ delta }` (default +1), or make it `{ amount }`, which goes before a delta.
+ * Returns the habit with recomputed stats.
  */
 export const POST = handleRoute(async (req, ctx) => {
   const userId = await requireApiUser(req)

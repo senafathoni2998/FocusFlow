@@ -114,8 +114,8 @@ export function translator(language: Language) {
     },
     /** For `toLocale…`: undefined is what the device says. */
     locale: language === "id" ? "id-ID" : undefined,
-    /** "8", "42.5" / "42,5" and "2,500,000" / "2.500.000": one decimal, if there is something in it. */
-    number: (n: number) => n.toLocaleString(language === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 1 }),
+    /** "8", "0.25" / "0,25" and "2,500,000" / "2.500.000": no more than two decimals, unless more are asked for. */
+    number: (n: number, decimals = 2) => n.toLocaleString(language === "id" ? "id-ID" : "en-US", { maximumFractionDigits: decimals }),
     /** One of two texts, by number: `t.count(n, "1 task", "{n} tasks")`. In Indonesian there is only the second. */
     count: (n: number, one: string, many: string, values?: Values) =>
       t(n === 1 && language === "en" ? one : many, { n, ...values }),
