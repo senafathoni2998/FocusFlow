@@ -384,6 +384,14 @@ describe("planning", () => {
     })
   })
 
+  it("has one that is late come round after today, as often as it still has to", async () => {
+    const dueDate = new Date(2026, 11, 20)
+    prisma.task.findMany.mockResolvedValue([
+      { id: "t1", dueDate, recurrence: { freq: "daily", anchorDate: dueDate, count: 5, completedCount: 2 } },
+    ])
+    expect((await tasksToPlan("u1", clock))[0].later).toEqual(["2026-12-29", "2026-12-30"])
+  })
+
   it("counts what was done today: focus, and the estimate of what was finished without it", async () => {
     prisma.focusSession.findMany.mockResolvedValue([
       { startTime: new Date("2026-12-28T01:00:00Z"), endTime: new Date("2026-12-28T01:25:00Z") },
