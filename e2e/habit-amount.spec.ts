@@ -26,9 +26,9 @@ test("what is typed is added, or is all of it, whatever the phone has counted me
   await expect(amount(page, "4,500/10,000 steps")).toBeVisible()
   await expect.poll(() => readAmounts("Walk")).toEqual([4500])
 
-  // This page does not know of these yet, and says 4,500.
-  await onPhone({ delta: 500 })
+  // The box says 4,500 for as long as it is open. The page around it can hear of these.
   await amount(page, "4,500/10,000 steps").click()
+  await onPhone({ delta: 500 })
   await page.keyboard.type("7500")
   await page.getByRole("button", { name: "Make it 7,500 steps" }).click()
   await expect(amount(page, "7,500/10,000 steps")).toBeVisible()

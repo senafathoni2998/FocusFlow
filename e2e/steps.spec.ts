@@ -39,8 +39,9 @@ test("on a slow connection, what is being saved is not saved twice, nor lost", a
   ])
   await signIn(page)
   await page.goto("/tasks")
+  let saved: Promise<unknown> | undefined
   await page.route(/\/tasks(\?|$)/, async (route) => {
-    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1000))
+    if (route.request().method() === "POST") await (saved ?? new Promise((r) => setTimeout(r, 1000)))
     await route.continue()
   })
 
@@ -54,12 +55,15 @@ test("on a slow connection, what is being saved is not saved twice, nor lost", a
   expect((await readColumn("todo")).map(([title]) => title).sort()).toEqual(["BUDGET", "RECEIPT", "RENT"])
   expect((await readColumn("completed")).map(([title]) => title)).toEqual(["TRANSFER"])
 
-  // Finishing it twice would skip February.
+  // Finishing it twice would skip February. It is being saved until it was tried again.
+  let done = () => {}
+  saved = new Promise<void>((r) => (done = r))
   await page.getByRole("button", { name: "Finish RENT" }).click()
   await expect(page.getByRole("button", { name: "Reopen RENT" })).toBeDisabled()
   // Nor in another view, where the card is a new one.
   await page.getByRole("button", { name: "list", exact: true }).click()
   await page.getByRole("button", { name: "Finish RENT" }).click()
+  done()
   await expect(page.getByText("Sun, Feb 1", { exact: true })).toBeVisible({ timeout: 15000 })
   await page.waitForTimeout(1500) // time enough for a second one
   expect(await readSeries("RENT")).toEqual({ status: "todo", due: "2026-02-01", done: 1 })
