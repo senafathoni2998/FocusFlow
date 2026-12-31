@@ -6,6 +6,7 @@
  */
 import { listsFor } from "@/lib/chat/lists"
 import type { ChatRow } from "@/lib/chat/port"
+import { DUE_REMINDER_TAKE } from "@/lib/reminderWindow"
 import type { UserClock } from "@/lib/userClock"
 
 /** Thursday, by a clock seven hours ahead of the server. */
@@ -165,6 +166,15 @@ it("say what is there when there is no room for them, and keep what cannot be lo
 it("reminders ring at the time on the clock of the user, and need no ID", () => {
   const { text } = shown({ reminders: [{ id: "r1", triggerAt: new Date(2026, 11, 31, 2), task: { id: "t1", title: "Dentist" } }, { id: "r2", triggerAt: "2026-12-30T20:30:00.000", task: null }] })
   expect(under("REMINDERS THAT ARE DUE", text)).toEqual(["Dentist | Thu 2026-12-31 09:00", "A task | Thu 2026-12-31 03:30"])
+})
+
+it("reminders are all there, however long the titles are: they cannot be looked up", () => {
+  const reminders = Array.from({ length: DUE_REMINDER_TAKE }, (_, i) => ({ id: `r${i}`, triggerAt: NOW, task: { id: `t${i}`, title: `${i} ${"and so on ".repeat(20)}` } }))
+  const { text, without } = shown({ reminders })
+  for (const told of [text, without]) {
+    expect(told).toContain(`REMINDERS THAT ARE DUE (${DUE_REMINDER_TAKE}):\n0 and so on`)
+    expect(under("REMINDERS THAT ARE DUE", told)).toHaveLength(DUE_REMINDER_TAKE)
+  }
 })
 
 describe("the short ones for ids", () => {

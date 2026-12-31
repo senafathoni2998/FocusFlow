@@ -1,6 +1,7 @@
 import { format, startOfDay } from "date-fns"
 import { goalPercent } from "@/lib/goalStats"
 import { habitStatsAt, localDayKey, type HabitStats } from "@/lib/habitStats"
+import { DUE_REMINDER_TAKE } from "@/lib/reminderWindow"
 import { isTerminalStatus } from "@/lib/taskConstants"
 import type { ChatRow } from "@/lib/chat/port"
 import type { UserClock } from "@/lib/userClock"
@@ -17,7 +18,11 @@ import type { Habit } from "@/types/habit"
  */
 
 /** The most that a list takes, in characters. A line is sixty or so: over twenty tokens. */
-const ROOM = { tasks: 3600, finished: 600, goals: 900, habits: 900, reminders: 400, look: 2800 }
+const ROOM = {
+  tasks: 3600, finished: 600, goals: 900, habits: 900, look: 2800,
+  // All that there can be, with titles of any length. These cannot be looked up.
+  reminders: DUE_REMINDER_TAKE * 125,
+}
 
 /**
  * Its beginning and its last `end` characters, if it is longer than that. Never half of an
