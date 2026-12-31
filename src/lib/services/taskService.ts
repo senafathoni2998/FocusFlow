@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { addDays, differenceInCalendarDays, startOfDay, subHours } from "date-fns"
+import { addDays, differenceInCalendarDays, startOfDay } from "date-fns"
 import type { Prisma, RecurrenceRule } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { ApiError, badRequest, notFound } from "@/lib/apiResponse"
@@ -9,7 +9,7 @@ import {
   priorityRankOf,
   isTerminalStatus,
 } from "@/lib/taskConstants"
-import { computeNextOccurrence, laterOccurrences, shiftedReminders } from "@/lib/recurrence"
+import { computeNextOccurrence, dayDone, laterOccurrences, shiftedReminders } from "@/lib/recurrence"
 import { minutesOf } from "@/lib/sessionTiming"
 import { normalizeTagName } from "@/lib/tags"
 import { parseDateInput, startBy } from "@/lib/dateInput"
@@ -172,8 +172,7 @@ type RawTask = {
 function toYmdLocal(d: unknown): string | null {
   if (!d) return null
   const dt = new Date(d as string | Date)
-  if (isNaN(dt.getTime())) return null
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`
+  return isNaN(dt.getTime()) ? null : localDayKey(dt)
 }
 
 /** The days of a rule are days, too: a phone in New York would put them on the one before. */
@@ -279,13 +278,12 @@ export const PLANNING_DAYS = 28
 /** Whatever is still to be done, and when it comes round again. */
 export async function tasksToPlan(userId: string, clock: UserClock) {
   const tasks = await taskRows(userId, { parentTaskId: null, status: { in: ["todo", "in-progress"] } })
-  const today = startOfDay(clock.now)
-  const until = addDays(today, PLANNING_DAYS)
+  const until = addDays(startOfDay(clock.now), PLANNING_DAYS)
   return tasks.map((task) => ({
     ...task,
     later:
       task.recurrence && task.dueDate
-        ? laterOccurrences(task.recurrence, task.dueDate, until, today).map(localDayKey)
+        ? laterOccurrences(task.recurrence, task.dueDate, until, dayDone(clock.now)).map(localDayKey)
         : undefined,
   }))
 }
@@ -638,8 +636,7 @@ export async function completeTask(userId: string, id: string, on?: string) {
   }
   if (task.recurrence) {
     const { now } = await userClock()
-    // What is ticked off at one at night belongs to the day that is just over.
-    const today = startOfDay(subHours(now, 4))
+    const today = dayDone(now)
     const anchor =
       task.recurrence.anchorMode === "completion" ? today : task.dueDate ?? task.startDate ?? today
     const next = computeNextOccurrence(task.recurrence, anchor, today)

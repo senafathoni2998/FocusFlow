@@ -1,4 +1,4 @@
-import { afterCheckIn, computeHabitStats, isSatisfied, isScheduledDay } from "@/lib/habitStats"
+import { afterCheckIn, computeHabitStats, isSatisfied, isScheduledDay, localDayKey } from "@/lib/habitStats"
 import type { Habit } from "@/types/habit"
 
 const NOW = new Date(2026, 6, 15, 12, 0, 0) // Wed 15 Jul 2026, local
@@ -28,6 +28,14 @@ const ci = (y: number, m: number, d: number, amount = 1) => ({
 
 it.each(["daily", "weekly"])("says what day it is about, for a %s habit", (frequencyType) => {
   expect(computeHabitStats(mkHabit({ frequencyType }), NOW).day).toBe("2026-07-15")
+})
+
+it("names a day so that it can be read again, also in a year that was mistyped", () => {
+  const day = new Date(2026, 11, 28)
+  day.setFullYear(202)
+  expect(localDayKey(day)).toBe("0202-12-28")
+  expect(new Date(`${localDayKey(day)}T00:00`)).toEqual(day)
+  expect(localDayKey(new Date(2026, 0, 5))).toBe("2026-01-05")
 })
 
 describe("isSatisfied", () => {

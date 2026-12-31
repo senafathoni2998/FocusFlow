@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import CommandPalette from "@/components/search/CommandPalette"
+import Modal, { useUnsaved } from "@/components/ui/Modal"
 
 const mockPush = jest.fn()
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }))
@@ -42,4 +43,22 @@ it("does not open a result of what was typed before", async () => {
   await screen.findByText("List a")
   await user.keyboard("s{Enter}")
   expect(mockPush).not.toHaveBeenCalled()
+})
+
+it("stays away while another dialog is open: a hit would throw away what was typed in there", async () => {
+  await user.keyboard("{Control>}k{/Control}") // closed again
+  function Form() {
+    useUnsaved({ title: "Typed" })
+    return <input aria-label="Title" />
+  }
+  const form = render(<Modal label="New task" onClose={() => {}}><Form /></Modal>)
+
+  await user.type(screen.getByLabelText("Title"), "Pay rent")
+  await user.keyboard("{Control>}k{/Control}")
+  expect(screen.queryByRole("dialog", { name: "Search" })).not.toBeInTheDocument()
+  expect(screen.getByLabelText("Title")).toHaveValue("Pay rent")
+
+  form.unmount()
+  await user.keyboard("{Control>}k{/Control}")
+  expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument()
 })

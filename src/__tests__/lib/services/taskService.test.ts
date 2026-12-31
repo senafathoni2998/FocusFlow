@@ -10,6 +10,7 @@ jest.mock("next/server", () => ({
 import {
   createTask,
   completeTask,
+  getTaskById,
   moveTasks,
   reorderTask,
   doneToday,
@@ -19,6 +20,7 @@ import {
   undoCompleteTask,
   updateTask,
 } from "@/lib/services/taskService"
+import { localDayKey } from "@/lib/habitStats"
 import { ZodError } from "zod"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -361,6 +363,11 @@ describe("putOff", () => {
   ])("%s", (_, written, wanted) => expect(written).toEqual(wanted))
 })
 
+it("gives the phone a day that it can read, also in a year that was mistyped", async () => {
+  prisma.task.findFirst.mockResolvedValue({ id: "t1", dueDate: new Date(202, 11, 28), startDate: new Date(2026, 0, 5) })
+  expect(await getTaskById("u1", "t1")).toMatchObject({ dueDate: "0202-12-28", startDate: "2026-01-05" })
+})
+
 describe("planning", () => {
   // Nine in the morning on the 28th in Jakarta.
   const ahead = 7 * 60 * 60_000
@@ -390,6 +397,31 @@ describe("planning", () => {
       { id: "t1", dueDate, recurrence: { freq: "daily", anchorDate: dueDate, count: 5, completedCount: 2 } },
     ])
     expect((await tasksToPlan("u1", clock))[0].later).toEqual(["2026-12-29", "2026-12-30"])
+  })
+
+  // What is finished before four at night counts for the day that is just over. The plan
+  // went by the calendar, and was a day off until then.
+  it.each([
+    ["three days after it was done", { freq: "daily", interval: 3, anchorMode: "completion" }],
+    ["a week after it was done", { freq: "weekly", anchorMode: "completion" }],
+    ["every day", { freq: "daily", anchorDate: new Date(2026, 11, 25) }],
+    ["every other day", { freq: "daily", interval: 2, anchorDate: new Date(2026, 11, 25) }],
+  ])("says when finishing it now brings one back that is late, at any hour: %s", async (_, recurrence) => {
+    for (const hour of [0, 3, 4, 23]) {
+      const now = new Date(2026, 11, 28, hour, 30)
+      jest.useFakeTimers({ now })
+      const task = { id: "t1", dueDate: new Date(2026, 11, 25), recurrence: { id: "r1", completedCount: 0, ...recurrence }, reminders: [] }
+      prisma.task.findMany.mockResolvedValue([task])
+      const [{ later }] = await tasksToPlan("u1", { now, at: (d) => d, momentOf: (d) => d })
+
+      prisma.task.findFirst.mockResolvedValue(task)
+      prisma.task.findMany.mockResolvedValue([])
+      prisma.task.update.mockClear()
+      await completeTask("u1", "t1")
+      jest.useRealTimers()
+
+      expect([hour, later![0]]).toEqual([hour, localDayKey(prisma.task.update.mock.calls[0][0].data.dueDate)])
+    }
   })
 
   it("counts what was done today: focus, and the estimate of what was finished without it", async () => {

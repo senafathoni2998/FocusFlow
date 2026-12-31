@@ -2,6 +2,7 @@ import {
   computeNextOccurrence,
   firstDayOf,
   isRecurrenceFreq,
+  dayDone,
   laterOccurrences,
   MOST_TIMES,
   recurrenceLabel,
@@ -184,6 +185,12 @@ describe("a date that is centuries away", () => {
     const rule = { freq: "daily", interval: 1, anchorDate: null }
     expect(laterOccurrences(rule, new Date(100, 0, 1), new Date(2027, 0, 1))).toHaveLength(MOST_TIMES)
   })
+})
+
+it("what is finished before four at night is done on the day that is just over", () => {
+  const day = (hour: number, minute: number) => dayDone(new Date(2026, 11, 28, hour, minute))
+  expect([day(0, 0), day(3, 59)]).toEqual([new Date(2026, 11, 27), new Date(2026, 11, 27)])
+  expect([day(4, 0), day(23, 59)]).toEqual([new Date(2026, 11, 28), new Date(2026, 11, 28)])
 })
 
 describe("laterOccurrences", () => {

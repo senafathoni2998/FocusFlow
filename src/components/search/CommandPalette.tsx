@@ -48,7 +48,9 @@ export default function CommandPalette() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
-        setOpen((o) => !o)
+        // Not in front of another dialog. A hit leaves the page, and what was typed in there
+        // was gone with it, without the question that closing it asks.
+        setOpen((o) => !o && !document.querySelector("[aria-modal]"))
       }
     }
     const onAsked = () => setOpen(true)

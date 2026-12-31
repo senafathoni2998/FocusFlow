@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { POSSIBLE } from "@/lib/dateInput"
 import { otherDays } from "@/lib/today"
 import { useT } from "@/lib/i18n/client"
 
@@ -126,6 +127,7 @@ export default function MoveMenu({ title, day, today, repeats, onMove }: MoveMen
         >
           <input
             type="date"
+            {...POSSIBLE}
             name="date"
             required
             defaultValue={day ?? today}

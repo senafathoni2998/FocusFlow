@@ -64,6 +64,26 @@ test("a form in front of the page, with the keyboard alone", async ({ page }) =>
   await expect(dialog).toBeHidden()
 })
 
+test("the search does not come in front of a form, where a hit would throw it away", async ({ page }) => {
+  await seed([{ title: "ALPHA", order: 10 }])
+  await signIn(page)
+  await page.goto("/tasks")
+  const search = page.getByRole("dialog", { name: "Search" })
+  await page.getByRole("button", { name: "+ New Task" }).click()
+  await page.getByLabel("Title *").fill("BRAVO")
+
+  await page.keyboard.press("Control+k")
+  await page.keyboard.type("!")
+  await expect(page.getByLabel("Title *")).toHaveValue("BRAVO!")
+  await expect(search).toBeHidden()
+
+  page.once("dialog", (question) => question.accept())
+  await page.keyboard.press("Escape")
+  await expect(page.getByLabel("Title *")).toBeHidden()
+  await page.keyboard.press("Control+k")
+  await expect(search).toBeVisible()
+})
+
 for (const width of [1024, 1440]) {
   test(`a card keeps what it says inside at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
