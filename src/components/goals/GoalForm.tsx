@@ -10,6 +10,7 @@ import AmountField from "@/components/ui/AmountField"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
 import { numberToEdit, readNumber, twoWays } from "@/lib/amounts"
+import { POSSIBLE } from "@/lib/dateInput"
 import { useT } from "@/lib/i18n/client"
 
 const COLOR_DOT: Record<string, string> = {
@@ -212,6 +213,7 @@ export default function GoalForm({ goal, onClose, onSaved }: GoalFormProps) {
         <input
           id="goal-deadline"
           type="date"
+          {...POSSIBLE}
           value={targetDate}
           onChange={(e) => setTargetDate(e.target.value)}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-primary-500 text-gray-700"

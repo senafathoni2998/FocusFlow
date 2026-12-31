@@ -18,5 +18,8 @@ export function parseDateInput(input?: string | null): Date | null {
   return isNaN(d.getTime()) ? null : d
 }
 
+/** For an <input type="date"> in a form: its browser says so when a year was mistyped. */
+export const POSSIBLE = { min: "1900-01-01", max: "9999-12-31" }
+
 /** Nothing starts after it is due: it would be hidden until then. */
 export const startBy = (start: Date | null, due: Date | null) => (start && due && start > due ? due : start)

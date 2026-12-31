@@ -1,5 +1,5 @@
 import { test, expect } from "./support/test"
-import { closeDb, readReminders, readSeries, seed } from "./support/db"
+import { closeDb, readColumn, readDue, readReminders, readSeries, seed } from "./support/db"
 import { openTask, signIn } from "./support/board"
 
 /**
@@ -45,6 +45,30 @@ test.describe("reminders, for someone in Jakarta (UTC+7)", () => {
 
     expect(await readReminders()).toEqual(["2026-12-30 02:00"])
   })
+})
+
+test("a year that was mistyped is not taken, and one that was before can be put right", async ({ page }) => {
+  await seed([{ title: "ALPHA", order: 10, due: "0202-12-28" }, { title: "BRAVO", order: 20 }])
+  await signIn(page)
+  // This page did not load any more, and with it went the way to put it right.
+  await page.goto("/tasks")
+  const panel = await openTask(page, "ALPHA")
+  await expect(panel.getByLabel("Due", { exact: true })).toHaveValue("0202-12-28")
+  await panel.getByLabel("Due", { exact: true }).fill("2026-12-28")
+  await page.keyboard.press("Escape")
+  await expect(panel).toBeHidden()
+  await expect.poll(() => readDue("ALPHA")).toBe("2026-12-28")
+
+  await page.getByRole("button", { name: "+ New Task" }).click()
+  await page.getByLabel("Title *").fill("CHARLIE")
+  await page.getByLabel("Due Date").fill("0202-12-28")
+  await page.getByRole("button", { name: "Create Task" }).click()
+  await expect(page.getByLabel("Title *")).toHaveValue("CHARLIE")
+  expect((await readColumn()).map(([title]) => title)).toEqual(["ALPHA", "BRAVO"])
+  await page.getByLabel("Due Date").fill("2026-12-28")
+  await page.getByRole("button", { name: "Create Task" }).click()
+  await expect(page.getByRole("heading", { name: "Create New Task" })).toBeHidden()
+  expect(await readDue("CHARLIE")).toBe("2026-12-28")
 })
 
 test.describe("on a 1366x768 laptop", () => {
