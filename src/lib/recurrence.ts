@@ -1,4 +1,4 @@
-import { addDays, addWeeks, addMonths, addYears, differenceInCalendarDays, differenceInCalendarWeeks, isAfter } from "date-fns"
+import { addDays, addWeeks, addMonths, addYears, differenceInCalendarDays, differenceInCalendarWeeks, isAfter, startOfDay, subHours } from "date-fns"
 import { localDayKey } from "@/lib/habitStats"
 import type { RecurrenceSummary } from "@/types/task"
 
@@ -175,6 +175,9 @@ export function computeNextOccurrence(rule: RecurrenceLike, from: Date, today?: 
   if (rule.until && isAfter(next, new Date(rule.until))) return null
   return { date: next, number }
 }
+
+/** The day that something finished now is done on: at one at night the one that is just over. */
+export const dayDone = (now: Date) => startOfDay(subHours(now, 4))
 
 /**
  * The dates after `from` on which it will be due, up to `until`: the first MOST_TIMES.
