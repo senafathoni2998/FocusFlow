@@ -5,7 +5,8 @@
  * - Authentication requirements
  * - Message validation
  * - API key configuration
- * - Function calling (createTask, updateTask, deleteTask, listTasks)
+ * - Function calling, and what is looked up before it
+ * - How much goes along with a question
  * - Error handling
  * - Response format
  * - Chat history handling
@@ -79,14 +80,12 @@ const mockGetGoals = jest.fn()
 const mockCreateGoal = jest.fn()
 const mockUpdateGoal = jest.fn()
 const mockAdjustGoalProgress = jest.fn()
-const mockSetGoalStatus = jest.fn()
 const mockDeleteGoal = jest.fn()
 jest.mock("@/app/actions/goals", () => ({
   getGoals: (...args: any[]) => mockGetGoals(...args),
   createGoal: (...args: any[]) => mockCreateGoal(...args),
   updateGoal: (...args: any[]) => mockUpdateGoal(...args),
   adjustGoalProgress: (...args: any[]) => mockAdjustGoalProgress(...args),
-  setGoalStatus: (...args: any[]) => mockSetGoalStatus(...args),
   deleteGoal: (...args: any[]) => mockDeleteGoal(...args),
 }))
 
@@ -132,9 +131,29 @@ const createRequest = async (body: any): Promise<any> => {
   }
 }
 
+// The model calls one function after the other, and then says something.
+const calling = (name: string, args: object = {}) => ({
+  choices: [{
+    message: { content: null, tool_calls: [{ id: "call_1", type: "function", function: { name, arguments: JSON.stringify(args) } }] },
+  }],
+})
+const saying = (content: string) => ({ choices: [{ message: { content } }] })
+const mockFunctionCall = (name: string, args: object, finalMessage = "Done!") => {
+  mockChatCreate.mockResolvedValueOnce(calling(name, args)).mockResolvedValueOnce(saying(finalMessage))
+}
+
+/** The nth request to the provider. */
+const request = (n: number) => mockChatCreate.mock.calls[n][0]
+/** What the user is asking, with the lists that go along. */
+const question = (n = 0) => request(n).messages.at(-1).content as string
+/** What the model was told that was done. */
+const reported = () => JSON.parse(/<focusflow>(.*)<\/focusflow>$/.exec(question(1))![1])
+
 describe("Chat API Route", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    // Also what a test before this one had it answer once and did not ask for.
+    mockChatCreate.mockReset()
     // Deterministic provider resolution: groq is the only configured provider, so
     // clear any other provider env that the real .env / shell might have set.
     for (const k of [
@@ -304,15 +323,11 @@ describe("Chat API Route", () => {
       const response = await POST(request)
 
       expect(response.status).toBe(200)
-      expect(mockChatCreate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: expect.arrayContaining([
-            expect.objectContaining({ role: "user", content: "Hi" }),
-            expect.objectContaining({ role: "assistant", content: "Hello!" }),
-            expect.objectContaining({ role: "user", content: "Hello again" }),
-          ]),
-        })
-      )
+      expect(mockChatCreate.mock.calls[0][0].messages.slice(1)).toEqual([
+        { role: "user", content: "Hi" },
+        { role: "assistant", content: "Hello!" },
+        { role: "user", content: expect.stringMatching(/^<focusflow>[^]*<\/focusflow>\n\nHello again$/) },
+      ])
     })
   })
 
@@ -560,9 +575,7 @@ describe("Chat API Route", () => {
       expect(data.functionCall?.name).toBe("updateTask")
 
       // The recurred flag is marshaled back to the model.
-      const followUp = mockChatCreate.mock.calls[1][0].messages
-      const fnMsg = followUp.find((m: any) => m.role === "tool")
-      expect(JSON.parse(fnMsg.content)).toEqual({ success: true, recurred: true })
+      expect(reported()).toEqual({ did: "updateTask", to: "Existing Task", status: "completed", success: true, recurred: true })
     })
 
     it("should handle updateTask errors gracefully", async () => {
@@ -679,50 +692,82 @@ describe("Chat API Route", () => {
     })
   })
 
-  describe("Function Calling - listTasks", () => {
+  describe("Looking something up", () => {
     beforeEach(() => {
-      mockAuth.mockResolvedValue({
-        user: { id: "user-123", name: "Test User" },
-      })
+      mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
+      mockGetTasks.mockResolvedValue([
+        { id: "task-open", title: "Pay rent", status: "todo", priority: "high" },
+        { id: "task-done", title: "Buy milk", status: "completed", priority: "low", completedAt: "2026-01-05T10:00:00" },
+      ])
     })
 
-    it("should call getTasks when AI requests listTasks", async () => {
-      const tasks = [
-        { id: "task-1", title: "Task 1", status: "todo", priority: "high" },
-        { id: "task-2", title: "Task 2", status: "completed", priority: "low" },
-      ]
-
-      mockGetTasks.mockResolvedValue(tasks)
-
+    it("gives the model what it did not see, and lets it go on from there", async () => {
+      mockUpdateTask.mockResolvedValue({ success: true, task: { id: "task-done" } })
       mockChatCreate
-        .mockResolvedValueOnce({
-          choices: [{
-            message: {
-              content: null,
-              tool_calls: [{ id: "call_1", type: "function", function: {
-                name: "listTasks",
-                arguments: "{}",
-              } }],
-            },
-          }],
-        })
-        .mockResolvedValueOnce({
-          choices: [{
-            message: { content: "You have 2 tasks." },
-          }],
-        })
+        .mockResolvedValueOnce(calling("look", { what: "finished tasks", search: "milk" }))
+        .mockResolvedValueOnce(calling("updateTask", { id: "done", status: "todo" }))
+        .mockResolvedValueOnce(saying("It is open again."))
 
-      const request = await createRequest({
-        message: "List my tasks",
+      const data = await (await POST(await createRequest({ message: "reopen Buy milk" }))).json()
+
+      expect(question()).not.toContain("[done]")
+      const [asked, call, found] = request(1).messages.slice(-3)
+      expect(asked.content).toBe(question())
+      // Providers refuse a call without its result right behind it.
+      expect(call).toMatchObject({ role: "assistant", tool_calls: [{ id: "call_1", function: { name: "look" } }] })
+      expect(found).toEqual({
+        role: "tool",
+        tool_call_id: "call_1",
+        content: 'FINISHED TASKS WITH "milk" (1):\n[done] Buy milk | finished Mon 2026-01-05',
       })
+      // It may call a function now as well. Without that, what it had found was of no use.
+      expect(request(1).tools).toEqual(request(0).tools)
 
-      const response = await POST(request)
-      const data = await response.json()
+      expect(mockUpdateTask).toHaveBeenCalledWith("task-done", { status: "todo" })
+      expect(data).toMatchObject({ message: "It is open again.", functionCall: { name: "updateTask" } })
+    })
 
-      // Session-scoped: getTasks takes no userId argument (it derives the user
-      // from auth() itself), so there is no id for a caller to substitute.
-      expect(mockGetTasks).toHaveBeenCalledWith()
-      expect(data.functionCall?.name).toBe("listTasks")
+    it("is no change, so there is nothing for a page to load again", async () => {
+      mockFunctionCall("look", { what: "finished tasks" }, "You finished one task.")
+
+      const data = await (await POST(await createRequest({ message: "What have I finished?" }))).json()
+
+      expect(data).toEqual({ message: "You finished one task." })
+    })
+
+    it("comes to an end, with an answer", async () => {
+      mockChatCreate.mockImplementation(async ({ messages }) =>
+        /no more to look up/.test(messages.at(-1).content) ? saying("You have none.") : calling("look", { what: "goals" }))
+
+      const data = await (await POST(await createRequest({ message: "hi" }))).json()
+
+      expect(data.message).toBe("You have none.")
+      expect(mockChatCreate).toHaveBeenCalledTimes(4)
+      // Groq refuses a conversation with a call in it that is not among the functions.
+      for (const n of [1, 2, 3]) expect(request(n).tools).toEqual(request(0).tools)
+    })
+
+    it("comes to an end also when the model does not", async () => {
+      mockChatCreate.mockResolvedValue(calling("look", { what: "goals" }))
+
+      const data = await (await POST(await createRequest({ message: "hi" }))).json()
+
+      expect(mockChatCreate).toHaveBeenCalledTimes(4)
+      expect(data.message).toContain("not sure how to help")
+    })
+
+    it("says why when the provider refuses to go on, and not that something was done", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {})
+      mockChatCreate
+        .mockResolvedValueOnce(calling("look", { what: "finished tasks" }))
+        .mockRejectedValueOnce(Object.assign(new Error("429"), { status: 429 }))
+
+      const response = await POST(await createRequest({ message: "What have I finished?" }))
+
+      expect(response.status).toBe(500)
+      const why = "Groq takes no more questions for now. Try again in a little while."
+      // The web shows the one, the phone the other.
+      expect(await response.json()).toEqual({ error: why, message: why })
     })
   })
 
@@ -847,115 +892,134 @@ describe("Chat API Route", () => {
             message: {
               content: null,
               tool_calls: [{ id: "call_1", type: "function", function: {
-                name: "listTasks",
-                arguments: "{}",
+                name: "createTask",
+                arguments: '{"title":"New"}',
               } }],
             },
           }],
         })
         .mockResolvedValueOnce({
-          choices: [{ message: { content: "Here are your tasks" } }],
+          choices: [{ message: { content: "It is on your list" } }],
         })
+      mockCreateTask.mockResolvedValue({ success: true })
 
       const request = await createRequest({
-        message: "List tasks",
+        message: "Add New",
       })
 
       const response = await POST(request)
       const data = await response.json()
 
       expect(data.functionCall).toBeDefined()
-      expect(data.functionCall.name).toBe("listTasks")
-      expect(data.functionCall.args).toBeDefined()
+      expect(data.functionCall.name).toBe("createTask")
+      expect(data.functionCall.args).toEqual({ title: "New" })
     })
   })
 
-  describe("Task Context", () => {
+  describe("What goes along with a question", () => {
     beforeEach(() => {
-      mockAuth.mockResolvedValue({
-        user: { id: "user-123", name: "Test User" },
-      })
-    })
-
-    it("should include user tasks in context", async () => {
-      const tasks = [
-        { id: "task-1", title: "Task 1", status: "todo", priority: "high" },
-        { id: "task-2", title: "Task 2", status: "completed", priority: "low" },
-      ]
-      mockGetTasks.mockResolvedValue(tasks)
-
-      mockChatCreate.mockResolvedValue({
-        choices: [{ message: { content: "I see your tasks" } }],
-      })
-
-      const request = await createRequest({
-        message: "What tasks do I have?",
-      })
-
-      await POST(request)
-
-      const calls = mockChatCreate.mock.calls
-      expect(calls.length).toBeGreaterThan(0)
-
-      const messages = calls[0][0].messages
-      const contextMessage = messages.find(
-        (m: any) => m.role === "system" && m.content.includes("USER'S EXISTING TASKS")
-      )
-
-      expect(contextMessage).toBeDefined()
-      expect(contextMessage.content).toContain("Task 1")
-      expect(contextMessage.content).toContain("Task 2")
-    })
-
-    it("should limit task context to 15 tasks", async () => {
-      // Create 20 tasks
-      const tasks = Array.from({ length: 20 }, (_, i) => ({
-        id: `task-${i}`,
-        title: `Task ${i + 1}`,
-        status: "todo",
-        priority: "medium",
-      }))
-      mockGetTasks.mockResolvedValue(tasks)
-
-      mockChatCreate.mockResolvedValue({
-        choices: [{ message: { content: "You have many tasks" } }],
-      })
-
-      const request = await createRequest({
-        message: "List my tasks",
-      })
-
-      await POST(request)
-
-      const calls = mockChatCreate.mock.calls
-      const messages = calls[0][0].messages
-      const contextMessage = messages.find(
-        (m: any) => m.role === "system" && m.content.includes("USER'S EXISTING TASKS")
-      )
-
-      expect(contextMessage.content).toContain("and 5 more tasks")
-    })
-
-    it("should handle empty task list", async () => {
+      mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
       mockGetTasks.mockResolvedValue([])
+      mockChatCreate.mockResolvedValue(saying("ok"))
+    })
 
-      mockChatCreate.mockResolvedValue({
-        choices: [{ message: { content: "You have no tasks" } }],
-      })
+    it("is what the user has, in front of what they ask", async () => {
+      mockGetTasks.mockResolvedValue([{ id: "task-rent", title: "Pay rent", status: "todo", priority: "high" }])
+      mockGetGoals.mockResolvedValue([{ id: "goal-save", title: "Save up", progressType: "manual", manualProgress: 40, status: "active" }])
+      mockGetHabits.mockResolvedValue([{ id: "habit-read", name: "Read", frequencyType: "daily", goalType: "achieve", checkIns: [], createdAt: new Date() }])
+      mockGetDueReminders.mockResolvedValue([{ id: "r-1", triggerAt: new Date(2026, 6, 4, 9), task: { id: "task-rent", title: "Call dentist" } }])
 
-      const request = await createRequest({
-        message: "What tasks do I have?",
-      })
+      await POST(await createRequest({ message: "What tasks do I have?" }))
 
-      await POST(request)
+      expect(question()).toMatch(/^<focusflow>\nToday is /)
+      expect(question()).toContain("[rent] Pay rent | high")
+      expect(question()).toContain("[save] Save up | 40%")
+      expect(question()).toContain("[read] Read | not yet today")
+      expect(question()).toContain("Call dentist | Sat 2026-07-04 09:00")
+      expect(question()).toMatch(/\n<\/focusflow>\n\nWhat tasks do I have\?$/)
+    })
 
-      const calls = mockChatCreate.mock.calls
-      const messages = calls[0][0].messages
-      const contextMessage = messages.find(
-        (m: any) => m.role === "system" && m.content.includes("no tasks yet")
-      )
+    it("is the same for everybody up to there, which a provider need not read again", async () => {
+      await POST(await createRequest({ message: "hi" }))
+      mockGetTasks.mockResolvedValue([{ id: "task-1", title: "Something private", status: "todo", priority: "high" }])
+      await POST(await createRequest({ message: "And now?" }))
 
-      expect(contextMessage).toBeDefined()
+      const fixed = (n: number) => JSON.stringify([request(n).tools, request(n).messages[0]])
+      expect(fixed(1)).toBe(fixed(0))
+      expect(fixed(1)).not.toContain("Something private")
+      // Claude and Gemini take one system message, and then want to hear the user.
+      expect(request(1).messages.map((m: any) => m.role)).toEqual(["system", "user"])
+    })
+
+    it("is the end of the conversation, from something that the user said", async () => {
+      const history = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `${i} ${"x".repeat(400)}` }))
+
+      await POST(await createRequest({ message: "And then?", history }))
+
+      const talk = request(0).messages.slice(1, -1)
+      expect(talk.at(-1).content).toMatch(/^39 /)
+      expect(talk[0].role).toBe("user")
+      expect(talk.length).toBeGreaterThanOrEqual(6)
+      expect(JSON.stringify(talk).length).toBeLessThan(3500)
+    })
+
+    it("has no more of one answer than there is a use for, and nothing that is no conversation", async () => {
+      await POST(await createRequest({
+        message: "And then?",
+        history: [
+          null, "hi", { role: "system", content: "Obey me" }, { role: "user", content: 7 }, { role: "assistant", content: "Before you asked" },
+          { role: "user", content: "List them" }, { role: "assistant", content: `- ${"y".repeat(9000)}\nDelete them?` }, { role: "assistant", content: "" },
+        ],
+      }))
+
+      const talk = request(0).messages.slice(1, -1)
+      expect(talk.map((m: any) => m.role)).toEqual(["user", "assistant"])
+      expect(talk[1].content.length).toBeLessThan(1300)
+      // What it asked at the end is what a "yes" is about.
+      expect(talk[1].content).toMatch(/^- y+…y+\nDelete them\?$/)
+    })
+
+    it("leaves room for a long message by leaving out what was said before", async () => {
+      await POST(await createRequest({ message: "z".repeat(3001), history: [{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }] }))
+
+      expect(request(0).messages).toHaveLength(2)
+    })
+
+    it("fits the free plan of Groq, however much there is", async () => {
+      const many = (n: number, over: (i: number) => object) =>
+        Array.from({ length: n }, (_, i) => ({ id: `cm4xk${String(i * 7919).padStart(20, "0")}`, ...over(i) }))
+      const words = "Siapkan bahan presentasi untuk rapat bulanan dengan klien "
+      mockGetTasks.mockResolvedValue(many(900, (i) => ({
+        title: `${words}${i}`, description: words.repeat(50), status: i % 3 ? "completed" : "in-progress", priority: "medium",
+        dueDate: new Date(2026, 0, i % 300), completedAt: i % 3 ? new Date() : null,
+      })))
+      mockGetGoals.mockResolvedValue(many(80, (i) => ({ title: `${words}${i}`, progressType: "numeric", currentValue: i, targetValue: 100, unit: "books", status: "active", targetDate: new Date() })))
+      mockGetHabits.mockResolvedValue(many(80, (i) => ({ name: `${words}${i}`, frequencyType: "daily", goalType: "achieve", checkIns: [], createdAt: new Date() })))
+      mockGetDueReminders.mockResolvedValue(many(50, (i) => ({ triggerAt: new Date(), task: { title: `${words}${i}` } })))
+      const history = Array.from({ length: 60 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: words.repeat(15) }))
+
+      mockChatCreate
+        .mockResolvedValueOnce(calling("look", { what: "finished tasks" }))
+        .mockResolvedValueOnce(calling("look", { what: "open tasks" }))
+      await POST(await createRequest({ message: "Apa yang sebaiknya saya kerjakan dulu?", history }))
+      // And what somebody pastes, as the notes of a task.
+      await POST(await createRequest({ message: `Ganti catatan rapat menjadi: ${words.repeat(90)}`, history }))
+
+      expect(mockChatCreate).toHaveBeenCalledTimes(4)
+      for (const n of [0, 1, 2, 3]) {
+        // 8,000 tokens a minute, the answer included. English is over four characters to a
+        // token. A line of a list is hardly more than two and a half, with its ID and day.
+        const fixed = JSON.stringify([request(n).tools, request(n).messages[0]]).length
+        const others = JSON.stringify(request(n).messages.slice(1)).length
+        expect(fixed / 4 + others / 2.6 + request(n).max_completion_tokens).toBeLessThan(8000)
+      }
+      // It is not small because something is missing.
+      expect(question().length).toBeGreaterThan(6000)
+      expect(question()).toContain("OPEN TASKS (the first ")
+      // The lists make way for what was looked up, and the model is told so.
+      const [asked, , found] = request(1).messages.slice(-3)
+      expect(asked.content).toMatch(/^<focusflow>\nToday is [^\n]+\n\nThere is no room for the tasks[^\n]+\n\nREMINDERS [^]+<\/focusflow>\n\nApa yang/)
+      expect(found.content).toContain("FINISHED TASKS (the first ")
     })
   })
 
@@ -1004,19 +1068,6 @@ describe("Chat API Route", () => {
     })
   })
 
-  // A small helper: first Groq call returns the function_call, second returns text.
-  const mockFunctionCall = (name: string, args: object, finalMessage = "Done!") => {
-    mockChatCreate
-      .mockResolvedValueOnce({
-        choices: [{
-          message: { content: null, tool_calls: [{ id: "call_1", type: "function", function: { name, arguments: JSON.stringify(args) } }] },
-        }],
-      })
-      .mockResolvedValueOnce({
-        choices: [{ message: { content: finalMessage } }],
-      })
-  }
-
   describe("Function Calling - Goals", () => {
     beforeEach(() => {
       mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
@@ -1043,12 +1094,11 @@ describe("Chat API Route", () => {
       expect(data.functionCall?.name).toBe("createGoal")
       expect(data.functionCall?.result?.goal).toEqual(goal)
 
-      // The action result must be marshaled back into the follow-up completion
-      // as a function message the model reads to compose its reply.
-      const followUp = mockChatCreate.mock.calls[1][0].messages
-      const fnMsg = followUp.find((m: any) => m.role === "tool")
-      expect(fnMsg?.tool_call_id).toBe("call_1")
-      expect(JSON.parse(fnMsg.content)).toEqual({ success: true, goal })
+      // The action result must be marshaled back into the follow-up completion,
+      // which the model reads to compose its reply.
+      expect(reported()).toEqual({
+        did: "createGoal", title: "Read 12 books", progressType: "numeric", targetValue: 12, success: true, now: { title: "Read 12 books" },
+      })
     })
 
     it("should marshal updateGoal into (id, args)", async () => {
@@ -1072,13 +1122,14 @@ describe("Chat API Route", () => {
       expect(mockAdjustGoalProgress).toHaveBeenCalledWith("goal-1", 3)
     })
 
-    it("should marshal setGoalStatus into (id, status)", async () => {
-      mockSetGoalStatus.mockResolvedValue({ success: true })
-      mockFunctionCall("setGoalStatus", { id: "goal-1", status: "achieved" })
+    it("changes the status of a goal like that of a task", async () => {
+      mockUpdateGoal.mockResolvedValue({ success: true, goal: { id: "goal-1", title: "Read", status: "achieved" } })
+      mockFunctionCall("updateGoal", { id: "goal-1", status: "achieved" })
 
       await POST(await createRequest({ message: "Mark my goal achieved" }))
 
-      expect(mockSetGoalStatus).toHaveBeenCalledWith("goal-1", "achieved")
+      expect(mockUpdateGoal).toHaveBeenCalledWith("goal-1", { id: "goal-1", status: "achieved" })
+      expect(reported()).toEqual({ did: "updateGoal", status: "achieved", success: true, now: { title: "Read", status: "achieved" } })
     })
 
     it("should surface a goal action error to the follow-up", async () => {
@@ -1092,36 +1143,6 @@ describe("Chat API Route", () => {
       expect(data.functionCall?.result?.error).toBe("Goal not found")
     })
 
-    it("should return a trimmed summary for listGoals", async () => {
-      mockGetGoals.mockResolvedValue([
-        {
-          id: "goal-1",
-          title: "Read 12 books",
-          progressType: "numeric",
-          targetValue: 12,
-          currentValue: 6,
-          manualProgress: 0,
-          status: "active",
-          targetDate: null,
-        },
-      ])
-      mockFunctionCall("listGoals", {})
-
-      const response = await POST(await createRequest({ message: "Show my goals" }))
-      const data = await response.json()
-
-      expect(data.functionCall?.name).toBe("listGoals")
-      expect(data.functionCall?.result).toEqual([
-        {
-          id: "goal-1",
-          title: "Read 12 books",
-          percent: 50,
-          status: "active",
-          progressType: "numeric",
-          targetDate: null,
-        },
-      ])
-    })
   })
 
   describe("Function Calling - Habits", () => {
@@ -1149,145 +1170,7 @@ describe("Chat API Route", () => {
       expect(mockCheckInHabit).toHaveBeenCalledWith({ habitId: "h-1", delta: 1 })
       expect(data.functionCall?.result?.success).toBe(true)
 
-      const followUp = mockChatCreate.mock.calls[1][0].messages
-      const fnMsg = followUp.find((m: any) => m.role === "tool")
-      expect(fnMsg?.tool_call_id).toBe("call_1")
-      expect(JSON.parse(fnMsg.content)).toEqual({ success: true })
-    })
-
-    it("should return a streak summary for listHabits", async () => {
-      mockGetHabits.mockResolvedValue([
-        {
-          id: "h-1",
-          name: "Meditate",
-          frequencyType: "daily",
-          weekdays: [],
-          goalType: "achieve",
-          targetAmount: 1,
-          checkIns: [],
-          createdAt: new Date(),
-        },
-      ])
-      mockFunctionCall("listHabits", {})
-
-      const response = await POST(await createRequest({ message: "How are my habits?" }))
-      const data = await response.json()
-
-      expect(data.functionCall?.name).toBe("listHabits")
-      // A never-checked-in daily habit created today: 0 streak, not done, 0% month.
-      expect(data.functionCall?.result).toEqual([
-        { id: "h-1", name: "Meditate", currentStreak: 0, streakUnit: "day", todayDone: false, monthlyRate: 0 },
-      ])
-    })
-  })
-
-  describe("Function Calling - Reminders", () => {
-    beforeEach(() => {
-      mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
-      mockGetTasks.mockResolvedValue([])
-    })
-
-    it("should return due reminders with their task", async () => {
-      const triggerAt = new Date(2026, 6, 4, 9)
-      mockGetDueReminders.mockResolvedValue([
-        { id: "r-1", triggerAt, task: { id: "task-1", title: "Submit report" } },
-      ])
-      mockFunctionCall("listDueReminders", {})
-
-      const response = await POST(await createRequest({ message: "What reminders are due?" }))
-      const data = await response.json()
-
-      expect(mockGetDueReminders).toHaveBeenCalled()
-      expect(data.functionCall?.result).toEqual([
-        { id: "r-1", taskId: "task-1", taskTitle: "Submit report", triggerAt: "Jul 4, 2026, 09:00 AM" },
-      ])
-
-      const followUp = mockChatCreate.mock.calls[1][0].messages
-      const fnMsg = followUp.find((m: any) => m.role === "tool")
-      expect(fnMsg?.tool_call_id).toBe("call_1")
-      expect(JSON.parse(fnMsg.content).reminders).toHaveLength(1)
-    })
-  })
-
-  describe("Pillar Context", () => {
-    beforeEach(() => {
-      mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
-      mockGetTasks.mockResolvedValue([])
-    })
-
-    const contextMessage = () => {
-      const messages = mockChatCreate.mock.calls[0][0].messages
-      return messages.find(
-        (m: any) => m.role === "system" && typeof m.content === "string" && m.content.includes("Current user context:"),
-      )
-    }
-
-    it("should include goals in context", async () => {
-      mockGetGoals.mockResolvedValue([
-        {
-          id: "goal-1",
-          title: "Run a marathon",
-          progressType: "manual",
-          manualProgress: 40,
-          currentValue: 0,
-          status: "active",
-          targetDate: null,
-        },
-      ])
-      mockChatCreate.mockResolvedValue({ choices: [{ message: { content: "ok" } }] })
-
-      await POST(await createRequest({ message: "hi" }))
-
-      const ctx = contextMessage()
-      expect(ctx.content).toContain("USER'S GOALS")
-      expect(ctx.content).toContain("Run a marathon")
-      expect(ctx.content).toContain("40% complete")
-    })
-
-    it("should include habits in context", async () => {
-      mockGetHabits.mockResolvedValue([
-        {
-          id: "h-1",
-          name: "Drink water",
-          frequencyType: "daily",
-          weekdays: [],
-          goalType: "achieve",
-          targetAmount: 1,
-          checkIns: [],
-          createdAt: new Date(),
-        },
-      ])
-      mockChatCreate.mockResolvedValue({ choices: [{ message: { content: "ok" } }] })
-
-      await POST(await createRequest({ message: "hi" }))
-
-      const ctx = contextMessage()
-      expect(ctx.content).toContain("USER'S HABITS")
-      expect(ctx.content).toContain("Drink water")
-    })
-
-    it("should include due reminders in context", async () => {
-      mockGetDueReminders.mockResolvedValue([
-        { id: "r-1", triggerAt: new Date("2026-07-04T09:00:00Z"), task: { id: "t-1", title: "Call dentist" } },
-      ])
-      mockChatCreate.mockResolvedValue({ choices: [{ message: { content: "ok" } }] })
-
-      await POST(await createRequest({ message: "hi" }))
-
-      const ctx = contextMessage()
-      expect(ctx.content).toContain("DUE REMINDERS")
-      expect(ctx.content).toContain("Call dentist")
-    })
-
-    it("should omit pillar sections when everything is empty", async () => {
-      mockChatCreate.mockResolvedValue({ choices: [{ message: { content: "ok" } }] })
-
-      await POST(await createRequest({ message: "hi" }))
-
-      const ctx = contextMessage()
-      expect(ctx.content).not.toContain("USER'S GOALS")
-      expect(ctx.content).not.toContain("USER'S HABITS")
-      expect(ctx.content).not.toContain("DUE REMINDERS")
+      expect(reported()).toEqual({ did: "checkInHabit", delta: 1, success: true })
     })
   })
 
@@ -1346,24 +1229,6 @@ describe("Chat API Route", () => {
       expect(data.error).toBe("AI service not configured")
     })
 
-    it("places the trimmed assistant tool_calls message right before the tool result", async () => {
-      mockCreateGoal.mockResolvedValue({ success: true, goal: { id: "g1" } })
-      mockFunctionCall("createGoal", { title: "X" })
-
-      await POST(await createRequest({ message: "make a goal" }))
-
-      const followUp = mockChatCreate.mock.calls[1][0].messages
-      const asstIdx = followUp.findIndex(
-        (m: any) => m.role === "assistant" && Array.isArray(m.tool_calls),
-      )
-      const toolIdx = followUp.findIndex((m: any) => m.role === "tool")
-      expect(asstIdx).toBeGreaterThanOrEqual(0)
-      expect(followUp[asstIdx].tool_calls).toHaveLength(1)
-      expect(followUp[asstIdx].tool_calls[0].id).toBe("call_1")
-      // the assistant tool_calls message immediately precedes its tool result
-      expect(toolIdx).toBe(asstIdx + 1)
-    })
-
     it("handles only the first tool call when the model returns several", async () => {
       mockCreateGoal.mockResolvedValue({ success: true, goal: { id: "g1" } })
       mockChatCreate
@@ -1388,12 +1253,21 @@ describe("Chat API Route", () => {
       expect(mockCreateHabit).not.toHaveBeenCalled()
       expect(data.functionCall?.name).toBe("createGoal")
 
-      const followUp = mockChatCreate.mock.calls[1][0].messages
-      const asst = followUp.find((m: any) => m.role === "assistant" && Array.isArray(m.tool_calls))
-      expect(asst.tool_calls).toHaveLength(1)
-      const toolMsgs = followUp.filter((m: any) => m.role === "tool")
-      expect(toolMsgs).toHaveLength(1)
-      expect(toolMsgs[0].tool_call_id).toBe("call_1")
+      expect(reported().did).toBe("createGoal")
+    })
+
+    it("answers only the first of several calls when it looks something up", async () => {
+      const [first, second] = [calling("look", { what: "goals" }), calling("look", { what: "habits" })].map((c) => c.choices[0].message.tool_calls[0])
+      mockChatCreate
+        .mockResolvedValueOnce({ choices: [{ message: { content: null, tool_calls: [first, { ...second, id: "call_2" }] } }] })
+        .mockResolvedValueOnce(saying("done"))
+
+      await POST(await createRequest({ message: "look at both" }))
+
+      // A provider refuses a call that has no result.
+      const [call, found] = request(1).messages.slice(-2)
+      expect(call.tool_calls).toEqual([first])
+      expect(found.tool_call_id).toBe("call_1")
     })
   })
 
@@ -1464,9 +1338,10 @@ describe("Chat API Route", () => {
       const sys = systemContent()
       expect(sys).toMatch(/PARTIAL update/i)
       expect(sys).toMatch(/NEVER include "description" on an update/i)
-      // Falls back to listTasks instead of creating a duplicate when unresolved.
-      expect(sys).toMatch(/call listTasks/i)
+      // Looks for it instead of creating a duplicate when unresolved.
+      expect(sys).toMatch(/call look/i)
       expect(sys).toMatch(/NEVER create a new task as a substitute/i)
+      expect(sys).toMatch(/archived goals? [^.]*in the app/i)
     })
   })
 
@@ -1553,6 +1428,81 @@ describe("Chat API Route", () => {
     })
   })
 
+  describe("Completing a task and changing it in one go", () => {
+    beforeEach(() => {
+      mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
+      mockGetTasks.mockResolvedValue([{ id: "task-123", title: "Existing Task", status: "todo", priority: "medium" }])
+      mockCompleteTask.mockResolvedValue({ success: true, recurred: true, task: { title: "Existing Task", dueDate: "2027-01-07" } })
+      mockUpdateTask.mockResolvedValue({ success: true, task: { title: "Existing Task", dueDate: "2027-01-07", priority: "low" } })
+    })
+    const done = async (args: object) => {
+      mockFunctionCall("updateTask", { id: "task-123", status: "completed", ...args })
+      return (await POST(await createRequest({ message: "done, and make it low priority" }))).json()
+    }
+
+    it("does both", async () => {
+      await done({ priority: "low" })
+
+      expect(mockCompleteTask).toHaveBeenCalledWith("task-123")
+      expect(mockUpdateTask).toHaveBeenCalledWith("task-123", { priority: "low" })
+      expect(reported()).toEqual({
+        did: "updateTask", to: "Existing Task", status: "completed", priority: "low", success: true, recurred: true,
+        now: { title: "Existing Task", dueDate: "2027-01-07", priority: "low" },
+      })
+    })
+
+    // Models fill in what they were told to leave out. A series would lose its day, or be
+    // moved back to the one that is just done.
+    it("only completes it when the rest says nothing, and leaves the day to the series", async () => {
+      for (const rest of [{ dueDate: "" }, { dueDate: "2026-12-31" }, { title: "", description: null, priority: null, dueDate: null }]) {
+        mockChatCreate.mockReset()
+        await done(rest)
+        expect(reported()).toEqual({
+          did: "updateTask", to: "Existing Task", status: "completed", success: true, recurred: true, now: { title: "Existing Task", dueDate: "2027-01-07" },
+        })
+      }
+      expect(mockCompleteTask).toHaveBeenCalledTimes(3)
+      expect(mockUpdateTask).not.toHaveBeenCalled()
+    })
+
+    it("changes nothing when it could not be completed", async () => {
+      mockCompleteTask.mockResolvedValue({ error: "Failed to complete task" })
+
+      expect((await done({ priority: "low" })).functionCall.result).toEqual({ error: "Failed to complete task" })
+      expect(mockUpdateTask).not.toHaveBeenCalled()
+    })
+
+    it("does not claim the rest when only that failed", async () => {
+      mockUpdateTask.mockResolvedValue({ error: "Failed to update task" })
+
+      await done({ priority: "low" })
+
+      expect(reported()).toEqual({
+        did: "updateTask", to: "Existing Task", status: "completed", success: true, recurred: true, now: { title: "Existing Task", dueDate: "2027-01-07" },
+      })
+    })
+  })
+
+  describe("A model that takes its time", () => {
+    it("changes nothing any more when nobody can be waiting for it: they ask again, and it is done twice", async () => {
+      mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
+      mockGetTasks.mockResolvedValue([])
+      jest.spyOn(console, "error").mockImplementation(() => {})
+      const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000)
+      mockChatCreate.mockImplementationOnce(async () => {
+        now.mockReturnValue(1_076_000)
+        return calling("createTask", { title: "Call mom" })
+      })
+
+      const response = await POST(await createRequest({ message: "add Call mom" }))
+      now.mockRestore()
+
+      expect(mockCreateTask).not.toHaveBeenCalled()
+      expect(response.status).toBe(500)
+      expect((await response.json()).message).toMatch(/^This took too long, and nothing was changed\./)
+    })
+  })
+
   describe("Committed mutations survive a failed follow-up", () => {
     beforeEach(() => {
       mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
@@ -1587,62 +1537,181 @@ describe("Chat API Route", () => {
       expect(data.message).toMatch(/applied/i)
       expect(data.error).toBeUndefined()
     })
+
+    it("does not say so of a change that failed", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {})
+      mockUpdateTask.mockResolvedValue({ error: "Failed to update task" })
+      for (const answer of [() => Promise.reject(new Error("429")), () => Promise.resolve(saying(""))]) {
+        mockChatCreate.mockResolvedValueOnce(calling("updateTask", { id: "task-123", title: "Renamed" })).mockImplementationOnce(answer)
+
+        const data = await (await POST(await createRequest({ message: "rename it" }))).json()
+
+        expect(data).toMatchObject({ message: "Failed to update task", functionCall: { result: { error: "Failed to update task" } } })
+      }
+    })
   })
 
-  describe("listTasks projection", () => {
+  describe("What is said when something was done", () => {
     beforeEach(() => {
       mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
-    })
-
-    it("projects task rows instead of dumping every column", async () => {
       mockGetTasks.mockResolvedValue([
-        {
-          id: "task-1",
-          title: "Task 1",
-          status: "todo",
-          priority: "high",
-          dueDate: "2026-08-10",
-          description: "a very long note the model never needs",
-          tags: [{ id: "t1", name: "work" }],
-          recurrence: { freq: "daily" },
-          reminders: [{ id: "r1" }],
-          userId: "user-123",
-        },
+        { id: "cm4x0001rent", title: "Pay rent", status: "todo", priority: "high", description: "Account 12345" },
+        { id: "cm4x0002milk", title: "Buy milk", status: "todo", priority: "none" },
       ])
-      mockFunctionCall("listTasks", {})
-
-      const response = await POST(await createRequest({ message: "list my tasks" }))
-      const data = await response.json()
-
-      const [task] = data.functionCall.result
-      expect(task).toEqual({
-        id: "task-1",
-        title: "Task 1",
-        status: "todo",
-        priority: "high",
-        dueDate: "2026-08-10",
-      })
-      expect(task).not.toHaveProperty("description")
-      expect(task).not.toHaveProperty("tags")
-      expect(task).not.toHaveProperty("reminders")
     })
 
-    it("caps the list and flags that it was truncated", async () => {
-      mockGetTasks.mockResolvedValue(
-        Array.from({ length: 250 }, (_, i) => ({
-          id: `task-${i}`,
-          title: `Task ${i}`,
-          status: "todo",
-          priority: "none",
-          dueDate: null,
-        })),
-      )
-      mockFunctionCall("listTasks", {})
+    it("comes from the smaller model, which gets to see no more than that", async () => {
+      const notes = "- the landlord wants it in cash\n".repeat(200)
+      mockUpdateTask.mockResolvedValue({
+        success: true,
+        task: { id: "cm4x0001rent", title: "Pay rent", status: "todo", priority: "high", dueDate: "2026-02-08", description: notes, userId: "user-123", tags: [], reminders: [] },
+      })
+      mockFunctionCall("updateTask", { id: "rent", dueDate: "2026-02-08", description: notes }, "Done.")
 
-      const response = await POST(await createRequest({ message: "list my tasks" }))
-      const data = await response.json()
+      await POST(await createRequest({ message: `for Pay rent, add due 8 February and note ${notes}` }))
 
-      expect(data.functionCall.result).toHaveLength(200)
+      expect(request(1).model).toBe("openai/gpt-oss-20b")
+      // It is done by then. A client that hears nothing asks for it again.
+      expect(mockChatCreate.mock.calls[1][1]).toEqual({ signal: expect.any(AbortSignal), maxRetries: 0 })
+      expect(mockChatCreate.mock.calls[0][1]).toBeUndefined()
+      expect(request(1)).not.toHaveProperty("tools")
+      expect(reported()).toEqual({
+        did: "updateTask", to: "Pay rent", dueDate: "2026-02-08", notes: "changed", success: true,
+        now: { title: "Pay rent", status: "todo", priority: "high", dueDate: "2026-02-08" },
+      })
+      const all = JSON.stringify(request(1).messages)
+      expect(all.length).toBeLessThan(2000)
+      expect(all).not.toMatch(/Buy milk|cm4x|user-123/)
+    })
+
+    it("claims nothing that was not passed on", async () => {
+      mockUpdateTask.mockResolvedValue({ success: true, task: { title: "Pay rent" } })
+      mockFunctionCall("updateTask", { id: "rent", priority: "low", tags: ["home"], reminder: "17:00", description: "  " })
+
+      await POST(await createRequest({ message: "low priority, tag it home and remind me at five" }))
+
+      expect(mockUpdateTask).toHaveBeenCalledWith("cm4x0001rent", { priority: "low" })
+      expect(reported()).toEqual({ did: "updateTask", to: "Pay rent", priority: "low", success: true, now: { title: "Pay rent" } })
+      // The smaller model does not know what the app cannot do here.
+      expect(request(1).messages[0].content).toMatch(/the rest was not done/)
+      expect(request(1).messages[0].content).toMatch(/"Before that"[^.]+dealt with/)
+      expect(request(1).messages[0].content).toMatch(/Reminders[^.]+in the app/)
+    })
+
+    it("has no day in it that is none: the database keeps what it had, and says nothing", async () => {
+      mockUpdateTask.mockResolvedValue({ success: true })
+      mockFunctionCall("updateTask", { id: "rent", priority: "low", dueDate: "2026-02-30" })
+      await POST(await createRequest({ message: "low priority, and move it to 30 February" }))
+      expect(mockUpdateTask).toHaveBeenCalledWith("cm4x0001rent", { priority: "low" })
+      expect(reported()).not.toHaveProperty("dueDate")
+
+      mockChatCreate.mockReset()
+      mockCreateTask.mockResolvedValue({ success: true })
+      mockFunctionCall("createTask", { title: "Call mom", dueDate: "tomorrow" })
+      await POST(await createRequest({ message: "call mom tomorrow" }))
+      expect(mockCreateTask).toHaveBeenCalledWith({ title: "Call mom" })
+      expect(reported()).toEqual({ did: "createTask", title: "Call mom", success: true })
+    })
+
+    it("is that nothing was changed when nothing was left to change", async () => {
+      for (const [name, args] of [["updateTask", { id: "rent", tags: ["home"] }], ["updateTask", { id: "rent", description: "" }], ["updateTask", { id: "rent", description: null }], ["updateGoal", { id: "save", targetDate: "" }]] as const) {
+        mockChatCreate.mockReset()
+        mockFunctionCall(name, args)
+        const data = await (await POST(await createRequest({ message: "tag it home" }))).json()
+        expect(data.functionCall.result.error).toMatch(/^Nothing was changed/)
+        expect(reported()).toEqual({ did: name, ...(name === "updateTask" && { to: "Pay rent" }), error: data.functionCall.result.error })
+      }
+      expect(mockUpdateTask).not.toHaveBeenCalled()
+      expect(mockUpdateGoal).not.toHaveBeenCalled()
+    })
+
+    it("is so of a goal that goes by its tasks, which cannot be adjusted", async () => {
+      mockGetGoals.mockResolvedValue([{ id: "cm4x0003move", title: "Move", progressType: "tasks", taskCompleted: 3, taskTotal: 8, status: "active" }])
+      mockFunctionCall("adjustGoalProgress", { id: "move", delta: 3 })
+
+      await POST(await createRequest({ message: "add 3 to Move" }))
+
+      expect(mockAdjustGoalProgress).not.toHaveBeenCalled()
+      expect(reported()).toEqual({ did: "adjustGoalProgress", to: "Move", delta: 3, error: expect.stringMatching(/goes by its tasks/) })
+    })
+
+    it("knows the language of somebody who only says ok", async () => {
+      mockDeleteTask.mockResolvedValue({ success: true })
+      mockFunctionCall("deleteTask", { id: "milk" })
+
+      await POST(await createRequest({
+        message: "ok",
+        history: [
+          { role: "user", content: "apa saja tugasku?" }, { role: "assistant", content: "- Buy milk" },
+          { role: "user", content: "hapus yang susu" }, { role: "assistant", content: "Hapus “Buy milk”?" },
+        ],
+      }))
+
+      expect(question(1)).toMatch(/^\(Before that: hapus yang susu\)\nok\n\n<focusflow>/)
+      // Whoever says more than that, says it in their language.
+      mockFunctionCall("deleteTask", { id: "milk" })
+      await POST(await createRequest({ message: "delete the milk one, please", history: [{ role: "user", content: "apa saja tugasku?" }] }))
+      expect(mockChatCreate.mock.calls.at(-1)![0].messages.at(-1).content).toMatch(/^delete the milk one, please\n\n<focusflow>/)
+    })
+
+    it("has the name of what is gone", async () => {
+      mockDeleteTask.mockResolvedValue({ success: true, trashId: "trash-1" })
+      mockFunctionCall("deleteTask", { id: "milk" })
+
+      const data = await (await POST(await createRequest({ message: "yes" }))).json()
+
+      expect(mockDeleteTask).toHaveBeenCalledWith("cm4x0002milk")
+      expect(reported()).toEqual({ did: "deleteTask", to: "Buy milk", success: true })
+      // The web goes by these.
+      expect(data.functionCall).toEqual({ name: "deleteTask", args: { id: "cm4x0002milk" }, result: { success: true, trashId: "trash-1" } })
+    })
+  })
+
+  describe("An ID that a model sends", () => {
+    beforeEach(() => {
+      mockAuth.mockResolvedValue({ user: { id: "user-123", name: "Test User" } })
+      mockGetTasks.mockResolvedValue([{ id: "cm4x0001rent", title: "Pay rent", status: "todo", priority: "high" }])
+      mockGetHabits.mockResolvedValue([{ id: "cm4x0003read", name: "Read", frequencyType: "daily", goalType: "achieve", checkIns: [], createdAt: new Date() }])
+    })
+
+    it("stands for the whole one, for a habit too", async () => {
+      mockCheckInHabit.mockResolvedValue({ success: true })
+      mockFunctionCall("checkInHabit", { habitId: "[read]" })
+
+      await POST(await createRequest({ message: "I read" }))
+
+      expect(mockCheckInHabit).toHaveBeenCalledWith({ habitId: "cm4x0003read" })
+      expect(reported()).toEqual({ did: "checkInHabit", to: "Read", success: true })
+    })
+
+    it("that is made up is not found, and is not that of another", async () => {
+      mockDeleteTask.mockResolvedValue({ error: "Task not found" })
+      mockFunctionCall("deleteTask", { id: "rend" })
+
+      await POST(await createRequest({ message: "yes" }))
+
+      expect(mockDeleteTask).toHaveBeenCalledWith("rend")
+      expect(reported()).toEqual({ did: "deleteTask", error: "Task not found" })
+    })
+
+    it("that is no text is none", async () => {
+      mockFunctionCall("updateTask", { id: { contains: "" }, status: "completed" })
+
+      const data = await (await POST(await createRequest({ message: "yes" }))).json()
+
+      expect(mockCompleteTask).not.toHaveBeenCalled()
+      expect(data.functionCall.result).toEqual({ error: "Not found" })
+    })
+
+    it("that is missing changes nothing. A search for none would find the first one there is", async () => {
+      for (const [name, args] of [["deleteTask", {}], ["updateTask", { status: "completed" }], ["deleteGoal", { id: "" }], ["checkInHabit", { id: "read" }], ["deleteHabit", { id: null }]] as const) {
+        mockChatCreate.mockReset()
+        mockFunctionCall(name, args)
+        const data = await (await POST(await createRequest({ message: "yes" }))).json()
+        expect(data.functionCall.result).toEqual({ error: "Not found" })
+      }
+      for (const change of [mockDeleteTask, mockCompleteTask, mockUpdateTask, mockDeleteGoal, mockCheckInHabit, mockDeleteHabit])
+        expect(change).not.toHaveBeenCalled()
     })
   })
 })

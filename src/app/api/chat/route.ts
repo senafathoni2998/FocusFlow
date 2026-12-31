@@ -12,7 +12,6 @@ import {
   createGoal,
   updateGoal,
   adjustGoalProgress,
-  setGoalStatus,
   deleteGoal,
 } from "@/app/actions/goals";
 import {
@@ -44,7 +43,6 @@ const webPort: ChatPort = {
   createGoal: (data) => createGoal(data as Parameters<typeof createGoal>[0]),
   updateGoal: (id, data) => updateGoal(id, data as Parameters<typeof updateGoal>[1]),
   adjustGoalProgress: (id, delta) => adjustGoalProgress(id, delta),
-  setGoalStatus: (id, status) => setGoalStatus(id, status),
   deleteGoal: (id) => deleteGoal(id),
 
   getHabits: () => getHabits(),

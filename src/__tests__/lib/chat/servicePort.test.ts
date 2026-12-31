@@ -18,7 +18,6 @@ jest.mock("@/lib/services/goalService", () => ({
   createGoal: jest.fn(),
   updateGoal: jest.fn(),
   adjustGoalProgress: jest.fn(),
-  setGoalStatus: jest.fn(),
   deleteGoal: jest.fn(),
 }))
 jest.mock("@/lib/services/habitService", () => ({
