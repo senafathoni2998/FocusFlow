@@ -237,6 +237,7 @@ describe("moving a task", () => {
     const date = screen.getByLabelText("New date for Call home")
     expect(date).toHaveFocus()
     fireEvent.change(date, { target: { value: "0002-02-14" } }) // on the way to 2027
+    await user.click(screen.getByRole("button", { name: "Move" })) // or mistyped
     fireEvent.change(date, { target: { value: "2027-02-14" } })
     expect(actions.moveTasks).not.toHaveBeenCalled()
     await user.click(screen.getByRole("button", { name: "Move" }))

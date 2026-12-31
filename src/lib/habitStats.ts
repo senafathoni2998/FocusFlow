@@ -17,9 +17,14 @@ function utcDayKey(d: Date | string): string {
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`
 }
 
-/** Local calendar-day key for a walked day (used to look up amounts by day). */
+/**
+ * Local calendar-day key for a walked day (used to look up amounts by day).
+ *
+ * Four digits for the year, always. A task of the year 202, which is 2026 mistyped, was
+ * due on "202-12-28". No browser reads that as a date, and the page with it did not load.
+ */
 export function localDayKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  return `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
 export function isSatisfied(habit: Habit, amount: number): boolean {

@@ -121,6 +121,23 @@ describe("CreateTaskForm Component", () => {
       expect(dueDateInput).toHaveValue("2024-12-31")
     })
 
+    it("should not take a year that was mistyped", async () => {
+      const user = userEvent.setup()
+      mockCreateTask.mockResolvedValue({ success: true })
+      render(<CreateTaskForm />)
+      await user.type(screen.getByLabelText(/title \*/i), "Pay rent")
+      const due = screen.getByLabelText(/due date/i) as HTMLInputElement
+
+      fireEvent.change(due, { target: { value: "0202-12-28" } })
+      await user.click(screen.getByRole("button", { name: /create task/i }))
+      expect(due.validity.valid).toBe(false)
+      expect(mockCreateTask).not.toHaveBeenCalled()
+
+      fireEvent.change(due, { target: { value: "2026-12-28" } })
+      await user.click(screen.getByRole("button", { name: /create task/i }))
+      expect(mockCreateTask).toHaveBeenCalledWith(expect.objectContaining({ dueDate: "2026-12-28" }))
+    })
+
     it("should have title field as required", () => {
       render(<CreateTaskForm />)
       const titleInput = screen.getByLabelText(/title \*/i)

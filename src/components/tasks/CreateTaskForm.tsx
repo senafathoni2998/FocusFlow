@@ -7,6 +7,7 @@ import type { GoalOption } from "@/types/goal"
 import type { Repeat } from "@/lib/recurrence"
 import RepeatFields from "./RepeatFields"
 import { answered } from "@/lib/answered"
+import { POSSIBLE } from "@/lib/dateInput"
 import { useStillHere } from "@/hooks/useStillHere"
 import FormError from "@/components/ui/FormError"
 import { useUnsaved } from "@/components/ui/Modal"
@@ -190,6 +191,7 @@ export default function CreateTaskForm({ onClose, lists = [], goals = [], defaul
           <input
             id="dueDate"
             type="date"
+            {...POSSIBLE}
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-gray-700"

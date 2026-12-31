@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const mockCreate = jest.fn().mockResolvedValue({ success: true })
@@ -26,6 +26,13 @@ describe("GoalForm", () => {
     await userEvent.type(screen.getByLabelText("Title *"), " in May")
     await userEvent.click(screen.getByRole("button", { name: "Save" }))
     expect(mockUpdate).toHaveBeenCalledWith("g1", expect.objectContaining({ title: "Marathon in May", targetValue: 42.195 }))
+  })
+
+  it("does not take a year that was mistyped", async () => {
+    render(<GoalForm goal={running} />)
+    fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "0202-12-28" } })
+    await userEvent.click(screen.getByRole("button", { name: "Save" }))
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 
   it("takes how far one is, and sends it only when it was changed", async () => {

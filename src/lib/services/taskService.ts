@@ -172,8 +172,7 @@ type RawTask = {
 function toYmdLocal(d: unknown): string | null {
   if (!d) return null
   const dt = new Date(d as string | Date)
-  if (isNaN(dt.getTime())) return null
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`
+  return isNaN(dt.getTime()) ? null : localDayKey(dt)
 }
 
 /** The days of a rule are days, too: a phone in New York would put them on the one before. */

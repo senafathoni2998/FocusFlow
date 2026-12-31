@@ -10,6 +10,7 @@ jest.mock("next/server", () => ({
 import {
   createTask,
   completeTask,
+  getTaskById,
   moveTasks,
   reorderTask,
   doneToday,
@@ -360,6 +361,11 @@ describe("putOff", () => {
     ["bringing one forward that was never put off", move(day(29), day(28), { postponed: 0 }), {}],
     ["the same day", move(day(28), day(28)), {}],
   ])("%s", (_, written, wanted) => expect(written).toEqual(wanted))
+})
+
+it("gives the phone a day that it can read, also in a year that was mistyped", async () => {
+  prisma.task.findFirst.mockResolvedValue({ id: "t1", dueDate: new Date(202, 11, 28), startDate: new Date(2026, 0, 5) })
+  expect(await getTaskById("u1", "t1")).toMatchObject({ dueDate: "0202-12-28", startDate: "2026-01-05" })
 })
 
 describe("planning", () => {
