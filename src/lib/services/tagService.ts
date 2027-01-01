@@ -6,7 +6,7 @@ import { recordTombstone } from "@/lib/tombstones"
 
 /**
  * Tag reads + delete for the mobile API — mirrors `src/app/actions/tags.ts`. Tags
- * are created implicitly when typed onto a task (connectOrCreate in taskService),
+ * are created implicitly when typed onto a task (makeTags in taskService),
  * so there is no standalone create; `updateTag` (rename/recolor) is a mobile-only
  * convenience.
  */

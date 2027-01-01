@@ -565,6 +565,40 @@ describe("more than a task can have", () => {
   })
 })
 
+// Two devices that do this at once are tried against a real database, in e2e/phone-api.spec.ts.
+describe("new tags", () => {
+  const given = { tags: ["work", "garden", " work "] }
+  const made = ["work", "garden"].map((name) => [{ data: { name, userId: "u1" }, skipDuplicates: true }])
+  beforeEach(() => prisma.task.findFirst.mockResolvedValue({ id: "t1", reminders: [] }))
+
+  it.each([
+    ["new", "create", () => createTask("u1", { title: "T", ...given })],
+    ["changed", "update", () => updateTask("u1", "t1", given)],
+  ])("are made one by one, before a %s task is saved", async (_, write, save) => {
+    prisma.task[write].mockResolvedValue({ id: "t1", tags: [] })
+    await save()
+    expect(prisma.tag.createMany.mock.calls).toEqual(made)
+    const [last, saved] = [prisma.tag.createMany, prisma.task[write]].map((fn) => fn.mock.invocationCallOrder.at(-1))
+    expect(last).toBeLessThan(saved)
+  })
+
+  it("are not made for a task that is refused", async () => {
+    const reminders = Array.from({ length: 21 }, (_, i) => new Date(Date.UTC(2026, 6, 1 + i)).toISOString())
+    await expect(createTask("u1", { title: "T", ...given, reminders })).rejects.toMatchObject({ status: 400 })
+    await expect(updateTask("u1", "t1", { ...given, reminders })).rejects.toMatchObject({ status: 400 })
+    expect(prisma.tag.createMany).not.toHaveBeenCalled()
+  })
+
+  it("are not looked for when a task has none", async () => {
+    prisma.task.create.mockResolvedValue({ id: "t1", tags: [] })
+    prisma.task.update.mockResolvedValue({ id: "t1", tags: [] })
+    await createTask("u1", { title: "T" })
+    await updateTask("u1", "t1", { title: "T" })
+    await updateTask("u1", "t1", { tags: [] })
+    expect(prisma.tag.createMany).not.toHaveBeenCalled()
+  })
+})
+
 describe("taskService.updateTask", () => {
   it("stamps completedAt on a status→completed edit and preserves an existing one", async () => {
     // updateTask reads the existing task once, then returns the update() result.
