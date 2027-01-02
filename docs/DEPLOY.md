@@ -218,6 +218,19 @@ Postgres is not published to the host, so this â€” `exec` inside the container â
 is the way in. Every user can also export their own account as JSON from
 Settings. To put a backup back, see [DEPLOYMENT.md](../DEPLOYMENT.md#data-restore).
 
+## A forgotten password
+
+No email is sent from here, so whoever runs the server gives out a new one:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm migrate npm run -s password -- you@example.com
+```
+
+It shows the new password once. Every device is signed out, and the calendar link is gone, as
+after a change in Settings, which is where to choose one of your own. With an address that no
+account has it lists those that there are. After ten wrong tries the account stays shut for up
+to a quarter of an hour, also for the new password; starting `app` again ends that.
+
 ## When it fails
 
 | Symptom | Cause |

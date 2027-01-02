@@ -131,6 +131,15 @@ export default function SignInForm({ canSignUp }: { canSignUp: boolean }) {
             </button>
           </form>
 
+          <details className="mt-6 text-center text-sm text-gray-600">
+            <summary className="cursor-pointer text-primary-600 hover:text-primary-700 font-medium">
+              {t("Forgot your password?")}
+            </summary>
+            <p className="mt-2">
+              {t("Whoever runs this server can give you a new one. It takes one command, which is in docs/DEPLOY.md.")}
+            </p>
+          </details>
+
           {canSignUp && (
             <p className="mt-6 text-center text-sm text-gray-600">
               {t("Don't have an account?")}{" "}

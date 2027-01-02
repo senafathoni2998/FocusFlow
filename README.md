@@ -225,6 +225,7 @@ Notes worth knowing before you enable it:
 ### 1. Sign Up & Sign In
 - Visit the home page, click "Sign Up", and create an account with email + password
 - Sign in, and you start on the **Today** page
+- A forgotten password: `npm run password -- you@example.com` gives the account a new one. On a server, see [docs/DEPLOY.md](docs/DEPLOY.md#a-forgotten-password)
 
 ### 2. Manage Tasks
 - **Today** has what is due now. What you type there without a date is for today
