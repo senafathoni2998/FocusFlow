@@ -237,6 +237,38 @@ describe("laterOccurrences", () => {
     })
   })
 
+  it("gives only what is from a certain day on when it is told to, and is the same then", () => {
+    let seed = 1
+    const upTo = (n: number) => (seed = (seed * 48271) % 2147483647) % n
+    const some = <T,>(...of: T[]) => of[upTo(of.length)]
+    for (let i = 0; i < 3000; i++) {
+      const anchorDate = new Date(2020, upTo(84), 1 + upTo(31))
+      const rule = {
+        freq: some("daily", "weekly", "weekly", "monthly", "yearly"), interval: 1 + upTo(4), anchorDate,
+        byWeekday: [0, 1, 2, 3, 4, 5, 6].filter(() => upTo(3) === 0), anchorMode: some("due", "due", "completion"),
+        completedCount: upTo(6), count: some(null, null, 1 + upTo(200)), until: some(null, null, new Date(2026, upTo(24), 15)),
+      }
+      if (rule.freq !== "weekly") rule.byWeekday = []
+      // Where it stands: on its day, or put off, or done sooner.
+      const from = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() + upTo(3) * upTo(20) - upTo(3))
+      const today = new Date(2026, 11, 28)
+      const since = some(today, new Date(2026, 11, 29), new Date(2026, 5, 1))
+      const until = new Date(2027, 0, 25)
+      const all = laterOccurrences(rule, from, until, today)
+      if (all.length === MOST_TIMES) continue // it never got there
+      expect([i, rule, from, laterOccurrences(rule, from, until, today, since)]).toEqual([i, rule, from, all.filter((d) => d >= since)])
+    }
+  })
+
+  it("gets there from the year 1900 as well, and at once", () => {
+    const due = new Date(1900, 0, 1)
+    const today = new Date(2026, 11, 28)
+    const rule = { freq: "weekly", byWeekday: [0, 1, 2, 3, 4, 5, 6], anchorDate: due }
+    const from = performance.now()
+    for (let i = 0; i < 300; i++) expect(laterOccurrences(rule, due, new Date(2027, 0, 25), today, today)).toHaveLength(29)
+    expect(performance.now() - from).toBeLessThan(600) // 2 seconds if it goes day by day, for a third of it
+  })
+
   it("goes on with the series after one that was put off", () => {
     expect(days({ anchorDate: mon }, new Date(2026, 11, 30), end)).toEqual(["1/4", "1/11", "1/18", "1/25"])
   })

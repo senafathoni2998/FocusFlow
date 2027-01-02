@@ -290,12 +290,13 @@ export const PLANNING_DAYS = 28
 /** Whatever is still to be done, and when it comes round again. */
 export async function tasksToPlan(userId: string, clock: UserClock) {
   const tasks = await taskRows(userId, { parentTaskId: null, status: { in: ["todo", "in-progress"] } })
-  const until = addDays(startOfDay(clock.now), PLANNING_DAYS)
+  const today = startOfDay(clock.now)
+  const until = addDays(today, PLANNING_DAYS)
   return tasks.map((task) => ({
     ...task,
     later:
       task.recurrence && task.dueDate
-        ? laterOccurrences(task.recurrence, task.dueDate, until, dayDone(clock.now)).map(localDayKey)
+        ? laterOccurrences(task.recurrence, task.dueDate, until, dayDone(clock.now), today).map(localDayKey)
         : undefined,
   }))
 }

@@ -182,19 +182,41 @@ export const dayDone = (now: Date) => startOfDay(subHours(now, 4))
 /**
  * The dates after `from` on which it will be due, up to `until`: the first MOST_TIMES.
  * One that is late at `today` goes on as if it were done then, as completeTask has it.
+ * With `since`, only those from that day on, and it does not go through all before them.
  */
-export function laterOccurrences(rule: RecurrenceLike, from: Date, until: Date, today?: Date): Date[] {
+export function laterOccurrences(rule: RecurrenceLike, from: Date, until: Date, today?: Date, since = from): Date[] {
   const dates: Date[] = []
   const done = rule.anchorMode === "completion" && today && today > from ? today : from
-  let at: Occurrence | null = { date: done, number: rule.completedCount ?? 0 }
-  while (
-    dates.length < MOST_TIMES &&
+  let at: Occurrence | null = passedOver(rule, { date: done, number: rule.completedCount ?? 0 }, since)
+  for (
+    let times = 0;
+    times < MOST_TIMES &&
     (at = computeNextOccurrence({ ...rule, completedCount: at.number }, at.date, today)) &&
-    at.date <= until
+    at.date <= until;
+    times++
   ) {
-    dates.push(at.date)
+    if (at.date >= since) dates.push(at.date)
   }
   return dates
+}
+
+/**
+ * Where a series is after all the rounds that are over for certain before `since`, less one.
+ * On every day of the week since 1900 that took a thousand steps for each task, and did not
+ * get there.
+ */
+function passedOver(rule: RecurrenceLike, { date, number }: Occurrence, since: Date): Occurrence {
+  const round = (rule.interval && rule.interval > 0 ? rule.interval : 1) * LONGEST[rule.freq]
+  const over = (from: Date) => Math.max(0, Math.floor(differenceInCalendarDays(since, from) / round) - 1)
+  if (rule.freq === "weekly" && rule.byWeekday?.length) {
+    // Whole weeks leave the day of the week, and which weeks count, as they were.
+    const rounds = over(date)
+    return { date: addDays(date, rounds * round), number: number + rounds * rule.byWeekday.length }
+  }
+  // A daily one goes on after today by itself, and the days that were missed do not count.
+  if (rule.freq === "daily" || rule.anchorMode === "completion" || rule.anchorDate == null) return { date, number }
+  // The others go by their number, from the first one on.
+  return { date, number: Math.max(number, over(new Date(rule.anchorDate))) }
 }
 
 /**
