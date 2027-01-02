@@ -93,11 +93,15 @@ export function useAutosave<T extends object>(
     window.addEventListener("beforeunload", onLeave)
     return () => {
       window.removeEventListener("online", onOnline)
-      window.removeEventListener("beforeunload", onLeave)
       // Another task was opened, or another page.
       gone.current = true
       now.current = atEnd.current
-      if (!underWay.current) void flush() // it goes on by itself with what is left
+      const sent = async () => {
+        if (!underWay.current) await flush()
+        while (underWay.current) await underWay.current // it goes on by itself with what is left
+      }
+      // Until then closing the tab would still lose it.
+      void sent().finally(() => window.removeEventListener("beforeunload", onLeave))
     }
   }, [changed, flush])
 

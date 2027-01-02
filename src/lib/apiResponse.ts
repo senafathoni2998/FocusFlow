@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
+import { readAtMost } from "@/lib/readAtMost"
 
 /**
  * Shared helpers for the mobile REST API under `/api/v1/*`.
@@ -81,11 +82,23 @@ export function handleRoute(
   }
 }
 
-/** Parse a request JSON body, mapping malformed/empty bodies to a 400. */
-export async function readJson(req: Request): Promise<unknown> {
+/** What Next.js lets a page send as well. */
+const MOST = 1024 * 1024
+/** Where no account is needed. Nothing there takes more than an email, a password and a name. */
+export const WITHOUT_ACCOUNT = 16 * 1024
+
+/** Parse a request JSON body: 400 when it is malformed or empty, 413 when it is too large. */
+export async function readJson(req: Request, max = MOST): Promise<unknown> {
+  const sent = typeof req.body?.getReader === "function" ? await readAtMost(req, max) : undefined
+  if (sent === null) throw new ApiError(413, "That is too much at once.")
   try {
-    return await req.json()
+    return sent === undefined ? await req.json() : JSON.parse(sent)
   } catch {
     throw badRequest("Malformed JSON body")
   }
+}
+
+/** What `readJson` did not take, for a route that is not in `handleRoute`. */
+export function refuse(error: unknown): NextResponse {
+  return error instanceof ApiError ? fail(error.message, error.status) : fail("Malformed JSON body")
 }

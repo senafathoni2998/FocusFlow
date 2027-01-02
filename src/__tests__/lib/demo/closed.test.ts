@@ -40,7 +40,7 @@ afterEach(() => {
   process.env = { ...before }
 })
 
-const subscription = { endpoint: "https://127.0.0.1:5432/", keys: { p256dh: "x", auth: "y" } }
+const subscription = { endpoint: "https://fcm.googleapis.com/fcm/send/x", keys: { p256dh: "x", auth: "y" } }
 const sent = () => importFile({ headers: new Headers(), body: new Blob(["{}"]).stream() } as unknown as Request)
 
 describe("in a demo", () => {
