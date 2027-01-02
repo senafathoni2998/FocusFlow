@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Turns off /_next/image, which is there for everybody otherwise. No page here uses it, and it
+  // hands what it is given to a library for pictures that has let strangers in more than once.
+  images: { unoptimized: true },
   headers: async () => [
     {
       source: "/:path*",

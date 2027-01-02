@@ -29,6 +29,10 @@ test("an address that is none leads back", async ({ page }) => {
   await expect(page).toHaveURL(/today$/)
 })
 
+test("the image service of Next.js, which no page here uses, does not answer", async ({ request }) => {
+  expect((await request.get("/_next/image?url=%2Fsw.js&w=64&q=75")).status()).toBe(404)
+})
+
 test("a deleted task can be brought back when the note is long gone", async ({ page }) => {
   await seed([{ title: "ALPHA", order: 1 }, { title: "STEP", order: 2, stepOf: "ALPHA" }])
   await signIn(page)
