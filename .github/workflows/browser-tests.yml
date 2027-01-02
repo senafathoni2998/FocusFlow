@@ -44,7 +44,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20.20.0 # as in the Dockerfile
+          node-version: 24 # as in the Dockerfile
           cache: 'npm'
 
       - name: Install dependencies
