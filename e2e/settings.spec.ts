@@ -11,10 +11,14 @@ test.afterAll(async () => {
   await closeDb()
 })
 
+/** To another page at once, and no further until the change that was sent is answered. */
 const leave = async (page: Page) => {
-  const sent = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/habits"))
+  const saved = page.waitForResponse((answer) => {
+    const sent = answer.request().postData()
+    return !!sent && sent !== "[]" // that only asks, as a page does for reminders when it opens
+  })
   await page.getByRole("link", { name: "Habits" }).click()
-  await sent
+  await saved
 }
 
 test("what was changed right before leaving is kept", async ({ page }) => {
