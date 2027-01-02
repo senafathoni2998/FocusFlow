@@ -22,6 +22,7 @@ import {
 } from "@/app/actions/habits";
 import { getDueReminders } from "@/app/actions/reminders";
 import { getUserAIProviderPref } from "@/lib/aiPreference";
+import { ApiError, readJson } from "@/lib/apiResponse";
 import { runChat } from "@/lib/chat/core";
 import type { ChatPort } from "@/lib/chat/port";
 
@@ -62,8 +63,11 @@ export async function POST(req: NextRequest) {
 
   let body: { message?: unknown; history?: unknown };
   try {
-    body = await req.json();
-  } catch {
+    body = (await readJson(req)) as typeof body;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 413) {
+      return NextResponse.json({ error: error.message, message: error.message }, { status: 413 });
+    }
     // A body the server cannot parse is the CALLER's mistake, so it gets a 4xx.
     // This used to answer 500 — an accident of the request being parsed inside
     // the handler's outer try — which told a client with a broken payload that

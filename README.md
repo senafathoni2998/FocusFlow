@@ -64,7 +64,7 @@ A modern, single-user productivity app that blends **TickTick-class task managem
 
 ### Prerequisites
 
-- Node.js 18.18+ (Node 20+ recommended) and npm
+- Node.js 22.12+ (Node 24 recommended) and npm
 - PostgreSQL database
 - An API key for at least one AI provider (optional, for AI insights & assistant) — Groq is the default: [https://console.groq.com/](https://console.groq.com/)
 

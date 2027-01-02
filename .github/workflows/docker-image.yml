@@ -1,0 +1,90 @@
+name: Docker Image
+
+# What a release publishes, built and used before there is one. The other tests run the code,
+# and not the image.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  works:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: focusflow
+          POSTGRES_PASSWORD: focusflow
+          POSTGRES_DB: focusflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U focusflow"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://focusflow:focusflow@localhost:5432/focusflow
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the image for the migrations
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          target: builder
+          load: true
+          tags: focusflow-migrate:here
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build the image of the app
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          tags: focusflow:here
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Migrate the database
+        run: docker run --rm --network host -e NODE_ENV=production -e DATABASE_URL focusflow-migrate:here npx prisma migrate deploy
+
+      - name: Start the app, and wait for its own health check
+        run: |
+          docker run -d --name app --network host --health-interval 2s -e DATABASE_URL \
+            -e NEXTAUTH_URL=http://localhost:3000 -e NEXTAUTH_SECRET=only-for-this-check \
+            -e AUTH_TRUST_HOST=true -e ALLOW_SIGNUP=true focusflow:here
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' app)" = healthy ] && exit 0
+            sleep 1
+          done
+          exit 1
+
+      - name: Sign up, write a task, and read it again
+        run: |
+          set -o pipefail
+          api=http://localhost:3000/api/v1
+          token=$(curl -fsS $api/auth/register -H 'Content-Type: application/json' \
+            -d '{"name":"Here","email":"here@example.com","password":"only-for-this-check"}' | jq -er .accessToken)
+          curl -fsS $api/tasks -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"title":"Written in the image"}' | jq -er .task.id
+          curl -fsS $api/tasks -H "Authorization: Bearer $token" | jq -e '.tasks[].title == "Written in the image"'
+          curl -fsS http://localhost:3000/auth/signin | grep -o '<title>[^<]*'
+
+      - name: What the app said
+        if: always()
+        run: docker logs app

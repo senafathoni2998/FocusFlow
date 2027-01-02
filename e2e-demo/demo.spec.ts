@@ -3,9 +3,11 @@ import { type APIRequestContext, type Page } from "@playwright/test"
 import { expect, test as base, whole } from "../e2e/support/test"
 import { closeDb, query, rows } from "./db"
 
-// Everybody comes from somewhere else, or the eleventh is turned away.
+// Everybody is somebody else, or the eleventh is turned away. To the server they all come from
+// Cloudflare, and it only believes that one on who they are.
+const visitor = () => ({ "x-forwarded-for": "172.70.1.1", "cf-connecting-ip": randomUUID() })
 const test = base.extend({
-  extraHTTPHeaders: async ({}, use) => use({ "cf-connecting-ip": randomUUID() }),
+  extraHTTPHeaders: async ({}, use) => use(visitor()),
 })
 
 test.beforeEach(() => query(`DELETE FROM "User"`))
@@ -108,7 +110,7 @@ test("what a page has no part in arrives, though Next.js sends it on without its
 })
 
 test("two visitors do not meet", async ({ page, browser }) => {
-  const other = whole(await (await browser.newContext({ extraHTTPHeaders: { "cf-connecting-ip": randomUUID() } })).newPage())
+  const other = whole(await (await browser.newContext({ extraHTTPHeaders: visitor() })).newPage())
   await Promise.all([start(page), start(other)])
   const [one, two] = await Promise.all([mine(page), mine(other)])
   const ids = (of: { tasks: { id: string }[] }) => of.tasks.map((task) => task.id)
@@ -213,15 +215,17 @@ test("no door is open that is not meant to be", async ({ page, playwright, baseU
   await stranger.dispose()
 })
 
-test("whoever goes around the button is counted too", async ({ playwright, baseURL }) => {
-  const from = { "cf-connecting-ip": randomUUID() }
-  const started: boolean[] = []
-  for (let i = 0; i < 12; i++) {
-    const request = await playwright.request.newContext({ baseURL })
-    started.push(!!(await startBare(request, from)))
-    await request.dispose()
+test("whoever goes around the button is counted too, also under a new name each time", async ({ playwright, baseURL }) => {
+  const one = visitor()
+  for (const from of [() => one, () => ({ ...visitor(), "x-forwarded-for": "198.51.100.4" })]) {
+    const started: boolean[] = []
+    for (let i = 0; i < 12; i++) {
+      const request = await playwright.request.newContext({ baseURL })
+      started.push(!!(await startBare(request, from())))
+      await request.dispose()
+    }
+    expect(started).toEqual([...Array(10).fill(true), false, false])
   }
-  expect(started).toEqual([...Array(10).fill(true), false, false])
 })
 
 test("no address is a way around that: what a page sends is run under any of them", async ({ page }) => {
@@ -252,7 +256,7 @@ test("no address is a way around that: what a page sends is run under any of the
 
 test("what one demo may change has an end, and so has its size", async ({ playwright, baseURL }) => {
   const request = await playwright.request.newContext({ baseURL })
-  expect((await startBare(request, { "cf-connecting-ip": randomUUID() }))?.email).toMatch(/@demo\.invalid$/)
+  expect((await startBare(request, visitor()))?.email).toMatch(/@demo\.invalid$/)
   const send = async (bytes: number) =>
     (await request.post("/today", { data: "x".repeat(bytes), headers: { "content-type": "text/plain", "next-action": "0".repeat(42) } })).status()
   expect(await send(11_000)).toBe(413)

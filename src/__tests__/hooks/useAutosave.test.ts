@@ -109,16 +109,40 @@ it("tries again when the connection is back", async () => {
   expect(form.now().state).toBe("saved")
 })
 
+/** Whether the browser asks before it closes the tab. */
+const leave = () => {
+  const e = new Event("beforeunload", { cancelable: true })
+  window.dispatchEvent(e)
+  return e.defaultPrevented
+}
+
 it("asks before the tab is closed with something unsaved", async () => {
   const form = open()
-  const leave = () => {
-    const e = new Event("beforeunload", { cancelable: true })
-    window.dispatchEvent(e)
-    return e.defaultPrevented
-  }
   expect(leave()).toBe(false)
   form.set({ title: "Call Ann" })
   expect(leave()).toBe(true)
   await wait(1000)
   expect(leave()).toBe(false)
+})
+
+it("asks as well when the page with the form was left already, until all of it has an answer", async () => {
+  const answers: ((a: Answer) => void)[] = []
+  save.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const first = open()
+  first.set({ title: "Call Ann" })
+  first.unmount()
+  expect(leave()).toBe(true)
+  await act(async () => answers[0]({}))
+  expect(leave()).toBe(false)
+
+  const second = open()
+  second.set({ title: "A" })
+  await wait(1000)
+  second.set({ title: "AB" })
+  second.unmount()
+  await act(async () => answers[1]({}))
+  expect(save).toHaveBeenLastCalledWith({ title: "AB" })
+  expect(leave()).toBe(true)
+  await act(async () => answers[2]({ error: "Task not found" }))
+  expect(leave()).toBe(false) // it has said so, and there is nothing left that could be done
 })

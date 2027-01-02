@@ -192,10 +192,10 @@ then start it all as in step 3. No AI key and no `VAPID_*` is missing there: a d
 neither.
 
 It starts 120 in an hour and keeps the last 60 or so, for three hours each. One may make
-1,000 changes of 10 KB. That protects the box, not the demo: whoever wants to can fill it
-for a while, and the ten an hour for one address stop nobody who makes up addresses. The
-log of the service says when it refused one. When there is an account in its database that
-is none of a demo, it is no demo at all, and the log says that too.
+1,000 changes of 10 KB. That protects the box, not the demo: one address gets ten an hour,
+and whoever has a few of them can fill it for a while. The log of the service says when it
+refused one. When there is an account in its database that is none of a demo, it is no demo at
+all, and the log says that too.
 
 ## Updating
 

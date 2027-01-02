@@ -1,5 +1,6 @@
 import webpush from "web-push"
 import { isDemo } from "@/lib/demo"
+import { pushAddress } from "@/lib/pushAddress"
 
 /**
  * Web Push configuration and the one function that talks to a push service.
@@ -27,8 +28,7 @@ export interface PushConfig {
  * a valid install, and the reminder path must behave exactly as it did before
  * push existed.
  *
- * It is off in a demo, whatever the keys: the server calls the address that a browser gives
- * it, and a stranger could give it any, such as one behind the firewall.
+ * It is off in a demo, whatever the keys: that is over after three hours, and all in it is gone.
  */
 export function pushConfig(): PushConfig | null {
   if (isDemo()) return null
@@ -83,13 +83,16 @@ export async function sendPush(
 ): Promise<SendOutcome> {
   const config = pushConfig()
   if (!config) return { status: "failed", message: "Push is not configured" }
+  // Looked at when it is saved as well. There may be some from before that.
+  const endpoint = pushAddress(sub.endpoint)
+  if (!endpoint) return { status: "failed", message: "Not the address of a push service" }
 
   webpush.setVapidDetails(config.subject, config.publicKey, config.privateKey)
 
   try {
     await webpush.sendNotification(
       {
-        endpoint: sub.endpoint,
+        endpoint,
         keys: { p256dh: sub.p256dh, auth: sub.auth },
       },
       JSON.stringify(payload),

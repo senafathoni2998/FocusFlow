@@ -292,8 +292,8 @@ describe("Signup API Route", () => {
       const response = await POST(request)
       const data = await response.json()
 
-      expect(response.status).toBe(500)
-      expect(data.error).toBe("Internal server error")
+      expect(response.status).toBe(400)
+      expect(data.error).toBe("Malformed JSON body")
     })
   })
 
