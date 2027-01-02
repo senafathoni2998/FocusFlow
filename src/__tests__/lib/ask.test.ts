@@ -102,6 +102,13 @@ describe("what is asked", () => {
     expect(await askedOf("groq")).toEqual({ model: "qwen/qwen3.8-27b", messages, max_completion_tokens: 900 })
   })
 
+  it("waits only so long for what can be done without, and does not try again", async () => {
+    await askedOf("groq", { patience: 20_000 })
+    expect(mockCreate.mock.calls[0][1]).toEqual({ signal: expect.any(AbortSignal), maxRetries: 0 })
+    await askedOf("groq")
+    expect(mockCreate.mock.calls[1][1]).toBeUndefined()
+  })
+
   it("asks the smaller model for the insights", async () => {
     await ask(getAIClient("groq")!, { messages, most: 900, insights: true })
     expect(mockCreate.mock.calls[0][0].model).toBe("openai/gpt-oss-20b")
@@ -149,6 +156,21 @@ describe("when it goes wrong", () => {
     expect((await saidOf({ message: "Request timed out." })).message).toBe("Groq does not answer. Try again in a little while.")
   })
 
+  it("says for how long, when that is longer than anybody waits", async () => {
+    const refused = (wait: string) => saidOf({ status: 429, code: "rate_limit_exceeded", message: "429 on requests per day (RPD)", headers: { "retry-after": wait } })
+    expect((await refused("1723.5")).message).toBe("Groq takes no more questions for the next 29 minutes.")
+    expect((await refused("61")).message).toBe("Groq takes no more questions for the next 2 minutes.")
+    for (const soon of ["7", "60", "soon"])
+      expect((await refused(soon)).message).toBe("Groq takes no more questions for now. Try again in a little while.")
+  })
+
+  it("says so when there is too much in one question", async () => {
+    const LONG = "This is too long for Groq. Make it shorter, or pick another provider in Settings."
+    // Groq, when one request is more than may be sent in a minute. It is no use to try that again.
+    expect((await saidOf({ status: 413, code: "rate_limit_exceeded", message: "413 Request too large for model `openai/gpt-oss-120b` on tokens per minute (TPM): Limit 8000, Requested 8102" })).message).toBe(LONG)
+    expect((await saidOf({ status: 400, code: "context_length_exceeded", message: "400 This model's maximum context length is" })).message).toBe(LONG)
+  })
+
   it("leaves everything else as it is, for the log", async () => {
     for (const error of [{ status: 400, message: "400 max_tokens is too large for this model" }, { status: 500, message: "500 Internal" }, { message: "x is not a function" }]) {
       const e = await saidOf(error)
@@ -160,10 +182,11 @@ describe("when it goes wrong", () => {
   it("is understood in Indonesian as well", async () => {
     const { said } = translator("id")
     expect(said(GONE)).toBe("Groq tidak lagi menyediakan model openai/gpt-oss-120b. Pilih penyedia lain di Pengaturan, atau isi GROQ_MODEL di server.")
-    for (const status of [429, 401]) {
+    for (const status of [429, 401, 413]) {
       const { message } = await saidOf({ status })
       expect(said(message)).not.toBe(message)
     }
+    expect(said((await saidOf({ status: 429, headers: { "retry-after": "1740" } })).message)).toBe("Groq tidak menerima pertanyaan lagi selama 29 menit ke depan.")
     const { message } = await saidOf({ message: "Connection error." })
     expect(said(message)).not.toBe(message)
   })

@@ -353,7 +353,7 @@ FocusFlow's assistant and insights run on any OpenAI-SDK-compatible provider. Ad
 | DeepSeek | `DEEPSEEK_API_KEY` | `deepseek-flash` | [platform.deepseek.com](https://platform.deepseek.com/) |
 | Gemini (Google) | `GEMINI_API_KEY` | `gemini-3.6-flash` | [aistudio.google.com](https://aistudio.google.com/apikey) |
 
-Override any model with the matching `*_MODEL` env var (e.g. `OPENAI_MODEL`), and the one for the dashboard insights with `*_INSIGHTS_MODEL` (Groq has a smaller one for them: `openai/gpt-oss-20b`). Provider selection, the defaults and what each model has to be told live in `src/lib/aiProviders.ts`.
+Override any model with the matching `*_MODEL` env var (e.g. `OPENAI_MODEL`), and the one that writes the dashboard insights, and says what the assistant has just done, with `*_INSIGHTS_MODEL` (at Groq a smaller one: `openai/gpt-oss-20b`). Provider selection, the defaults and what each model has to be told live in `src/lib/aiProviders.ts`.
 
 Models do not last: their makers switch them off, some after less than two years. The assistant then says which model is gone, and the insights and the weekly review go on without AI. Setting `*_MODEL` to a newer one helps at once, without a new version of the app.
 
@@ -410,7 +410,7 @@ Set the default provider and keys in `.env` (see [AI Providers](#ai-providers)).
 ### AI Insights / Assistant Not Working
 - Verify a provider key is set (e.g. `GROQ_API_KEY`) and `AI_PROVIDER` matches a configured provider
 - On the Settings page, only providers with a configured key are selectable
-- Check the key has sufficient balance/quota
+- Check the key has sufficient balance/quota. On the free plan of Groq a model takes 10 questions and 8,000 tokens a minute, and 100 questions a day. The assistant is made to fit in that, and says for how long it has to wait when it does not
 - If a specific provider errors, try overriding its `*_MODEL` (default model ids can drift over time)
 - Check the server console for errors
 

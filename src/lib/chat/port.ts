@@ -1,8 +1,8 @@
 /**
  * Everything the chat assistant needs to read or change, as one interface.
  *
- * The assistant is the most intricate surface in this codebase — a 900-line tool
- * dispatch with fifteen cases. Duplicating it for the mobile API was the obvious
+ * The assistant is the most intricate surface in this codebase: what it is told, what it
+ * may call, and what is done with that. Duplicating it for the mobile API was the obvious
  * move and the wrong one: this project has already been bitten four times by the
  * Server Actions and the service layer drifting apart (an unauthenticated IDOR, a
  * missing ownership check, a reminder cap applied to only one of the two paths, a
@@ -17,7 +17,7 @@
  * The contract is the Server Actions' shape — `{ error }` on failure rather than
  * a throw — because that is what the existing, tested dispatch already expects.
  * Adapting is therefore confined to the mobile adapter, where a thrown ApiError
- * becomes `{ error }`, instead of being spread through fifteen call sites.
+ * becomes `{ error }`, instead of being spread through every call site.
  */
 
 /** Loose on purpose: each implementation returns its own richer row type. */
@@ -52,7 +52,6 @@ export interface ChatPort {
   createGoal(data: Record<string, unknown>): Promise<Result>
   updateGoal(id: string, data: Record<string, unknown>): Promise<Result>
   adjustGoalProgress(id: string, delta: number): Promise<Result>
-  setGoalStatus(id: string, status: string): Promise<Result>
   deleteGoal(id: string): Promise<Result>
 
   // ---- Habits ----

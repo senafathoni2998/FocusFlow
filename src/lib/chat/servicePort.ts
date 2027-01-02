@@ -48,8 +48,6 @@ export function createServicePort(userId: string): ChatPort {
     updateGoal: (id, data) => attempt(() => goals.updateGoal(userId, id, data), (goal) => ({ success: true, goal })),
     adjustGoalProgress: (id, delta) =>
       attempt(() => goals.adjustGoalProgress(userId, id, delta), (goal) => ({ success: true, goal })),
-    setGoalStatus: (id, status) =>
-      attempt(() => goals.setGoalStatus(userId, id, status), (goal) => ({ success: true, goal })),
     deleteGoal: (id) => attempt(() => goals.deleteGoal(userId, id), () => ({ success: true })),
 
     getHabits: () => habits.getHabits(userId) as Promise<ChatRow[]>,

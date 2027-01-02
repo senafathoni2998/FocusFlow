@@ -270,7 +270,6 @@ describe("what an AI is told", () => {
   it.each([
     ["quick add", () => quickAdd(asked({ text: "Demo next friday" }))],
     ["editing a task", () => taskEdit(asked({ taskId: "t1", instruction: "move it to tomorrow" }))],
-    ["the assistant", () => runChat(createServicePort("u1"), { message: "What is due tomorrow?" })],
   ])("%s", async (_, ask) => {
     prisma.task.findFirst.mockResolvedValue({ id: "t1", title: "Demo", tags: [] })
     await ask()
@@ -278,31 +277,27 @@ describe("what an AI is told", () => {
     expect(told()).toContain("Monday, December 28, 2026 (ISO: 2026-12-28)")
   })
 
-  it("the assistant, of habits and reminders", async () => {
-    prisma.habit.findMany.mockResolvedValue([daily({ checkIns: ticked(28) })])
-    prisma.reminder.findMany.mockResolvedValue([{ id: "r1", triggerAt: at(28, 2), task: { title: "Demo" } }])
-    await runChat(createServicePort("u1"), { message: "Did I read today?" })
-
-    expect(told()).toMatch(/streak: 1 days, today: done/)
-    expect(told()).toContain("Dec 28, 2026, 09:00 AM")
-  })
-
   it.each([
     ["the app", () => runChat(createServicePort("u1"), { message: "How am I doing?" })],
     ["the web", () => chatOnWeb(asked({ message: "How am I doing?" }))],
-  ])("the assistant on %s, when it looks something up", async (_, ask) => {
+  ])("the assistant on %s", async (_, ask) => {
+    const task = (id: string, over: object) => ({ id, title: id, status: "todo", priority: "none", dueDate: null, completedAt: null, tags: [], ...over })
+    prisma.task.findMany.mockResolvedValue([
+      task("rent", { dueDate: at(27) }),
+      task("call", { dueDate: at(28) }),
+      task("milk", { status: "completed", completedAt: at(27, 17, 5) }),
+      task("mail", { status: "completed", completedAt: at(27, 16, 55) }),
+    ])
     prisma.habit.findMany.mockResolvedValue([daily({ createdAt: at(27, 17, 10), checkIns: ticked(28) })])
     prisma.reminder.findMany.mockResolvedValue([{ id: "r1", triggerAt: at(28, 2), task: { title: "Demo" } }])
-    const lookedUp = async (name: string) => {
-      mockAsk.mockClear()
-      const message = { tool_calls: [{ id: "c1", type: "function", function: { name, arguments: "{}" } }] }
-      mockAsk.mockResolvedValueOnce({ choices: [{ message }] })
-      await ask()
-      return JSON.parse(mockAsk.mock.calls[1][0].messages.at(-1).content)
-    }
+    await ask()
 
-    expect((await lookedUp("listHabits")).habits).toMatchObject([{ todayDone: true, monthlyRate: 100 }])
-    expect((await lookedUp("listDueReminders")).reminders).toMatchObject([{ triggerAt: "Dec 28, 2026, 09:00 AM" }])
+    expect(told()).toContain("Monday, December 28, 2026 (2026-12-28)")
+    expect(told()).toContain("rent | overdue since Sun 2026-12-27")
+    expect(told()).toContain("call | today")
+    expect(told()).toMatch(/FINISHED TODAY \(1\):\\n\[milk\]/)
+    expect(told()).toContain("Read | done today | streak 1 day | 100% this month")
+    expect(told()).toContain("Demo | Mon 2026-12-28 09:00")
   })
 
   it("the coach", async () => {

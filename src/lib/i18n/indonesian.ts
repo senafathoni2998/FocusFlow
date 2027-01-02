@@ -658,6 +658,13 @@ export const INDONESIAN: Record<string, string> = {
   "Sorry, something went wrong. Please try again.": "Maaf, terjadi kesalahan. Coba lagi.",
   "Sorry, something went wrong.": "Maaf, terjadi kesalahan.",
   "I'm not sure how to help with that request.": "Saya belum tahu cara membantu permintaan itu.",
+  "This took too long, and nothing was changed. Try again in a little while.":
+    "Ini terlalu lama, dan tidak ada yang diubah. Coba lagi sebentar lagi.",
+  "Nothing was changed: this cannot be done here.": "Tidak ada yang diubah: ini tidak bisa dilakukan di sini.",
+  "This goal goes by its tasks. It moves when they are finished.":
+    "Tujuan ini mengikuti tugas-tugasnya. Kemajuannya bertambah saat tugasnya selesai.",
+  "I had trouble understanding that request. Could you rephrase it?":
+    "Permintaan itu kurang saya pahami. Bisa ditulis dengan cara lain?",
   "Done!": "Selesai!",
   "Done — the change was applied. (I couldn't write a summary just now, so no need to ask again.)":
     "Selesai — perubahan sudah diterapkan. (Ringkasannya belum bisa dibuat, jadi tidak perlu meminta lagi.)",
@@ -888,6 +895,10 @@ export const INDONESIAN: Record<string, string> = {
     "{provider} tidak lagi menyediakan model {model}. Pilih penyedia lain di Pengaturan, atau isi {name} di server.",
   "{provider} takes no more questions for now. Try again in a little while.":
     "{provider} sedang tidak menerima pertanyaan lagi. Coba lagi sebentar lagi.",
+  "{provider} takes no more questions for the next {n} minutes.":
+    "{provider} tidak menerima pertanyaan lagi selama {n} menit ke depan.",
+  "This is too long for {provider}. Make it shorter, or pick another provider in Settings.":
+    "Ini terlalu panjang untuk {provider}. Persingkat, atau pilih penyedia lain di Pengaturan.",
   "{provider} does not accept the key on the server.": "{provider} tidak menerima kunci yang ada di server.",
   "{provider} does not answer. Try again in a little while.": "{provider} tidak menjawab. Coba lagi sebentar lagi.",
   "Failed to suggest subtasks": "Gagal menyarankan langkah",

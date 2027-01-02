@@ -28,6 +28,8 @@ const SHAPES = [
   "Export failed ({status})",
   "{provider} no longer offers the model {model}. Pick another provider in Settings, or set {name} on the server.",
   "{provider} takes no more questions for now. Try again in a little while.",
+  "{provider} takes no more questions for the next {n} minutes.",
+  "This is too long for {provider}. Make it shorter, or pick another provider in Settings.",
   "{provider} does not accept the key on the server.",
   "{provider} does not answer. Try again in a little while.",
 ].map((shape) => ({

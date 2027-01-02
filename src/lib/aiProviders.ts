@@ -180,7 +180,7 @@ export function getAIClient(preferred?: string | null): ResolvedAIClient | null 
     // The SDK defaults to a 600s timeout with 2 retries, and it retries the
     // timeout itself — a stalled provider connection locked the chat widget
     // (textarea and send button disabled, no cancel) for up to an hour, and a
-    // single chat turn makes two sequential calls.
+    // single chat turn makes up to four calls, one after the other.
     timeout: 60_000,
     maxRetries: 1,
   })
@@ -216,10 +216,24 @@ const needsOf = (model: string) => NEEDS.find(([name]) => name.test(model))?.[1]
 export class AITrouble extends Error {}
 
 function troubleOf(error: unknown, provider: string, model: string, setting: string): AITrouble | null {
-  const { status, code, message = "" } = (error ?? {}) as { status?: number; code?: unknown; message?: string }
+  const { status, code, message = "", headers } = (error ?? {}) as {
+    status?: number; code?: unknown; message?: string; headers?: Record<string, string | null | undefined>
+  }
   if (status === 404 || code === "model_decommissioned" || (status === 400 && /model not exist/i.test(message)))
     return new AITrouble(`${provider} no longer offers the model ${model}. Pick another provider in Settings, or set ${setting} on the server.`)
-  if (status === 429) return new AITrouble(`${provider} takes no more questions for now. Try again in a little while.`)
+  if (status === 429) {
+    // The SDK has waited and tried again if it is less than a minute. It is more when the
+    // questions of a whole day are used up.
+    const minutes = Math.ceil(Number(headers?.["retry-after"]) / 60)
+    return new AITrouble(
+      minutes > 1
+        ? `${provider} takes no more questions for the next ${minutes} minutes.`
+        : `${provider} takes no more questions for now. Try again in a little while.`,
+    )
+  }
+  // More than the model can read, or at Groq more than it takes in a minute.
+  if (status === 413 || code === "context_length_exceeded")
+    return new AITrouble(`This is too long for ${provider}. Make it shorter, or pick another provider in Settings.`)
   if (status === 401) return new AITrouble(`${provider} does not accept the key on the server.`)
   // The words of the SDK. It has tried twice by then.
   if (/^(Connection error|Request timed out)/.test(message))
@@ -235,8 +249,10 @@ interface Question {
   must?: string
   /** The most that it may write, in tokens, thoughts included. */
   most: number
-  /** For the insights, which have a smaller model. */
+  /** By the smaller model. It has a limit of its own at Groq, and does for the insights and a sentence or two. */
   insights?: boolean
+  /** How long to wait, in milliseconds, for what can be done without. It is not tried again. */
+  patience?: number
 }
 
 /**
@@ -244,9 +260,14 @@ interface Question {
  * here and nowhere else. No `temperature`: Claude, and whatever thinks at OpenAI, answers
  * 400 to any but their own.
  */
-export async function ask(ai: ResolvedAIClient, { messages, tools, must, most, insights }: Question) {
+export async function ask(ai: ResolvedAIClient, { messages, tools, must, most, insights, patience }: Question) {
   const def = PROVIDERS[ai.providerId]
   const model = insights ? ai.insightsModel : ai.chatModel
+  // Not the `timeout` of the SDK. That is over as soon as an answer begins, and DeepSeek
+  // begins with empty lines, for as long as ten minutes.
+  const wait: [{ signal: AbortSignal; maxRetries: number }?] = patience
+    ? [{ signal: AbortSignal.timeout(patience), maxRetries: 0 }]
+    : []
   try {
     const answer = await ai.client.chat.completions.create({
       model,
@@ -254,7 +275,7 @@ export async function ask(ai: ResolvedAIClient, { messages, tools, must, most, i
       ...(tools && { tools, tool_choice: must ? { type: "function", function: { name: must } } : "auto" }),
       [def.limit]: most,
       ...needsOf(model),
-    } as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming)
+    } as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, ...wait)
     return answer.choices[0]?.message
   } catch (error) {
     throw troubleOf(error, def.label.split(" (")[0], model, insights ? def.insightsModelEnv : def.modelEnv) ?? error
