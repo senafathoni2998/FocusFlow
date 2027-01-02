@@ -125,6 +125,7 @@ npm test              # run the Jest suite once
 npm run test:watch    # watch mode
 npm run test:coverage # coverage report
 npm run test:e2e      # Playwright, against a production build and a database of its own
+npm run test:e2e:demo # the same for a demo, which takes another server and database
 ```
 
 GitHub runs the unit tests and the browser tests for every pull request and on `main`.
@@ -141,6 +142,15 @@ so a public server does not accept strangers. Step by step — including how to
 create the one account Google Play's reviewers need — in
 [`docs/DEPLOY.md`](docs/DEPLOY.md). Backups, restores and upkeep are in
 [`DEPLOYMENT.md`](DEPLOYMENT.md).
+
+### A demo (optional)
+
+For people who want to look and not sign up: a second copy of the app with `DEMO=true`
+and a database of its own. Its first page has one button. Whoever presses it gets an
+account with a week of sample data, in English or Indonesian, and all of it is deleted
+when they leave or after three hours. A demo asks no AI model, sends no push, and takes
+in no files, whatever keys it has. [`docs/DEPLOY.md`](docs/DEPLOY.md#7-a-demo-optional)
+has the services to add.
 
 ### Background reminders (optional)
 

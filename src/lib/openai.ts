@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import { isDemo } from '@/lib/demo'
 import { computeGoalProgress } from '@/lib/goalStats'
 import { habitStatsAt } from '@/lib/habitStats'
 import { AITrouble, ask, getAIClient } from '@/lib/aiProviders'
@@ -41,7 +42,7 @@ export async function generateInsights(
   const ai = getAIClient(providerPref)
   if (!ai) {
     return {
-      error: "AI provider not configured",
+      error: isDemo() ? undefined : "AI provider not configured",
       insights: getDefaultInsights(t, clock, userSessions, userTasks, userGoals, userHabits)
     }
   }

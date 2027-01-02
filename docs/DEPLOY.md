@@ -109,6 +109,94 @@ The `push` profile adds a one-line sidecar that calls the dispatcher every
 minute — the "external scheduler" the README says nothing inside Next.js can be.
 Without the profile, the reminder path behaves exactly as before.
 
+## 7. A demo (optional)
+
+A page that lets anybody try the app without an account, as a second copy of it with a
+Postgres of its own. Not as a switch on the copy that you use: there, only the checks in
+the code would be between your tasks and a stranger.
+
+Give it a name of its own (`demo.example.com`, an A record as in step 1), and add to
+`.env.prod`:
+
+```bash
+echo "DEMO_DOMAIN=demo.example.com" >> .env.prod
+echo "DEMO_POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env.prod
+echo "DEMO_SECRET=$(openssl rand -hex 32)" >> .env.prod
+```
+
+To `docker-compose.prod.yml`, under `services:`
+
+```yaml
+  demo-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?set DEMO_POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: demo
+    volumes:
+      - demo_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # What strangers do in here must not slow down the rest of the box.
+    mem_limit: 128m
+    cpus: 0.5
+
+  demo-migrate:
+    image: ${DOCKERHUB_USERNAME}/focusflow-migrate:${IMAGE_TAG:-latest}
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://demo:${DEMO_POSTGRES_PASSWORD}@demo-postgres:5432/demo
+    depends_on:
+      demo-postgres:
+        condition: service_healthy
+    command: ["npx", "prisma", "migrate", "deploy"]
+
+  demo:
+    image: ${DOCKERHUB_USERNAME}/focusflow:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=192
+      DEMO: "true"
+      # For a version from before there were demos: it would let anybody sign up.
+      ALLOW_SIGNUP: "false"
+      DATABASE_URL: postgresql://demo:${DEMO_POSTGRES_PASSWORD}@demo-postgres:5432/demo
+      NEXTAUTH_URL: https://${DEMO_DOMAIN:?set DEMO_DOMAIN in .env.prod}
+      NEXTAUTH_SECRET: ${DEMO_SECRET:?set DEMO_SECRET in .env.prod}
+      AUTH_TRUST_HOST: "true"
+    depends_on:
+      demo-migrate:
+        condition: service_completed_successfully
+    mem_limit: 512m
+    cpus: 0.5
+```
+
+`demo_data:` under `volumes:` at the end of that file, and to the `Caddyfile`
+
+```
+demo.example.com {
+    encode gzip
+    request_body {
+        max_size 20KB
+    }
+    reverse_proxy demo:3000
+}
+```
+
+then start it all as in step 3. No AI key and no `VAPID_*` is missing there: a demo uses
+neither.
+
+It starts 120 in an hour and keeps the last 60 or so, for three hours each. One may make
+1,000 changes of 10 KB. That protects the box, not the demo: whoever wants to can fill it
+for a while, and the ten an hour for one address stop nobody who makes up addresses. The
+log of the service says when it refused one. When there is an account in its database that
+is none of a demo, it is no demo at all, and the log says that too.
+
 ## Updating
 
 ```bash

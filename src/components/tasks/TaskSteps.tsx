@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react"
 import { createTask, deleteTask, updateTask } from "@/app/actions/tasks"
 import { answered } from "@/lib/answered"
+import { useDemo } from "@/lib/demo/client"
 import { sayError } from "@/lib/note"
 import { dispatchTaskUpdate } from "@/lib/taskEvents"
 import type { Task } from "@/types/task"
@@ -28,6 +29,7 @@ export interface TypedStep {
 /** The steps of a task: tick off, delete, add, or have the AI suggest some. */
 export default function TaskSteps({ task, steps, asked, onChanged, typed: outside }: TaskStepsProps) {
   const t = useT()
+  const demo = useDemo()
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -217,6 +219,7 @@ export default function TaskSteps({ task, steps, asked, onChanged, typed: outsid
         <button
           type="button"
           onClick={suggest}
+          hidden={demo}
           disabled={suggesting || addingAll}
           aria-busy={suggesting}
           className="px-3 py-1.5 text-sm text-primary-700 rounded-lg hover:bg-primary-50 disabled:opacity-50 whitespace-nowrap"

@@ -1,4 +1,5 @@
 import OpenAI from "openai"
+import { isDemo } from "@/lib/demo"
 
 /**
  * Multi-provider AI registry. Every supported provider exposes an OpenAI-SDK
@@ -127,9 +128,12 @@ function resolveModel(envVar: string, fallback: string): string {
   return (process.env[envVar] || "").trim() || fallback
 }
 
-/** Whether a provider has an API key configured (env var set + non-empty). */
+/**
+ * Whether a provider has an API key configured (env var set + non-empty). None has in a
+ * demo: every question costs, and nothing counts how many a stranger asks.
+ */
 export function isProviderConfigured(id: AIProviderId): boolean {
-  return apiKeyFor(PROVIDERS[id]).length > 0
+  return !isDemo() && apiKeyFor(PROVIDERS[id]).length > 0
 }
 
 /**

@@ -72,6 +72,18 @@ export const INDONESIAN: Record<string, string> = {
   "There is no such page": "Halaman tidak ditemukan",
   "The address may have a mistake in it, or the page is gone.": "Mungkin alamatnya salah, atau halamannya sudah tidak ada.",
 
+  // A demo
+  "Try the demo": "Coba demo",
+  "Getting it ready…": "Menyiapkan…",
+  "The demo can't start right now. Try again in a little while.": "Demo belum bisa dimulai sekarang. Coba lagi sebentar lagi.",
+  "No account needed. You get sample data of your own to play with, and all of it is deleted after 3 hours.": "Tanpa akun. Kamu mendapat data contoh sendiri untuk dicoba, dan semuanya dihapus setelah 3 jam.",
+  "This is a demo with sample data. Everything in it is deleted at {time}.": "Ini demo dengan data contoh. Semuanya dihapus pukul {time}.",
+  "Demo. Deleted at {time}.": "Demo. Dihapus pukul {time}.",
+  "End demo": "Akhiri demo",
+  "Not available in the demo.": "Tidak tersedia di demo.",
+  "The assistant is switched off in this demo.": "Asisten dimatikan di demo ini.",
+  "In the real app it adds, moves and finishes tasks for you, and answers questions about your day.": "Di aplikasi yang sebenarnya, ia menambah, memindah, dan menyelesaikan tugas untukmu, dan menjawab pertanyaan tentang harimu.",
+
   // Days, as they are offered
   Tomorrow: "Besok",
   "Next week": "Minggu depan",
