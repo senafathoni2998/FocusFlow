@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { hash } from "bcryptjs"
 import { prisma } from "@/lib/prisma"
+import { ApiError, fail, readJson, WITHOUT_ACCOUNT } from "@/lib/apiResponse"
 import { findUserByEmail, normalizeEmail } from "@/lib/email"
 import { clientKey, rateLimit, REGISTER_LIMIT } from "@/lib/rateLimit"
 import { z } from "zod"
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const body = await request.json()
+    const body = await readJson(request, WITHOUT_ACCOUNT)
     const { email: rawEmail, password, name } = signupSchema.parse(body)
     // Canonical on write, case-insensitive on the duplicate check — email is a
     // case-insensitive identifier but User.email is a case-sensitive column.
@@ -68,6 +69,8 @@ export async function POST(request: Request) {
         { status: 400 }
       )
     }
+
+    if (error instanceof ApiError) return fail(error.message, error.status)
 
     return NextResponse.json(
       { error: "Internal server error" },

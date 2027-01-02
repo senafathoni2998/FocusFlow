@@ -922,6 +922,7 @@ export const INDONESIAN: Record<string, string> = {
   "{n} focus sessions": "{n} sesi fokus",
   "{n} saved views": "{n} tampilan tersimpan",
   "The file is larger than 20 MB.": "Berkasnya lebih dari 20 MB.",
+  "That is too much at once.": "Itu terlalu banyak sekaligus.",
   "This is not a FocusFlow export.": "Ini bukan berkas ekspor FocusFlow.",
   "The import failed. Nothing was added.": "Impor gagal. Tidak ada yang ditambahkan.",
 }

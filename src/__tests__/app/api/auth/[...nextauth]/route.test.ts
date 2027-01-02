@@ -1,10 +1,22 @@
 /**
+ * @jest-environment node
+ *
  * Unit tests for src/app/api/auth/[...nextauth]/route.ts
  *
  * Tests cover:
  * - Handler exports
  * - GET and POST method availability
+ * - how much can be sent
  */
+
+// The Request of jest.setup.js can't be the base of the real one.
+jest.mock("next/server", () => ({
+  NextRequest: class {
+    constructor(url: string, init: object) {
+      Object.assign(this, { url, ...init })
+    }
+  },
+}))
 
 // Mock the auth library to avoid actual NextAuth initialization
 jest.mock("@/lib/auth", () => ({
@@ -20,6 +32,7 @@ jest.mock("@/lib/auth", () => ({
   }
 }))
 
+import type { NextRequest } from "next/server"
 import { GET, POST } from "@/app/api/auth/[...nextauth]/route"
 import { handlers } from "@/lib/auth"
 
@@ -64,20 +77,29 @@ describe("NextAuth Route Handler", () => {
   })
 
   describe("POST Handler", () => {
-    it("should be the same as handlers.POST", () => {
-      expect(POST).toBe(handlers.POST)
+    const post = (body: string) =>
+      POST({
+        url: "http://localhost:3000/api/auth/callback/credentials",
+        headers: new Headers({ "content-type": "application/x-www-form-urlencoded" }),
+        body: new ReadableStream({ start: (to) => (to.enqueue(new TextEncoder().encode(body)), to.close()) }),
+      } as unknown as NextRequest)
+
+    it("hands on what was sent", async () => {
+      const response = await post("email=a%40x.com&password=secret")
+      expect((await response.json()).method).toBe("POST")
+      const [request] = (handlers.POST as jest.Mock).mock.calls[0]
+      expect(request).toMatchObject({
+        url: "http://localhost:3000/api/auth/callback/credentials",
+        method: "POST",
+        body: "email=a%40x.com&password=secret",
+      })
+      expect(request.headers.get("content-type")).toBe("application/x-www-form-urlencoded")
     })
 
-    it("should be callable", async () => {
-      const mockRequest = new Request("http://localhost:3000/api/auth/signin", {
-        method: "POST"
-      })
-
-      const response = await POST(mockRequest)
-      const data = await response.json()
-
-      expect(response).toBeInstanceOf(Response)
-      expect(data.method).toBe("POST")
+    it("refuses what is more than any sign-in takes", async () => {
+      expect((await post("x".repeat(16 * 1024 + 1))).status).toBe(413)
+      expect(handlers.POST).not.toHaveBeenCalled()
+      expect((await post("x".repeat(16 * 1024))).status).toBe(200)
     })
   })
 
@@ -86,16 +108,6 @@ describe("NextAuth Route Handler", () => {
       const mockRequest = new Request("http://localhost:3000/api/auth/signin")
 
       const response = await GET(mockRequest)
-
-      expect(response.status).toBe(200)
-    })
-
-    it("should handle POST requests for NextAuth", async () => {
-      const mockRequest = new Request("http://localhost:3000/api/auth/callback", {
-        method: "POST"
-      })
-
-      const response = await POST(mockRequest)
 
       expect(response.status).toBe(200)
     })

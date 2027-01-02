@@ -1,4 +1,4 @@
-import { handleRoute, ok, readJson, tooManyRequests } from "@/lib/apiResponse"
+import { handleRoute, ok, readJson, tooManyRequests, WITHOUT_ACCOUNT } from "@/lib/apiResponse"
 import { loginUser } from "@/lib/services/authService"
 import { clientKey, rateLimit, peekRateLimit, clearRateLimit, LOGIN_LIMIT } from "@/lib/rateLimit"
 import { normalizeEmail } from "@/lib/email"
@@ -25,7 +25,7 @@ export const POST = handleRoute(async (req) => {
   const ip = rateLimit(`login:ip:${clientKey(req)}`, LOGIN_LIMIT)
   if (!ip.allowed) throw tooManyRequests(ip.retryAfter)
 
-  const body = await readJson(req)
+  const body = await readJson(req, WITHOUT_ACCOUNT)
 
   const rawEmail = (body as { email?: unknown })?.email
   const acctKey =

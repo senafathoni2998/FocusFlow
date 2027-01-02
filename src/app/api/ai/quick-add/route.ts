@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { getUserAIProviderPref } from "@/lib/aiPreference"
 import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
+import { readJson } from "@/lib/apiResponse"
 import { userClock } from "@/lib/userClock"
 import OpenAI from "openai"
 
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
 
     let body: any
     try {
-      body = await req.json()
+      body = await readJson(req)
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 })
     }

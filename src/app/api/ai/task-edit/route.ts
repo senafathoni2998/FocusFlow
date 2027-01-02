@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getUserAIProviderPref } from "@/lib/aiPreference"
 import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
+import { readJson } from "@/lib/apiResponse"
 import { userClock } from "@/lib/userClock"
 import { TASK_PRIORITIES } from "@/lib/taskConstants"
 import { isRecurrenceFreq, recurrenceLabel, repeatOf, simply, WEEKDAYS } from "@/lib/recurrence"
@@ -111,7 +112,7 @@ export async function POST(req: NextRequest) {
 
     let body: any
     try {
-      body = await req.json()
+      body = await readJson(req)
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 })
     }

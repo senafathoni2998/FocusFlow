@@ -1,4 +1,4 @@
-import { forbidden, handleRoute, ok, readJson, tooManyRequests } from "@/lib/apiResponse"
+import { forbidden, handleRoute, ok, readJson, tooManyRequests, WITHOUT_ACCOUNT } from "@/lib/apiResponse"
 import { isSignupOpen, SIGNUP_CLOSED_MESSAGE } from "@/lib/signupPolicy"
 import { registerUser } from "@/lib/services/authService"
 import { clientKey, rateLimit, REGISTER_LIMIT } from "@/lib/rateLimit"
@@ -14,6 +14,6 @@ export const POST = handleRoute(async (req) => {
   const limited = rateLimit(`register:ip:${clientKey(req)}`, REGISTER_LIMIT)
   if (!limited.allowed) throw tooManyRequests(limited.retryAfter)
 
-  const body = await readJson(req)
+  const body = await readJson(req, WITHOUT_ACCOUNT)
   return ok(await registerUser(body), 201)
 })

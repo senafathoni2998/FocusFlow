@@ -218,6 +218,39 @@ describe("readJson", () => {
     await expect(readJson(req)).rejects.toMatchObject({ status: 400 })
   })
 
+  describe("with what really comes in, which is a stream", () => {
+    const MB = 1024 * 1024
+    const sent = (pull: (to: ReadableStreamDefaultController) => void, headers = {}) =>
+      ({ headers: new Headers(headers), body: new ReadableStream({ pull }) }) as unknown as Request
+    const once = (text: string, headers?: Record<string, string>) =>
+      sent((to) => (to.enqueue(new TextEncoder().encode(text)), to.close()), headers)
+
+    it("reads it, and says so when it is no JSON", async () => {
+      await expect(readJson(once('{"title":"Hé"}'))).resolves.toEqual({ title: "Hé" })
+      await expect(readJson(once("<html>"))).rejects.toMatchObject({ status: 400 })
+      await expect(readJson(once(""))).rejects.toMatchObject({ status: 400 })
+    })
+
+    it("takes in a megabyte and no more, or as much as it is told", async () => {
+      await expect(readJson(once(`"${"a".repeat(MB - 2)}"`))).resolves.toHaveLength(MB - 2)
+      await expect(readJson(once(`"${"a".repeat(MB - 1)}"`))).rejects.toMatchObject({ status: 413 })
+      await expect(readJson(once('"12345678"'), 10)).resolves.toBe("12345678")
+      await expect(readJson(once('"123456789"'), 10)).rejects.toMatchObject({ status: 413 })
+    })
+
+    it("stops there when there is no end to it", async () => {
+      const more = jest.fn((to) => to.enqueue(new Uint8Array(MB / 4).fill(97)))
+      await expect(readJson(sent(more))).rejects.toMatchObject({ status: 413 })
+      expect(more.mock.calls.length).toBeLessThan(8)
+    })
+
+    it("does not begin when it says beforehand that it is too large", async () => {
+      const more = jest.fn()
+      await expect(readJson(sent(more, { "content-length": String(MB + 1) }))).rejects.toMatchObject({ status: 413 })
+      expect(more.mock.calls.length).toBeLessThan(2) // a stream fetches its first part by itself
+    })
+  })
+
   it("its 400 flows through handleRoute as the standard error envelope", async () => {
     const req = withBody(async () => {
       throw new SyntaxError("bad")
