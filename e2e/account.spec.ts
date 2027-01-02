@@ -93,8 +93,9 @@ test("whoever runs the server replaces a forgotten password, and all that got in
   expect((await request.get(calendar)).status()).toBe(200)
   await page.waitForTimeout(1100) // the token of a phone has whole seconds
 
-  // The address may be forgotten as well.
-  await expect(replace("somebody@example.com")).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining(E2E_EMAIL) })
+  // The address may be forgotten as well. One that is only alike is somebody else's.
+  for (const other of ["somebody@example.com", E2E_EMAIL.replace("e2e", "e_e")])
+    await expect(replace(other)).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining(E2E_EMAIL) })
   await page.goto("/tasks")
   await expect(page).toHaveURL(/tasks/)
 

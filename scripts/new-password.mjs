@@ -23,8 +23,10 @@ const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
 const four = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join("")
 
 async function main(email = "") {
+  // To Postgres this is a pattern, in which "_" is any letter: it would be somebody else's.
+  const literally = email.trim().replace(/[\\%_]/g, "\\$&")
   const account = await prisma.user.findFirst({
-    where: { email: { equals: email.trim(), mode: "insensitive" } },
+    where: { email: { equals: literally, mode: "insensitive" } },
     select: { id: true, email: true },
   })
   if (!account) {
