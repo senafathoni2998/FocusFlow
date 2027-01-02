@@ -50,8 +50,10 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
+      # Without --with-deps. What the browser needs is on this machine, for Chrome is as well, and
+      # fetching the fonts that it adds takes minutes at times.
       - name: Install the browser
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
 
       - name: Create the tables
         run: npx prisma migrate deploy
