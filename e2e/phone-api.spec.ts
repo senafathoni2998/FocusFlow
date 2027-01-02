@@ -56,6 +56,26 @@ test("a phone hears of what is no change to the task itself", async ({ request }
   expect(now["Repeated"].recurrence.freq).toBe("daily")
 })
 
+test("devices that use the same new labels at the same time all get them", async ({ request }) => {
+  await seed([{ title: "Meeting", order: 1 }])
+  const headers = await signInAsPhone(request)
+  const sync = async (since = "") => (await request.get(`/api/v1/sync?since=${since}`, { headers })).json()
+  const { serverTime } = await sync()
+  // In another order on every other one: then two of them could each hold what the other waits for.
+  const labels = (i: number) => (i % 2 ? ["home", "garden"] : ["garden", "home"])
+  const answers = await Promise.all([
+    ...[0, 1, 2, 3].map((i) => request.post("/api/v1/tasks", { headers, data: { title: `Task ${i}`, tags: labels(i) } })),
+    request.patch("/api/v1/tasks/e2e-meeting", { headers, data: { tags: labels(1) } }),
+  ])
+  expect(answers.map((answer) => answer.status())).toEqual([201, 201, 201, 201, 200])
+
+  const { changed } = await sync(serverTime)
+  expect(changed.tags.map((tag: any) => tag.name).sort()).toEqual(["garden", "home"]) // one of each
+  const ids = changed.tags.map((tag: any) => tag.id).sort()
+  expect(changed.tasks).toHaveLength(5)
+  for (const task of changed.tasks) expect(task.tags.map((tag: any) => tag.id).sort()).toEqual(ids)
+})
+
 test("a task whose deletion was asked for twice can still be brought back", async ({ request }) => {
   await seed([
     { title: "Meeting", order: 1 },

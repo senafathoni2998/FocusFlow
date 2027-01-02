@@ -8,7 +8,7 @@ import * as tagService from "@/lib/services/tagService"
 
 /**
  * Tags are user-owned labels attached to tasks many-to-many via TaskTag. Tags
- * are created implicitly when typed into a task's tag input (connectOrCreate in
+ * are created implicitly when typed into a task's tag input (makeTags in
  * createTask/updateTask); these actions cover reading them for the filter UI and
  * deleting one globally, through tagService so the user's other devices hear of it.
  */

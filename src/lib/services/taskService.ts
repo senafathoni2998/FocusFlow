@@ -60,6 +60,18 @@ export function tagCreateInput(tagNames: string[] | undefined, userId: string) {
   }))
 }
 
+/**
+ * Make those of the tags that the user does not have yet, before a task is saved with them.
+ * connectOrCreate looks first and creates after that: of two devices with the same new tag
+ * both found nothing, and one of them failed. Here the database skips what is there. One
+ * at a time, or two devices could each hold a tag that the other one waits for.
+ */
+async function makeTags(tags: ReturnType<typeof tagCreateInput> = []) {
+  for (const { tag } of tags) {
+    await prisma.tag.createMany({ data: tag.connectOrCreate.create, skipDuplicates: true })
+  }
+}
+
 const MAX_REMINDERS_PER_TASK = 20
 
 /**
@@ -351,6 +363,7 @@ export async function createTask(userId: string, input: unknown) {
   const dueDate = parseDateInput(v.dueDate)
   const startDate = startBy(parseDateInput(v.startDate), dueDate)
   const recurrenceId = await writeRule(userId, NEW_TASK, v.recurrence, dueDate ?? startDate)
+  await makeTags(tagInput)
 
   const task = await prisma.task.create({
     data: {
@@ -554,9 +567,8 @@ export async function updateTask(userId: string, id: string, input: unknown) {
     }
   }
 
-  if (data.tags !== undefined) {
-    updateData.tags = { deleteMany: {}, create: tagCreateInput(data.tags, userId) }
-  }
+  const tagInput = data.tags && tagCreateInput(data.tags, userId)
+  if (tagInput) updateData.tags = { deleteMany: {}, create: tagInput }
 
   // After all else, because the series goes by the date that the task has now.
   const { dueDate, startDate } = { ...existingTask, ...updateData }
@@ -569,6 +581,7 @@ export async function updateTask(userId: string, id: string, input: unknown) {
   // These are rows of their own, and the task would not count as changed. By that a phone
   // hears of it, and an edit made somewhere else finds out that somebody was first.
   if (reminders || data.tags !== undefined || data.recurrence !== undefined) updateData.updatedAt = new Date()
+  await makeTags(tagInput)
 
   const task = await prisma.task.update({
     where: { id },
