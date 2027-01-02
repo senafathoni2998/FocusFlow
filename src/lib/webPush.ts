@@ -1,4 +1,5 @@
 import webpush from "web-push"
+import { isDemo } from "@/lib/demo"
 
 /**
  * Web Push configuration and the one function that talks to a push service.
@@ -25,8 +26,12 @@ export interface PushConfig {
  * is off" rather than as an error — a self-hosted install with no VAPID keys is
  * a valid install, and the reminder path must behave exactly as it did before
  * push existed.
+ *
+ * It is off in a demo, whatever the keys: the server calls the address that a browser gives
+ * it, and a stranger could give it any, such as one behind the firewall.
  */
 export function pushConfig(): PushConfig | null {
+  if (isDemo()) return null
   const publicKey = process.env.VAPID_PUBLIC_KEY
   const privateKey = process.env.VAPID_PRIVATE_KEY
   if (!publicKey || !privateKey) return null

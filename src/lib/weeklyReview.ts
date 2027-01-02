@@ -1,4 +1,5 @@
 import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
+import { isDemo } from "@/lib/demo"
 import OpenAI from "openai"
 import { formatMinutes } from "@/lib/duration"
 import { translator, type Translator } from "@/lib/i18n"
@@ -93,7 +94,7 @@ export async function generateWeeklyReview(
   const t = translator(await chosenLanguage())
   const ai = getAIClient(providerPref)
   if (!ai) {
-    return { stats, ...getDefaultWeeklyReview(stats, data, t), error: "AI provider not configured" }
+    return { stats, ...getDefaultWeeklyReview(stats, data, t), error: isDemo() ? undefined : "AI provider not configured" }
   }
 
   try {

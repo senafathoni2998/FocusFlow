@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials"
 import { compare } from "bcryptjs"
 import { findUserByEmail, normalizeEmail } from "./email"
 import { verifyAccessToken } from "./apiAuth"
+import { endDemo, startDemo } from "./demo/server"
 import { clearRateLimit, clientKey, rateLimit, refundRateLimit, LOGIN_LIMIT } from "./rateLimit"
 import { isSignedIn } from "./signedIn"
 import { z } from "zod"
@@ -52,13 +53,21 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
 
         return { id: user.id, email: user.email, name: user.name, since }
       }
-    })
+    }),
+    // For a visitor of a demo. It can be asked for without the button as well, so what
+    // limits it is in startDemo. On any other server that gives nobody anything.
+    Credentials({ id: "demo", credentials: {}, authorize: (_, request) => startDemo(request) })
   ],
   pages: {
     signIn: "/auth/signin"
   },
   session: {
     strategy: "jwt"
+  },
+  events: {
+    signOut: async (message) => {
+      if ("token" in message) await endDemo(message.token?.id as string | undefined)
+    }
   },
   callbacks: {
     async jwt({ token, user, session }) {

@@ -9,7 +9,9 @@
     "src/__tests__",
     "src/__mocks__",
     "e2e",
+    "e2e-demo",
     "playwright.config.ts",
+    "playwright.demo.config.ts",
     "jest.config.js",
     "jest.setup.js"
   ]

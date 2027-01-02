@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { ApiError } from "@/lib/apiResponse"
+import { isDemo, NOT_IN_DEMO } from "@/lib/demo"
 import { IMPORT_FAILED, IMPORT_MAX_BYTES, NOT_AN_EXPORT, TOO_LARGE } from "@/lib/exportFile"
 import { importExport } from "@/lib/services/importService"
 
@@ -12,6 +13,7 @@ const no = (error: string, status: number) => NextResponse.json({ error }, { sta
 export async function POST(req: Request) {
   const session = await auth()
   if (!session?.user?.id) return no("Unauthorized", 401)
+  if (isDemo()) return no(NOT_IN_DEMO, 403)
 
   try {
     const body = await readAtMost(req, IMPORT_MAX_BYTES)
