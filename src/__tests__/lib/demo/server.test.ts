@@ -137,10 +137,17 @@ describe("a demo", () => {
     expect(await visit(proxy, { "cf-connecting-ip": "203.0.113.7" })).not.toBeNull()
   })
 
-  it("can be had 120 times an hour by all of them, also by one who makes up addresses", async () => {
+  it("does not believe anybody else who writes what Cloudflare would", async () => {
     setDemo(true)
     let started = 0
-    for (let i = 0; i < 12_000; i++) if (await visit("10.0.0.1", { "cf-connecting-ip": `made-up-${i}` })) started++
+    for (let i = 0; i < 30; i++) if (await visit("198.51.100.4", { "cf-connecting-ip": `203.0.113.${i}` })) started++
+    expect(started).toBe(10)
+  })
+
+  it("can be had 120 times an hour by all of them, also by one with no end of addresses", async () => {
+    setDemo(true)
+    let started = 0
+    for (let i = 0; i < 12_000; i++) if (await visit(`10.0.${i >> 8}.${i % 256}`)) started++
     expect(started).toBe(120)
     jest.advanceTimersByTime(60 * MINUTE)
     expect(await visit("10.0.0.1")).not.toBeNull()

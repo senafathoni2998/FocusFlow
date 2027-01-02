@@ -55,10 +55,8 @@ export async function endDemo(userId: string | undefined) {
 /** A new account with a week in it, for the sign-in to go on with. Null when there is none to be had. */
 export async function startDemo(request: Request) {
   if (!isDemo()) return null
-  // Behind Cloudflare and another proxy the usual header names Cloudflare, for everybody.
-  const visitor = request.headers.get("cf-connecting-ip") ?? clientKey(request)
   if (Date.now() - hour.began >= HOUR) hour = { began: Date.now(), started: 0 }
-  if (hour.started >= ALTOGETHER || !rateLimit(`demo:from:${visitor}`, FROM_ONE).allowed) {
+  if (hour.started >= ALTOGETHER || !rateLimit(`demo:from:${clientKey(request)}`, FROM_ONE).allowed) {
     console.warn("[demo] Not started: too many within an hour.")
     return null
   }
