@@ -35,7 +35,7 @@ jest.mock("@/lib/prisma", () => ({
 const mockAuth = jest.fn()
 jest.mock("@/lib/auth", () => ({ auth: (...a: any[]) => mockAuth(...a) }))
 const mockGetUserAIProviderPref = jest.fn()
-jest.mock("@/app/actions/settings", () => ({
+jest.mock("@/lib/aiPreference", () => ({
   getUserAIProviderPref: (...a: any[]) => mockGetUserAIProviderPref(...a),
 }))
 
