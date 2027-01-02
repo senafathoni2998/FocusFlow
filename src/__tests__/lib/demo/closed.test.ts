@@ -100,6 +100,12 @@ describe("what one demo may change", () => {
     expect(await change({}, "u1", "x".repeat(5_000_000))).toBe(413)
   })
 
+  it("is not what a page only asks, which each that is open does every minute", async () => {
+    for (let i = 0; i < 1100; i++) expect(await change({ "content-length": "2" })).toBeNull()
+    expect(await change({}, "u1", "[]")).toBeNull()
+    for (let i = 0; i < 1000; i++) expect(await change({ "content-length": "40" })).toBeNull()
+  })
+
   it("is a thousand things, and no more", async () => {
     for (let i = 0; i < 1000; i++) expect(await change({ "content-length": "40" })).toBeNull()
     expect(await change({ "content-length": "40" })).toBe(429)
