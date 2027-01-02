@@ -97,3 +97,8 @@ export async function readJson(req: Request, max = MOST): Promise<unknown> {
     throw badRequest("Malformed JSON body")
   }
 }
+
+/** What `readJson` did not take, for a route that is not in `handleRoute`. */
+export function refuse(error: unknown): NextResponse {
+  return error instanceof ApiError ? fail(error.message, error.status) : fail("Malformed JSON body")
+}

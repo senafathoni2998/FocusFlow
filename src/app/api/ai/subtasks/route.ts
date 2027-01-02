@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getUserAIProviderPref } from "@/lib/aiPreference"
 import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
-import { readJson } from "@/lib/apiResponse"
+import { readJson, refuse } from "@/lib/apiResponse"
 import OpenAI from "openai"
 import { chosenLanguage } from "@/lib/i18n/server"
 
@@ -44,8 +44,8 @@ export async function POST(req: NextRequest) {
     let body: any
     try {
       body = await readJson(req)
-    } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 })
+    } catch (error) {
+      return refuse(error)
     }
     const { taskId } = body ?? {}
     if (!taskId || typeof taskId !== "string") {
