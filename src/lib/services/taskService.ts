@@ -462,6 +462,17 @@ export function reminderChanges(
   }
 }
 
+/** Whether a task is a step of `other`, or a step of a step of it, and so on. */
+async function isUnder(userId: string, id: string, other: string): Promise<boolean> {
+  const seen = new Set<string>()
+  for (let at: string | null | undefined = id; at && !seen.has(at); ) {
+    if (at === other) return true
+    seen.add(at)
+    at = (await prisma.task.findFirst({ where: { id: at, userId }, select: { parentTaskId: true } }))?.parentTaskId
+  }
+  return false
+}
+
 export async function updateTask(userId: string, id: string, input: unknown) {
   const data = updateSchema.parse(input)
 
@@ -537,6 +548,8 @@ export async function updateTask(userId: string, id: string, input: unknown) {
       updateData.parentTaskId = null
     } else if (data.parentTaskId === id) {
       throw badRequest("A task cannot be its own parent")
+    } else if (await isUnder(userId, data.parentTaskId, id)) {
+      throw badRequest("A task cannot go under one of its own steps")
     } else {
       const parent = await prisma.task.findFirst({
         where: { id: data.parentTaskId, userId },

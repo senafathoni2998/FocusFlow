@@ -1,5 +1,5 @@
 import { test, expect } from "./support/test"
-import { closeDb, readColumn, readReminders, readSeries, seed, untouched } from "./support/db"
+import { closeDb, putUnder, readColumn, readReminders, readSeries, seed, untouched } from "./support/db"
 import { signInAsPhone } from "./support/board"
 
 /** What the phone asks for that a browser does through its own actions. */
@@ -115,4 +115,24 @@ test("one of a series is moved on the phone, and the series is not", async ({ re
   expect((await move([{ id: "somebody else's", to: "2026-12-30" }])).status()).toBe(404)
   expect((await request.post("/api/v1/tasks/move", { headers, data: {} })).status()).toBe(400)
   expect((await request.post("/api/v1/tasks/move", { data: { moves: both } })).status()).toBe(401)
+})
+
+test("a task can't be put under what is under it, and one that is can be deleted", async ({ request }) => {
+  await seed([
+    { title: "TRIP", order: 1 },
+    { title: "PACK", order: 2, stepOf: "TRIP" },
+    { title: "SHOES", order: 3, stepOf: "PACK" },
+    { title: "HOUSE", order: 4 },
+  ])
+  const headers = await signInAsPhone(request)
+  const put = async (id: string, parentTaskId: string) => (await request.patch(`/api/v1/tasks/${id}`, { headers, data: { parentTaskId } })).status()
+  expect(await put("e2e-trip", "e2e-pack")).toBe(400)
+  expect(await put("e2e-trip", "e2e-shoes")).toBe(400)
+  expect(await put("e2e-shoes", "e2e-trip")).toBe(200)
+  expect(await put("e2e-trip", "e2e-house")).toBe(200)
+
+  // Looking for all that is under it went round in a circle until the memory was full.
+  await putUnder("e2e-trip", "e2e-pack")
+  expect((await request.delete("/api/v1/tasks/e2e-trip", { headers, timeout: 5_000 })).status()).toBe(200)
+  expect((await readColumn()).map(([title]) => title)).toEqual(["HOUSE"])
 })

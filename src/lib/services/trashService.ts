@@ -22,17 +22,19 @@ type Kept = Prisma.TaskGetPayload<{ include: typeof WITH_ALL }>
 
 /** The task and everything under it, each after the one that it belongs to. */
 async function withSteps(userId: string, id: string): Promise<Kept[]> {
-  const all: Kept[] = []
+  const all = new Map<string, Kept>()
   let level = await prisma.task.findMany({ where: { id, userId }, include: WITH_ALL })
   while (level.length > 0) {
-    all.push(...level)
-    level = await prisma.task.findMany({
+    for (const task of level) all.set(task.id, task)
+    const under = await prisma.task.findMany({
       where: { parentTaskId: { in: level.map((t) => t.id) }, userId },
       include: WITH_ALL,
       orderBy: { order: "asc" },
     })
+    // Two can be under each other, from when updateTask still let them.
+    level = under.filter((task) => !all.has(task.id))
   }
-  return all
+  return [...all.values()]
 }
 
 /** Delete a task and keep a copy. Null when there is no such task. */

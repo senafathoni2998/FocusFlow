@@ -36,6 +36,15 @@ it("keeps a task with all that is under it, however deep, before it goes", async
   for (const [asked] of prisma.task.findMany.mock.calls) expect(asked.where.userId).toBe("u1")
 })
 
+it("comes to an end with tasks that are under each other, of which there may be some", async () => {
+  let asked = 0
+  prisma.task.findMany.mockImplementation(async ({ where }: { where: { id?: string; parentTaskId?: { in: string[] } } }) => {
+    if (++asked > 20) throw new Error("still looking")
+    return where.id || where.parentTaskId!.in.includes("s1") ? [row("t1", { parentTaskId: "s1" })] : [row("s1", { parentTaskId: "t1" })]
+  })
+  expect(await moveToTrash("u1", "t1")).toEqual({ trashId: "k1", taskIds: ["t1", "s1"] })
+})
+
 it("finds nothing left to delete when another request was faster", async () => {
   prisma.task.findMany.mockImplementation(async ({ where }: { where: { id?: string } }) => (where.id ? [row("t1", {})] : []))
   prisma.$transaction.mockRejectedValueOnce(Object.assign(new Error("gone"), { code: "P2025" }))
