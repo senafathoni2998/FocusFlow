@@ -1,6 +1,6 @@
 import { handleRoute, ok, readJson, tooManyRequests, WITHOUT_ACCOUNT } from "@/lib/apiResponse"
 import { loginUser } from "@/lib/services/authService"
-import { clientKey, rateLimit, peekRateLimit, clearRateLimit, LOGIN_LIMIT } from "@/lib/rateLimit"
+import { clientKey, rateLimit, clearRateLimit, LOGIN_LIMIT } from "@/lib/rateLimit"
 import { normalizeEmail } from "@/lib/email"
 
 export const runtime = "nodejs"
@@ -12,16 +12,14 @@ export const POST = handleRoute(async (req) => {
   // The per-IP bucket counts EVERY attempt: it limits one host's throughput, and
   // the only party it can inconvenience is that host.
   //
-  // The per-account bucket counts only FAILURES and is cleared on success. The
-  // first version charged it up front, which turned it into an account-lockout
-  // weapon: anyone who knew the address could send ten requests and leave the
-  // real owner facing 429 for fifteen minutes with the correct password. A
-  // counter that only advances on failure still stops guessing, without handing
-  // an unauthenticated stranger a denial-of-service against a known email.
+  // The per-account bucket is emptied by the right password, so the owner's own
+  // sign-ins never add up. It is charged before the password is looked at, as on
+  // the web: of guesses that are made at the same time none has failed yet when
+  // the next one comes in, and all of them were let through.
   //
-  // Charged BEFORE the body is parsed, matching register. Parsing first meant a
-  // flood of malformed requests cost the sender nothing while still occupying
-  // the server.
+  // Per IP it is charged BEFORE the body is parsed, matching register. Parsing
+  // first meant a flood of malformed requests cost the sender nothing while still
+  // occupying the server.
   const ip = rateLimit(`login:ip:${clientKey(req)}`, LOGIN_LIMIT)
   if (!ip.allowed) throw tooManyRequests(ip.retryAfter)
 
@@ -34,16 +32,11 @@ export const POST = handleRoute(async (req) => {
       : null
 
   if (acctKey) {
-    const acct = peekRateLimit(acctKey, LOGIN_LIMIT)
+    const acct = rateLimit(acctKey, LOGIN_LIMIT)
     if (!acct.allowed) throw tooManyRequests(acct.retryAfter)
   }
 
-  try {
-    const result = await loginUser(body)
-    if (acctKey) clearRateLimit(acctKey)
-    return ok(result)
-  } catch (err) {
-    if (acctKey) rateLimit(acctKey, LOGIN_LIMIT)
-    throw err
-  }
+  const result = await loginUser(body)
+  if (acctKey) clearRateLimit(acctKey)
+  return ok(result)
 })

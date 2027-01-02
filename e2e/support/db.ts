@@ -28,6 +28,11 @@ export async function untouched() {
   for (const table of ["Task", "Reminder"]) await db().query(`UPDATE "${table}" SET "updatedAt" = '2026-01-01'`)
 }
 
+/** As it could be done once, also with what is under it. */
+export async function putUnder(id: string, parentId: string) {
+  await db().query('UPDATE "Task" SET "parentTaskId" = $2 WHERE id = $1', [id, parentId])
+}
+
 export async function closeDb() {
   await pool?.end()
   pool = null
