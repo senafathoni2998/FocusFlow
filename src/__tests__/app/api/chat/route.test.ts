@@ -109,7 +109,7 @@ jest.mock("@/app/actions/reminders", () => ({
 
 // Mock settings (provider preference lookup). Null => resolve via env/groq default.
 const mockGetUserAIProviderPref = jest.fn()
-jest.mock("@/app/actions/settings", () => ({
+jest.mock("@/lib/aiPreference", () => ({
   getUserAIProviderPref: (...args: any[]) => mockGetUserAIProviderPref(...args),
 }))
 

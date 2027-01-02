@@ -16,6 +16,7 @@ import type { ListSummary, Task } from "@/types/task"
 import TaskReminderFields, { withDraft } from "./TaskReminderFields"
 import RepeatFields from "./RepeatFields"
 import TaskSteps, { type TypedStep } from "./TaskSteps"
+import { useDemo } from "@/lib/demo/client"
 import { useT } from "@/lib/i18n/client"
 
 export interface LoadedTask {
@@ -552,6 +553,7 @@ function AskAI({
   set: (fields: Partial<Fields>) => void
 }) {
   const t = useT()
+  const demo = useDemo()
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState("")
   const [did, setDid] = useState<{ said: string; before: Partial<Fields> } | null>(null)
@@ -609,7 +611,7 @@ function AskAI({
   }
 
   return (
-    <div>
+    <div hidden={demo}>
       <label htmlFor="task-ai" className="text-sm font-medium text-gray-700">
         ✨ {t("Tell the AI what to change")}
       </label>

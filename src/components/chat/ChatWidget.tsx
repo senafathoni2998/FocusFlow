@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from "react";
 import AssistantIcon from "./AssistantIcon";
 import ChatMessage, { ChatMessageProps } from "./ChatMessage";
 import { getSuggestedActions } from "@/lib/chatAssistant";
+import { useDemo } from "@/lib/demo/client";
 import { dispatchTaskUpdate } from "@/lib/taskEvents";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
@@ -15,6 +16,7 @@ interface Message extends ChatMessageProps {
 const ChatWidget: React.FC = () => {
   const router = useRouter();
   const t = useT();
+  const demo = useDemo(); // there it is only told about
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState("");
@@ -224,13 +226,17 @@ const ChatWidget: React.FC = () => {
                   <AssistantIcon className="w-8 h-8 text-primary-600" />
                 </div>
                 <h4 className="font-semibold text-gray-800 mb-2">
-                  {t("Welcome to FocusFlow Assistant!")}
+                  {t(demo ? "The assistant is switched off in this demo." : "Welcome to FocusFlow Assistant!")}
                 </h4>
                 <p className="text-sm text-gray-600 mb-4">
-                  {t("I can help you manage your tasks. Try saying:")}
+                  {t(
+                    demo
+                      ? "In the real app it adds, moves and finishes tasks for you, and answers questions about your day."
+                      : "I can help you manage your tasks. Try saying:"
+                  )}
                 </p>
                 <div className="flex flex-col gap-2 w-full">
-                  {suggestions.slice(0, 3).map((suggestion, index) => (
+                  {suggestions.slice(0, demo ? 0 : 3).map((suggestion, index) => (
                     <button
                       key={index}
                       onClick={() => handleSuggestionClick(suggestion)}
@@ -258,7 +264,7 @@ const ChatWidget: React.FC = () => {
           </div>
 
           {/* Input */}
-          <div className="px-4 py-3 border-t border-gray-200">
+          <div hidden={demo} className="px-4 py-3 border-t border-gray-200">
             <div className="flex gap-2 items-center">
               <textarea
                 ref={inputRef}

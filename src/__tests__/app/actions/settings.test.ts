@@ -19,8 +19,8 @@ jest.mock("@/lib/prisma", () => ({
   },
 }))
 
+import { getUserAIProviderPref } from "@/lib/aiPreference"
 import {
-  getUserAIProviderPref,
   getAISettings,
   saveSettings,
   setAIProvider,

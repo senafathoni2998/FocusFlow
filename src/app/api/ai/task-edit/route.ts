@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
-import { getUserAIProviderPref } from "@/app/actions/settings"
+import { getUserAIProviderPref } from "@/lib/aiPreference"
 import { AITrouble, ask, getAIClient } from "@/lib/aiProviders"
 import { userClock } from "@/lib/userClock"
 import { TASK_PRIORITIES } from "@/lib/taskConstants"

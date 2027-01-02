@@ -1,3 +1,5 @@
+import { isDemo } from "@/lib/demo"
+
 /**
  * Whether this server accepts new accounts.
  *
@@ -7,9 +9,11 @@
  * form and `POST /api/v1/auth/register`) with the same 403, and nothing else
  * changes: existing accounts sign in as before.
  *
- * Unset means OPEN, because that is what every existing deployment had.
+ * Unset means OPEN, because that is what every existing deployment had. In a demo nobody
+ * signs up, or it would hold more than demos.
  */
 export function isSignupOpen(): boolean {
+  if (isDemo()) return false
   const raw = process.env.ALLOW_SIGNUP
   if (raw === undefined || raw.trim() === "") return true
   return !/^(false|0|no|off)$/i.test(raw.trim())

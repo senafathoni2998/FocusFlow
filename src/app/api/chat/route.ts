@@ -21,7 +21,7 @@ import {
   deleteHabit,
 } from "@/app/actions/habits";
 import { getDueReminders } from "@/app/actions/reminders";
-import { getUserAIProviderPref } from "@/app/actions/settings";
+import { getUserAIProviderPref } from "@/lib/aiPreference";
 import { runChat } from "@/lib/chat/core";
 import type { ChatPort } from "@/lib/chat/port";
 

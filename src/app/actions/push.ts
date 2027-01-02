@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers"
 import { auth } from "@/lib/auth"
+import { isDemo, NOT_IN_DEMO } from "@/lib/demo"
 import {
   saveSubscription,
   deleteSubscription,
@@ -41,6 +42,7 @@ export async function savePushSubscription(subscription: unknown) {
   const session = await auth()
   const userId = session?.user?.id
   if (!userId) return { error: "Unauthorized" }
+  if (isDemo()) return { error: NOT_IN_DEMO }
 
   try {
     const ua = (await headers()).get("user-agent")
