@@ -4,18 +4,13 @@ import { prisma } from "@/lib/prisma"
 import { rateLimit, clearRateLimit, LOGIN_LIMIT } from "@/lib/rateLimit"
 import { ApiError, badRequest, unauthorized, tooManyRequests } from "@/lib/apiResponse"
 import { issueTokens, verifyRefreshToken } from "@/lib/apiAuth"
-import { findUserByEmail, normalizeEmail } from "@/lib/email"
+import { findUserByEmail, NO_ACCOUNT, normalizeEmail } from "@/lib/email"
 
 /**
  * Auth for the mobile API: register + login return a bearer token pair; refresh
  * exchanges a refresh token for a new pair. Password hashing mirrors the web
  * signup route (bcrypt, cost 10) so the same user rows work for both surfaces.
  */
-
-// A valid-format bcrypt hash used only to spend the same CPU as a real comparison
-// when the email doesn't exist, so login response time doesn't reveal whether an
-// account exists (mitigates timing-based user enumeration).
-const DUMMY_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 
 const credentialsSchema = z.object({
   email: z.string().trim().email(),
@@ -62,7 +57,7 @@ export async function loginUser(input: unknown) {
   // Uniform error AND uniform timing: spend the bcrypt cost even when the email is
   // unknown, so response time doesn't reveal whether the account exists.
   if (!user) {
-    await compare(password, DUMMY_HASH)
+    await compare(password, NO_ACCOUNT)
     throw unauthorized("Invalid email or password")
   }
 

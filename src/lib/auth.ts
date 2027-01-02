@@ -1,7 +1,7 @@
 import NextAuth from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import { compare } from "bcryptjs"
-import { findUserByEmail, normalizeEmail } from "./email"
+import { findUserByEmail, NO_ACCOUNT, normalizeEmail } from "./email"
 import { verifyAccessToken } from "./apiAuth"
 import { endDemo, startDemo } from "./demo/server"
 import { clearRateLimit, clientKey, rateLimit, refundRateLimit, LOGIN_LIMIT } from "./rateLimit"
@@ -39,10 +39,8 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         // the case stored at signup.
         const user = await findUserByEmail(email)
 
-        if (!user) return null
-
-        const passwordsMatch = await compare(password, user.password)
-        if (!passwordsMatch) return null
+        const passwordsMatch = await compare(password, user?.password ?? NO_ACCOUNT)
+        if (!user || !passwordsMatch) return null
 
         // A sign-in that worked does not count here. It used to, so the owner's
         // own sign-ins plus a few of a stranger's guesses locked them out with

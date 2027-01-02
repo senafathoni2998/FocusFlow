@@ -1,5 +1,6 @@
 "use server"
 
+import { literally } from "@/lib/literally"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { getT } from "@/lib/i18n/server"
@@ -39,7 +40,7 @@ export async function globalSearch(rawQuery: string): Promise<SearchHit[]> {
   try {
     // `mode: "insensitive"` is Postgres-only, which matches this app's only
     // supported database (see lib/email.ts for the same call).
-    const contains = { contains: q, mode: "insensitive" as const }
+    const contains = { contains: literally(q), mode: "insensitive" as const }
 
     const [tasks, goals, habits, lists] = await Promise.all([
       prisma.task.findMany({
