@@ -18,7 +18,7 @@ jest.mock("next-auth/providers/credentials", () => ({
 }))
 
 import NextAuth from "next-auth"
-import { hashSync } from "bcryptjs"
+import bcrypt, { hashSync } from "bcryptjs"
 import { resetRateLimits } from "@/lib/rateLimit"
 
 // jest.setup.js mocks "@/lib/auth" for everyone else; this suite is about the real one.
@@ -53,6 +53,14 @@ it("does not add the owner's own sign-ins to a stranger's wrong guesses", async 
   for (let i = 0; i < 5; i++) await signIn("a-wrong-guess", `203.0.113.${i}`)
 
   expect(await signIn(RIGHT, "10.0.0.1")).toMatchObject({ id: "u1" })
+})
+
+it("compares the password without an account as well, or the time that takes would tell", async () => {
+  const compared = jest.spyOn(bcrypt, "compare")
+  prisma.user.findFirst.mockResolvedValue(null)
+  expect(await signIn(RIGHT, "10.0.0.1", "nobody@example.com")).toBeNull()
+  expect(compared).toHaveBeenCalledTimes(1)
+  compared.mockRestore()
 })
 
 it("still stops guessing at one account after ten wrong passwords", async () => {

@@ -80,32 +80,6 @@ export function rateLimit(
 }
 
 /**
- * Read a bucket WITHOUT consuming from it.
- *
- * Needed wherever the decision to charge an attempt depends on its outcome —
- * see the login route, where only failures may count against the per-account
- * bucket.
- */
-export function peekRateLimit(
-  key: string,
-  { limit }: { limit: number; windowMs: number },
-  now: number = Date.now(),
-): RateLimitResult {
-  const existing = buckets.get(key)
-  if (!existing || existing.resetAt <= now) {
-    return { allowed: true, retryAfter: 0, remaining: limit }
-  }
-  if (existing.count >= limit) {
-    return {
-      allowed: false,
-      retryAfter: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
-      remaining: 0,
-    }
-  }
-  return { allowed: true, retryAfter: 0, remaining: limit - existing.count }
-}
-
-/**
  * Give back one charge — for an attempt that turned out to be legitimate.
  *
  * Charging first and refunding, rather than charging failures afterwards, keeps

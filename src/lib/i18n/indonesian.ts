@@ -51,6 +51,9 @@ export const INDONESIAN: Record<string, string> = {
   "Sign up": "Daftar",
   "Welcome Back": "Selamat datang kembali",
   "Sign in to your FocusFlow account": "Masuk ke akun FocusFlow",
+  "Forgot your password?": "Lupa kata sandi?",
+  "Whoever runs this server can give you a new one. It takes one command, which is in docs/DEPLOY.md.":
+    "Pengelola server ini bisa memberimu kata sandi baru. Cukup satu perintah, yang ada di docs/DEPLOY.md.",
   "Your account is ready. Sign in to start.": "Akun sudah siap. Masuk untuk mulai.",
   Email: "Email",
   Password: "Kata sandi",
@@ -811,6 +814,7 @@ export const INDONESIAN: Record<string, string> = {
   "This task is gone.": "Tugas ini sudah tidak ada.",
   "Couldn't load this task.": "Tugas ini gagal dimuat.",
   "A task cannot be its own parent": "Tugas tidak bisa menjadi induk dirinya sendiri",
+  "A task cannot go under one of its own steps": "Tugas tidak bisa dipindah ke bawah langkahnya sendiri",
   "Nothing to reorder": "Tidak ada yang diurutkan",
   "Too many tasks to reorder at once": "Terlalu banyak tugas untuk diurutkan sekaligus",
   "Duplicate task in order": "Ada tugas ganda dalam urutan",

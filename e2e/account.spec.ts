@@ -1,5 +1,7 @@
+import { execFile } from "child_process"
+import { promisify } from "util"
 import { test, expect, whole, type Page } from "./support/test"
-import { closeDb, E2E_EMAIL, E2E_PASSWORD, seed } from "./support/db"
+import { closeDb, E2E_DATABASE_URL, E2E_EMAIL, E2E_PASSWORD, seed } from "./support/db"
 import { signIn, signInAsPhone } from "./support/board"
 
 /** Signing the others out, with two browsers and a phone that are really signed in. */
@@ -77,6 +79,40 @@ test("a copy of this browser's own cookie is over as well", async ({ page, conte
   await page.goto("/tasks")
   await expect(page.getByRole("button", { name: "ALPHA", exact: true })).toBeVisible()
   await copied.close()
+})
+
+test("whoever runs the server replaces a forgotten password, and all that got in with the old one is out", async ({ page, request }) => {
+  const replace = (email: string) =>
+    promisify(execFile)("node", ["scripts/new-password.mjs", email], { env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL } })
+  await seed([])
+  await signIn(page)
+  const phone = await signInAsPhone(request)
+  await openSettings(page)
+  await page.getByRole("button", { name: "Make a link" }).click()
+  const calendar = await page.getByRole("textbox", { name: "Calendar link" }).inputValue()
+  expect((await request.get(calendar)).status()).toBe(200)
+  await page.waitForTimeout(1100) // the token of a phone has whole seconds
+
+  // The address may be forgotten as well. One that is only alike is somebody else's.
+  for (const other of ["somebody@example.com", E2E_EMAIL.replace("e2e", "e_e")])
+    await expect(replace(other)).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining(E2E_EMAIL) })
+  await page.goto("/tasks")
+  await expect(page).toHaveURL(/tasks/)
+
+  const { stdout } = await replace("E2E@FocusFlow.test")
+  const [, password] = /^New password for e2e@focusflow\.test: (\S{19})$/m.exec(stdout)!
+  await page.goto("/tasks")
+  await expect(page).toHaveURL(/signin/)
+  expect((await request.get("/api/v1/tasks", { headers: phone })).status()).toBe(401)
+  expect((await request.get(calendar)).status()).toBe(404)
+
+  await page.getByLabel("Email").fill(E2E_EMAIL)
+  await page.getByLabel("Password").fill(E2E_PASSWORD)
+  await page.getByRole("button", { name: "Sign In" }).click()
+  await expect(page.getByText("Invalid email or password")).toBeVisible()
+  await page.getByLabel("Password").fill(password)
+  await page.getByRole("button", { name: "Sign In" }).click()
+  await expect(page).toHaveURL(/today/)
 })
 
 test("the name is greeted on the next page", async ({ page }) => {

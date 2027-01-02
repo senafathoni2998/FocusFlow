@@ -61,6 +61,14 @@ describe("SignIn Page", () => {
       expect(screen.getByText("Sign in to your FocusFlow account")).toBeInTheDocument()
     })
 
+    it("says who can help with a forgotten password, for no email is sent", async () => {
+      render(<SignInPage />)
+      const answer = screen.getByText(/^Whoever runs this server can give you a new one/)
+      expect(answer).not.toBeVisible()
+      await userEvent.click(screen.getByText("Forgot your password?"))
+      expect(answer).toBeVisible()
+    })
+
     it("should render email input", () => {
       render(<SignInPage />)
 

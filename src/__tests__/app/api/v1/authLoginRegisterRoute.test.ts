@@ -128,6 +128,17 @@ describe("POST /api/v1/auth/login", () => {
     expect(loginUser).toHaveBeenCalledTimes(LOGIN_LIMIT.limit)
   })
 
+  it("counts guesses that are made at the same time, of which none has failed yet", async () => {
+    ;(loginUser as jest.Mock).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      throw new ApiError(401, "Invalid email or password")
+    })
+    const guess = (i: number) => LOGIN(req({ ip: `10.0.1.${i}`, body: { email: "sena@gmail.com", password: `guess-${i}` } }), ctx)
+    const answers = await Promise.all(Array.from({ length: 30 }, (_, i) => guess(i)))
+    expect(answers.map((answer) => answer.status).sort()).toEqual([...Array(10).fill(401), ...Array(20).fill(429)])
+    expect(loginUser).toHaveBeenCalledTimes(10)
+  })
+
   it("keys the per-account bucket on the normalized email, so case variants can't buy extra attempts", async () => {
     ;(loginUser as jest.Mock).mockRejectedValue(new ApiError(401, "Invalid email or password"))
 

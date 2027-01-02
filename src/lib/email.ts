@@ -1,3 +1,4 @@
+import { literally } from "@/lib/literally"
 import { prisma } from "@/lib/prisma"
 
 /**
@@ -20,6 +21,12 @@ export function normalizeEmail(email: string): string {
  */
 export function findUserByEmail(email: string) {
   return prisma.user.findFirst({
-    where: { email: { equals: normalizeEmail(email), mode: "insensitive" } },
+    where: { email: { equals: literally(normalizeEmail(email)), mode: "insensitive" } },
   })
 }
+
+/**
+ * To compare a password with when there is no account. That takes as long as with one, or the
+ * time until the answer would say whether there is. The right password does not exist.
+ */
+export const NO_ACCOUNT = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"

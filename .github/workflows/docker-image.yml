@@ -85,6 +85,14 @@ jobs:
           curl -fsS $api/tasks -H "Authorization: Bearer $token" | jq -e '.tasks[].title == "Written in the image"'
           curl -fsS http://localhost:3000/auth/signin | grep -o '<title>[^<]*'
 
+      - name: Give out a new password, and sign in with it
+        run: |
+          set -o pipefail
+          new=$(docker run --rm --network host -e DATABASE_URL focusflow-migrate:here \
+            npm run -s password -- here@example.com | sed -n 's/^New password for [^:]*: //p')
+          curl -fsS http://localhost:3000/api/v1/auth/login -H 'Content-Type: application/json' \
+            -d "{\"email\":\"here@example.com\",\"password\":\"$new\"}" | jq -er .user.email
+
       - name: What the app said
         if: always()
         run: docker logs app

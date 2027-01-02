@@ -52,6 +52,11 @@ describe("globalSearch", () => {
     expect(where.name).toEqual({ contains: "Report", mode: "insensitive" })
   })
 
+  it("looks for what was typed, and not for a pattern", async () => {
+    await globalSearch("100%_")
+    expect(p.list.findMany.mock.calls[0][0].where.name.contains).toBe("100\\%\\_")
+  })
+
   it("excludes archived goals and habits", async () => {
     await globalSearch("report")
     expect(p.goal.findMany.mock.calls[0][0].where.status).toEqual({ not: "archived" })
