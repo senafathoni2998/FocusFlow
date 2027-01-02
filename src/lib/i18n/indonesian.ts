@@ -770,6 +770,7 @@ export const INDONESIAN: Record<string, string> = {
   "Notification permission was not granted.": "Izin notifikasi tidak diberikan.",
   "The browser returned a subscription we could not read.": "Browser mengembalikan langganan yang tidak bisa dibaca.",
   "Push is not configured": "Push belum dikonfigurasi",
+  "FocusFlow doesn't know the push service of this browser.": "FocusFlow belum mengenal layanan push browser ini.",
 
   // What the server says when it could not
   "Couldn't reach the server. Check your connection and try again.": "Server tidak bisa dihubungi. Periksa koneksi lalu coba lagi.",

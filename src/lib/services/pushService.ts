@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { badRequest } from "@/lib/apiResponse"
+import { pushAddress } from "@/lib/pushAddress"
 import { dueReminderWhere, DUE_REMINDER_TAKE } from "@/lib/reminderWindow"
 import { isPushConfigured, sendPush, type SendOutcome } from "@/lib/webPush"
 
@@ -38,6 +39,10 @@ export async function saveSubscription(
   const parsed = subscriptionSchema.safeParse(input)
   if (!parsed.success) throw badRequest("Invalid subscription", parsed.error.errors)
   const { endpoint, keys } = parsed.data
+  if (!pushAddress(endpoint)) {
+    console.warn(`[push] Not a push service that is known here: ${new URL(endpoint).hostname}`)
+    throw badRequest("FocusFlow doesn't know the push service of this browser.")
+  }
 
   // Upsert on the ENDPOINT, which is globally unique. A browser hands back the
   // same endpoint every time until its site data is cleared, so an insert would
