@@ -34,7 +34,10 @@ async function withSteps(userId: string, id: string): Promise<Kept[]> {
     // Two can be under each other, from when updateTask still let them.
     level = under.filter((task) => !all.has(task.id))
   }
-  return [...all.values()]
+  const tasks = [...all.values()]
+  // Then the first of them is no step any more, or none of them could come back before the other.
+  if (tasks[0]?.parentTaskId && all.has(tasks[0].parentTaskId)) tasks[0].parentTaskId = null
+  return tasks
 }
 
 /** Delete a task and keep a copy. Null when there is no such task. */

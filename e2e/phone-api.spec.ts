@@ -133,6 +133,11 @@ test("a task can't be put under what is under it, and one that is can be deleted
 
   // Looking for all that is under it went round in a circle until the memory was full.
   await putUnder("e2e-trip", "e2e-pack")
-  expect((await request.delete("/api/v1/tasks/e2e-trip", { headers, timeout: 5_000 })).status()).toBe(200)
+  const deleted = await request.delete("/api/v1/tasks/e2e-trip", { headers, timeout: 5_000 })
+  expect(deleted.status()).toBe(200)
   expect((await readColumn()).map(([title]) => title)).toEqual(["HOUSE"])
+  expect((await request.post(`/api/v1/trash/${(await deleted.json()).trashId}/restore`, { headers })).status()).toBe(200)
+  const { tasks } = await (await request.get("/api/v1/tasks", { headers })).json()
+  const parents = Object.fromEntries(tasks.map((task: any) => [task.title, task.parentTaskId]))
+  expect(parents).toEqual({ HOUSE: null, TRIP: null, PACK: "e2e-trip", SHOES: "e2e-trip" })
 })

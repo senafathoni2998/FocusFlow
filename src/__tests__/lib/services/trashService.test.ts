@@ -43,6 +43,9 @@ it("comes to an end with tasks that are under each other, of which there may be 
     return where.id || where.parentTaskId!.in.includes("s1") ? [row("t1", { parentTaskId: "s1" })] : [row("s1", { parentTaskId: "t1" })]
   })
   expect(await moveToTrash("u1", "t1")).toEqual({ trashId: "k1", taskIds: ["t1", "s1"] })
+  // Kept so that it can come back: the one it was under comes after it.
+  const [first, second] = prisma.trash.create.mock.calls[0][0].data.tasks
+  expect([first.parentTaskId, second.parentTaskId]).toEqual([null, "t1"])
 })
 
 it("finds nothing left to delete when another request was faster", async () => {
