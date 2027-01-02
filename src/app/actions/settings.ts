@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { getUserAIProviderPref } from "@/lib/aiPreference"
 import {
   isValidProvider,
   listProviderStatus,
@@ -19,23 +20,6 @@ import { updateMe } from "@/lib/services/profileService"
  * so their stored `aiProvider` selects which provider powers the assistant +
  * insights. Follows the app convention: auth() → validate → mutate → revalidate.
  */
-
-/** The caller's stored provider preference (null = fall back to env/default). */
-export async function getUserAIProviderPref(): Promise<string | null> {
-  const session = await auth()
-  const userId = session?.user?.id
-  if (!userId) return null
-
-  try {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { aiProvider: true },
-    })
-    return user?.aiProvider ?? null
-  } catch {
-    return null
-  }
-}
 
 export interface AISettings {
   /** The raw stored preference (may be an unconfigured provider). */
